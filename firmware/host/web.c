@@ -41,6 +41,7 @@ EXPORT("begin") uint16_t *begin(void) {
   lv_indev_t *in = lv_indev_create();
   lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(in, pointer);
+  panel_simulate();
   panel_init(emit);
   advance(90);
   advance(36);
@@ -66,4 +67,12 @@ EXPORT("touch") uint32_t touch(int x, int y) {
   advance(45);
   advance(40);
   return receipt;
+}
+EXPORT("mic") int mic(void) { return panel_meter_mode(); }
+EXPORT("level") int level(void) { return panel_level(); }
+static int16_t samples[512];
+EXPORT("pcm") int16_t *pcm(void) { return samples; }
+EXPORT("signal") void signal_block(void) {
+  panel_samples(samples);
+  memset(samples, 0, sizeof samples);
 }

@@ -18,4 +18,4 @@ with concurrent.futures.ThreadPoolExecutor(6) as pool:
 subprocess.run(['ar','rcs',out/'lvgl.a',*files],check=True)
 PY
 fi
-cc "${flags[@]}" -Wall -Wextra -Werror -Imain main/panel.c host/display.c "$OUT/lvgl.a" -lm -o "$OUT/panel"
+cc "${flags[@]}" -Wall -Wextra -Werror -Imain main/panel.c main/meter.c host/display.c "$OUT/lvgl.a" -lm -o "$OUT/panel"

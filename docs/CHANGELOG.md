@@ -1,8 +1,20 @@
 # KitBox · changelog
 
-## 2026-12-14 — first physical KitBox boot (visual acceptance pending)
+## 2026-12-14 — 0.3 spectrum installed
 
-- Matt accepted temporary local backups. ESP32-S3 esptool 5.7.0 at 460800 wrote only 0x100000–0x1b0fff (sector range), preserving all other partitions. Hash verified, reset, five KB1 READY lines. Read back 723,472 bytes at 921600; exact match to [0.2](RECOVERY-REVIEW.md) SHA-256. No full erase. Serial bridge requires explicit socat ispeed and ospeed at 115200; b115200 yielded `50 0` on this host, reproduced on a PTY. LCD/touch confirmation pending.
+[Deployment evidence](DEPLOYMENT.md). Removed the simulator control panel and level mode. Simulated samples start automatically at `/panel`; physical microphone starts only by local touch. Mirrored dotted spectrum from 16 FFT bands, original wave while muted. Fake RX worker tests caught a late block during mute; now discarded before analysis. Physical sound and mute checks remain open.
+
+- Sound Lab browser fix: show startup guidance inside the bezel, fall back to JavaScript on WebAssembly failure, and support `/panel#compat` to force it. Same LVGL code; no firmware change.
+
+## 2026-12-14 — 0.3 Sound Lab / physical unit remains on 0.2
+
+- Reproduced an unknown state during a 99 s quiet interval with a renewed lease. Now a positive observed expiry extension for the same active turn provides freshness for up to 75 s; no stale tool label, no arbitrary extension for a static lease. Likely explanation, not a recorded incident trace. Host service restarted and USB linked.
+- [Sound Lab](http://192.168.7.40:18404/panel): tap SIM OFF, select test tone, tap the visualization to swap FFT/level or version for diagnostics. Normal and brief header KIT, offline/system retained. Generated samples only. Browser pixel check at 125/1000/4000 Hz: peaks in bands 4/10/15 (1-based). Silence cleared bars. 390 px and desktop checked.
+- Shared meter: 512 samples at nominal 16 kHz (32 ms), DC removal, RMS and Hann-windowed FFT, 16 uneven bands. ESP32 candidate uses left slot, ES7210, RX-only worker, local button, generation-matched reports and stop controls. No browser/USB audio route. Offline build panel-deqcoovr, 750752 bytes, SHA-256 `bf4a9d0efeb663bf717e800625af355fa493a4e2d2da888eb6425e83d5abe665`. Static DIRAM 90351 bytes, not runtime heap. Layout rehearsal 184 sectors, stock table matched. No hardware tests or flash; see [tasks](TASKS.md).
+
+## 2026-12-14 — first physical KitBox boot (display and local tap confirmed)
+
+- Matt accepted temporary local backups. ESP32-S3 esptool 5.7.0 at 460800 wrote only 0x100000–0x1b0fff (sector range), preserving all other partitions. Hash verified, reset, five KB1 READY lines. Read back 723,472 bytes at 921600; exact match to [0.2](RECOVERY-REVIEW.md) SHA-256. No full erase. Serial bridge requires explicit socat ispeed and ospeed at 115200; b115200 yielded `50 0` on this host, reproduced on a PTY. Matt confirmed preview parity, animation, visible version and local Seen → Tapped. [Deployment record](DEPLOYMENT.md).
 
 ## Physical preflight after demo replacement approval
 

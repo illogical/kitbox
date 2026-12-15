@@ -1,5 +1,7 @@
 # KitBox Panel Lab 0.2 · 2026-12-14
 
+**Superseded UI:** `/panel` now runs the 0.3 spectrum preview automatically. Use a regular browser. The following walkthrough is historical; build instructions below still apply. See [deployment](DEPLOYMENT.md).
+
 [Try the LAN demo](http://192.168.7.40:18404/panel) · [Original preview](http://192.168.7.40:18404/) · [Checklist](TASKS.md) · [USB design](PANEL.md) · [Recovery review](RECOVERY-REVIEW.md)
 
 **What changed:** the screen on the left is now the native C interface compiled for the browser, not a JavaScript recreation. The separate shell, timing and virtual cable are browser code. The physical unit has not been opened over serial, reset, recorded from or flashed in this iteration.
@@ -28,6 +30,7 @@ Use the scratch `OUT` and `LVGL_DIR` from [Panel](PANEL.md), plus the LVGL font 
 git -C "$LVGL_DIR" sparse-checkout add scripts/built_in_font/font_license
 uv pip install --no-deps --only-binary=:all: --target "$OUT/wasm-tool" ziglang==0.14.1 --index-url https://pypi.org/simple
 export ZIG="$OUT/wasm-tool/ziglang/zig"
+npm install --prefix "$OUT/compat" --ignore-scripts --no-audit --no-fund binaryen@123.0.0
 make test-lab
 make test
 # Under a paired Hermes turn with LAN preview up and loopback 18405 free:

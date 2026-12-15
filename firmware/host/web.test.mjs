@@ -33,3 +33,15 @@ test('reject oversized glyphs even after a valid card without invalidating the l
  send('KB2 99999999 R 9 '+ 'W'.repeat(35)+'|This does not fit');
  assert.equal(x.cardValid(),0);assert.equal(x.touch(350,430),0x12345678);
 });
+test('preview signal is automatic; no level mode or simulated mute switch',()=>{
+ const {x,send,image}=boot();assert.equal(x.spectrum,undefined);
+ send('KB1 12345678 W 0');
+ const pcm=new Int16Array(x.memory.buffer,x.pcm(),512);
+ for(let i=0;i<512;i++)pcm[i]=Math.round(4200*Math.sin(Math.PI*2*32*i/512));
+ x.signal();x.advance(80);x.advance(40);assert.equal(x.mic(),1);
+ assert.ok(x.level()>0);assert.ok(pcm.every(v=>v===0));
+ const active=image();x.touch(105,420);assert.equal(x.mic(),1);
+ assert.equal(x.touch(350,430),0x12345678);
+ x.advance(4300);send(card);assert.equal(x.mic(),0);assert.equal(x.level(),0);
+ assert.notEqual(image(),active);
+});

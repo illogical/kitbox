@@ -1,0 +1,41 @@
+# KitBox · app-only deployment record and repeat checklist
+
+## Spectrum 0.3 · 2026-12-14 · installed, acoustic test pending
+
+Two offline jobs `panel-nkhcp9ho` and `panel-5c88gycn` matched manifests, dependencies, loader, OTA initializer, table and app. Rehearsal matched stock geometry. Checked chip, 16 MiB, encryption and secure boot separately. Private directory `~/backups/esp32/ESP32-S3-Touch-LCD-4B/spectrum-8sQNjeZw/`: `before.bin` covers [0,0x1b8000), not full flash. Entire pre-app region matched stock; previous 0.2 app matched archived readback, old padding erased and additional sectors matched stock. For future updates size the prefix to include both releases rounded up to sectors. Rollback app remains `install-OwuQ2CbG/kitbox_panel.bin` (0.2). No restore attempted.
+
+App-only write at 0x100000, final erased sector ends 0x1b7fff. Independent readback of 751056 bytes matched SHA-256 `9141cdde750687929c77862c0a9218887f3b6e11e54cb3014e24124489876f51`. First boot capture did not show READY; subsequent 115200 probe did. Reattached USB bridge, verified linked repeatedly. Never infer physical mic function from the heartbeat. Ask Matt to verify 0.3, muted wave, tap MIC OFF → MIC ON, hum vs hiss, tap again, verify MIC OFF and stopped block count in version diagnostics. If MIC FAULT or stuck stopping, disconnect power; no automatic restart.
+
+**First physical release: 0.2, 2026-12-14.** Matt confirmed the display matched the web preview, the wave animated, the version was visible and Seen changed to Tapped. That proves local touch; it is not by itself a browser receipt. Still check Panel check → Back, LAN receipt, cold boot, unplug and real turn transitions separately. No microphone initialized by this release.
+
+## What actually worked
+
+- Waveshare ESP32-S3-Touch-LCD-4B, ESP32-S3 silicon v0.2, 16 MiB flash, 8 MB PSRAM; PCB revision not read. Existing WCH USB adapter, owner-approved serial access and application replacement. [Original recovery review](RECOVERY-REVIEW.md) describes the pre-install state, not today's contents. Matt accepted verified private local backups for this demo. Three matching full reads and a separate original factory partition; no physical restore trial.
+- Rootless offline build per [build guide](BUILD.md). Two matching 0.2 images. SHA-256 `fd4df5b879a4799028ba201cfeccc88817abddefdc6b6c6377152fe9fc8b5090`. Private archive `~/backups/esp32/ESP32-S3-Touch-LCD-4B/install-OwuQ2CbG/` contains `kitbox_panel.bin`, `readback.bin`, `before.bin` (prefix only) and `write.log`. Keep outside Git, HTTP, AgentVault and builds.
+- Before write, read first 0x101000 bytes at 921600 and compare with original including loader, table, OTA state and factory header. Original boot log did not name the active slot. Wrote only the application at 0x100000 at 460800 using esptool 5.7.0 with original flash mode/size/frequency retained. Erased sectors 0x100000–0x1b0fff only. esptool verified the hash. Five `KB1 READY` messages after reset. Separate 921600 readback of all 723472 app bytes matched `cmp` and SHA-256. No full erase, loader, partition, OTA, Xiaozhi or eFuse operation. No claim of full post-install flash comparison.
+
+## Repeat on this board only
+
+1. Get release-specific authorization. Test the [shared UI](PANEL-LAB-0.2.md) and `make test`, review diffs, build from clean staged sources twice, compare images, locks and manifest. Verify version on screen matches release. Check the new artifact with `scripts/layout.py` against the original captures as an **offline** layout rehearsal. It does not validate the live running version or grant permission. Keep the original stock geometry. Never run a full generated flash command.
+2. Record the active paired session privately; stop only the verified project LAN bridge, verify `fuser` reports the adapter free. Confirm serial by-id and physical USB path, permissions, chip, flash size, security, stable power and expected active slot. Opening the port may reset the panel. Secure a fresh private backup of the installed working version and any changed data before each update; compare to the **previous working release**, not to the stock demo header. Check stock loader/table/selection independently; stop for unknown changes. Never overwrite old backups. Verify rollback bytes, not just the source tree.
+3. Only with these gates satisfied, reproduce the following **recorded shape**, not a blind script. Supply the verified by-id `PORT`, absolute reviewed `APP`, independent `EXPECTED_SHA` and unused private `RUN` directory. Never substitute a merged image. Verify partition bounds, ESP32-S3 app descriptor, factory offset, original table and sector rounding separately. No `--force` or `--erase-all`.
+
+```bash
+set -euo pipefail
+umask 077
+: "${PORT:?}" "${APP:?}" "${RUN:?}" "${EXPECTED_SHA:?}"
+bytes=$(stat -c %s "$APP")
+(( bytes > 0 && bytes <= 0x500000 ))
+test ! -e "$RUN/readback.bin"
+printf '%s  %s\n' "$EXPECTED_SHA" "$APP" | sha256sum -c -
+tool=(uvx --offline --from esptool==5.7.0 esptool --chip esp32s3 --port "$PORT")
+"${tool[@]}" --baud 460800 --after hard-reset write-flash --no-progress --flash-mode keep --flash-size keep --flash-freq keep 0x100000 "$APP"
+"${tool[@]}" --baud 921600 --after hard-reset read-flash --no-progress 0x100000 "$bytes" "$RUN/readback.bin"
+cmp "$APP" "$RUN/readback.bin"
+sha256sum "$RUN/readback.bin"
+```
+
+4. Confirm normal boot via repeated `KB1 READY` at 115200 8N1. No concurrent readers. From repo root in the intended paired session, start only one LAN server with an approved device path and current LAN address, e.g. `KITBOX_AGENT=Kit KITBOX_SESSION="${HERMES_SESSION_ID:?}" KITBOX_SERIAL="${PORT:?}" node server.mjs 192.168.7.40` with correct `HERMES_HOME`. This is not a boot service. Verify `stty -F "$PORT" speed` reports 115200; this host needed `rawer,clocal=1,ispeed=115200,ospeed=115200` rather than `b115200` (reported `50 0`). Repeated [presence checks](http://192.168.7.40:18404/presence) should show USB linked or seen. Bridge restart was tested without reflashing. Re-identify adapter and ACL after unplug.
+5. Verify LCD orientation, version, animation, diagnostics/Back, Working → Reply, Seen → Tapped and dashboard USB receipt in the same state, plus expiry after stopping just the bridge. Record hardware vs simulated results separately. Update [checklist](TASKS.md) and [handoff](plans/handoffs/CURRENT.md). No automatic rollback from factory. On mismatch or boot failure, retain evidence, stop the bridge and review the previous app and current data for compatibility. Only restore after explicit approval; prefer the previous validated app at its verified offset over full flash restoration, which overwrites settings. Never erase or alter security settings to troubleshoot.
+
+References: [Waveshare](https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-4B) · [esptool](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/basic-commands.html) · [USB protocol](PANEL.md).

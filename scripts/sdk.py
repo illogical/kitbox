@@ -61,7 +61,7 @@ def stage_panel(cache=None):
     source=ROOT/'firmware'
     hashes={}
     for name in ('CMakeLists.txt','sdkconfig.defaults','main/CMakeLists.txt',
-                 'main/idf_component.yml','main/main.c','main/panel.c','main/panel.h','partitions.csv'):
+                 'main/idf_component.yml','main/main.c','main/panel.c','main/panel.h','main/meter.c','main/meter.h','main/mic_gate.h','main/mic_esp.h','main/mic_esp.c','partitions.csv'):
         src=source/name
         if src.resolve()!=src or not src.is_file():
             raise SystemExit('Invalid panel input: '+name)

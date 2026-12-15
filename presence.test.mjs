@@ -59,3 +59,9 @@ test('recent activity: newest six results, even between polls; scoped, redacted 
  db.exec(`INSERT INTO session_turn_leases VALUES('here',103,403)`);
  assert.deepEqual(read(105).recent,[]);
 });
+test('observed lease renewals sustain a silent turn, not a static lease or stale tool',()=>{
+ const {db,read}=fixture();db.exec(`INSERT INTO session_turn_leases VALUES('here',90,390); INSERT INTO messages VALUES(2,'here','assistant','tool_calls',NULL,95,'[{"id":"a","function":{"name":"terminal"}}]',NULL)`);
+ assert.equal(read(100).state,'working');db.exec(`UPDATE session_turn_leases SET expires_at=450 WHERE conversation_id='here'`);
+ read(150);assert.deepEqual(read(189),{state:'working',seconds:99,last:null,recent:[]});
+ assert.equal(read(226).state,'unknown');assert.equal(read(451).state,'unknown');
+});

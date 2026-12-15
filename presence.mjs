@@ -37,13 +37,22 @@ export function observer(db,id){
  LEFT JOIN messages m ON m.id=(SELECT id FROM messages WHERE session_id=$id ORDER BY id DESC LIMIT 1)
  LEFT JOIN messages u ON u.id=CASE WHEN m.finish_reason='stop' THEN
  (SELECT id FROM messages WHERE session_id=$id AND role='user' AND id<m.id ORDER BY id DESC LIMIT 1) END`);
+ // Observe renewals, not just a future expiry (an abandoned lease can linger).
+ let turn,expiry,renewed=-Infinity,observed=-Infinity;
  return (now=Date.now()/1000)=>{
   try {
    const row=snapshot.get({$id:id});
    const {acquired_at:start,expires_at:end,timestamp:ts}=row;
+   if(start==null||start!==turn||now<observed||now-observed>75||end<expiry)renewed=-Infinity;
+   else if(end>expiry&&expiry>observed)renewed=now;
+   turn=start;expiry=end;observed=now;
    if(start!=null){
     const last=Math.max(start,ts??0);
-    if(!(end>now && last<=now+2 && now-last<75))return unknown();
+    if(!(end>now && last<=now+2))return unknown();
+    if(now-last>=75){
+     if(now-renewed>=75)return unknown();
+     return {state:'working',seconds:Math.floor(now-start),last:null,recent:[]};
+    }
     const current=Number.isInteger(row.pending)?`${row.pending} tool requests`:actions.get(row.pending)??'Using a tool';
     return {state:'working',...(row.pending?{current}:{}),seconds:Math.max(0,Math.floor(now-start)),last:row.tool?resultLabel(row.tool):null,recent:history(row,start)};
    }

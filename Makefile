@@ -1,6 +1,9 @@
 PYTHON ?= python3
 .PHONY: panel-lab test-lab test check preview stage-demo pull build-demo stage-panel build-panel
 test:
+	@set -e; out=$$(mktemp "$${TMPDIR:?}/meter.XXXXXXXX"); trap 'rm -f "$$out"' EXIT; $(CC) -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/host/meter_test.c firmware/main/meter.c -lm -o "$$out"; "$$out"
+	@set -e; out=$$(mktemp "$${TMPDIR:?}/gate.XXXXXXXX"); trap 'rm -f "$$out"' EXIT; $(CC) -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/host/gate_test.c -o "$$out"; "$$out"
+	@set -e; out=$$(mktemp "$${TMPDIR:?}/worker.XXXXXXXX"); trap 'rm -f "$$out"' EXIT; $(CC) -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/host/worker_test.c firmware/main/meter.c -lm -o "$$out"; "$$out"
 	node --test test.mjs presence.test.mjs firmware/host/link.test.mjs
 	$(PYTHON) -B scripts/test_sdk.py
 	$(PYTHON) -B scripts/test_layout.py
@@ -9,6 +12,7 @@ panel-lab:
 	$(PYTHON) -B firmware/host/webbuild.py
 	PANEL_WASM="$$OUT/panel.wasm" node --test firmware/host/web.test.mjs
 	$(PYTHON) -B firmware/host/package.py
+	PANEL_WASM="$$OUT/panel.wasm" node --test firmware/host/compat.test.mjs
 test-lab: panel-lab
 	bash firmware/host/build.sh
 	$(PYTHON) -B firmware/host/brief_test.py
