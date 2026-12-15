@@ -1,0 +1,16 @@
+{
+  "image": "docker.io/espressif/idf@sha256:6e2800a69f1c6521a5651da524f811e237d13e34cad369687916d0ad0bc4ef89",
+  "version": "v5.5.5",
+  "platform": "linux/amd64",
+  "repo": "waveshareteam/ESP32-S3-Touch-LCD-4B",
+  "commit": "673532b0da8484ddf6b9623415d95dec46c6ff4b",
+  "example": "examples/esp-idf/02_lvgl_demo_v9",
+  "blobs": {
+    "CMakeLists.txt": "d943aadb8e46d18d5dd2499f0301e29bb3fab040",
+    "main/CMakeLists.txt": "2876445232b90f21191b2a3da54a9c0f03578a1d",
+    "main/idf_component.yml": "fde845e60cfa6faead45893138bfb67f62ac7c8f",
+    "main/main.c": "2fa27c4c6b1a86dfab29d7071e7563507f2537c8",
+    "partitions.csv": "9f62e3bb3d830d0b7704102722a12767b5bd194c",
+    "sdkconfig.defaults": "a865575d5f3d7bd5efb15ae3f6e2132348c888b2"
+  }
+}

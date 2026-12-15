@@ -1,0 +1,91 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>KitBox · 03</title><style>
+*{box-sizing:border-box}body{margin:0;background:#14191b;color:#eff3ee;font:16px 'DejaVu Sans',sans-serif;display:grid;place-items:center;min-height:100svh}main{width:min(480px,96vw);container-type:inline-size;padding:18px 0}article{height:100cqw;background:#080f12;position:relative;overflow:hidden;display:grid;grid-template-rows:14% 40% 27% 19%;box-shadow:0 0 0 1px #39454b;--accent:#7de4c8}header,footer,aside,nav{display:flex;align-items:center;justify-content:space-between}aside,small,header,nav,footer{font: bold 3cqw 'DejaVu Sans Mono',monospace;letter-spacing:.06em}header,footer,section{padding:0 6cqw}header{color:var(--accent);border-bottom:1px solid #253135}time{color:white;font-size:4cqw}canvas{width:100%;height:100%}section{align-self:center}h1{font-size:8.5cqw;letter-spacing:-.05em;margin:0 0 1.5cqw;line-height:1.08}p{font-size:3.7cqw;color:#bdcdd1;margin:0;line-height:1.35}footer{border-top:1px solid #253135;color:#ffaba2}svg{width:5cqw;vertical-align:middle;margin-right:2cqw}button{font:inherit;color:inherit;background:#202b30;border:1px solid #3c484d;border-radius:10px;min-height:46px;padding:2.5cqw;cursor:pointer}button:hover,button:focus-visible{border-color:white}footer button{color:var(--accent);min-width:43cqw;font-size:3.5cqw}aside{color:#bbc6c9;margin-bottom:14px}nav{margin:16px 0 10px;gap:5px}nav button{flex:1;padding:1.5cqw 0;letter-spacing:0}button[aria-pressed=true]{background:#c4e7dd;color:#10201f}small{font-weight:400;color:#a6b6bb;letter-spacing:0;display:block;line-height:1.5}#mode{font-size:3cqw}#identity{font-size:4.6cqw;color:#f4f6f7;margin-right:2cqw}h1{font-size:7.8cqw} 
+[hidden]{display:none!important}
+#signal{position:relative;background:none;border:0;padding:0;min-height:0;border-radius:0;display:block}
+#signal:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+#signal:disabled{cursor:default}
+#signal canvas{display:block}
+#signal:not(:disabled)::after{content:'ACTIVITY  ›';position:absolute;bottom:1.8cqw;right:6cqw;font:bold 2.8cqw monospace;letter-spacing:.08em;color:var(--accent)}
+#history{grid-row:2/4;padding:0 6cqw;align-self:stretch;display:grid;grid-template-rows:14cqw 1fr}
+#summary{display:flex;align-items:center;justify-content:space-between;gap:1cqw;color:var(--accent);font:bold 4.4cqw sans-serif;letter-spacing:-.03em}
+#duration{font: bold 3.7cqw monospace}
+#results{margin:0;padding:0;list-style:none;display:grid;grid-template-rows:repeat(6,1fr)}
+#results li{border-top:1px solid #203036;display:flex;align-items:center;gap:3cqw;font:3.9cqw sans-serif;color:#d0dfe0}
+#results li::before{content:'';width:1.35cqw;height:1.35cqw;background:#56717a;border-radius:50%}
+#results li:first-child{color:white;font-weight:bold}
+#results li:first-child::before{background:var(--accent)}
+#results span{margin-left:auto;font:3.4cqw monospace;color:#a3bcc0}
+</style>
+<main><aside>KITBOX / 03 <span>480 × 480</span></aside><article><header><span><strong id=identity> KIT </strong><span id=mode>/ CHECKING</span></span><time></time></header><button id=signal aria-label="Show recent activity" aria-controls=history disabled><canvas width=960 height=384 aria-hidden=true></canvas></button>
+<section id=history hidden aria-label="Recent tool results">
+ <div id=summary><strong id=now></strong><span id=duration></span></div>
+ <ol id=results></ol>
+</section>
+<section id=face><h1 aria-live=polite>Checking…</h1><p id=detail></p></section><footer><span><svg viewBox='0 0 24 24' fill=none stroke=currentColor stroke-width=2 stroke-linecap=round><path d='M3 3l18 18M9 4a3 3 0 016 1v6m-6-2v3a3 3 0 004 3m-8-4a7 7 0 0012 6m2-4v-2m-7 7v4m-4 0h8'/></svg>MIC OFF</span><button id=action>Details</button></footer></article><nav aria-label='Preview controls'><button>Live</button><button>Working</button><button>Question</button><button>Done</button><button>Offline</button></nav><small id=receipt role=status hidden></small><small id=note></small><!--native--></main>
+<script>
+const $=s=>document.querySelector(s),buttons=[...document.querySelectorAll('nav button')],ctx=$('canvas').getContext('2d');let state=0,details=false,host=null,stamp=0;
+const scenes=[null,['Working','Reviewing the room panel layout.','Show result','#8cbffe'],['Your call','Would you like a summary on the desktop?','Acknowledge','#ffc26f'],['Ready to try','Live activity is ready. Refresh KitBox and select Live to try it.','Dismiss','#9de2a3'],['Link lost','Agent status unknown. Microphone stays off.','Return to host','#acbac1']];
+let live={state:'unknown'},updated=0;
+const elapsed=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+const busy=()=>!state&&live.state==='working'&&Date.now()-updated<4500;
+let reviewing=false;
+function renderHistory(fresh,title){
+ const valid=fresh&&['working','finished'].includes(live.state);
+ const rows=valid?live.recent||[]:[];
+ $('#now').textContent=valid?title:'Status unknown';
+ $('#duration').textContent=valid?elapsed(live.duration??live.seconds):'';
+ const entries=rows.length?rows:[{label:valid?'No tool results yet':'No fresh activity data'}];
+ $('#results').replaceChildren(...entries.map(entry=>{
+  const li=document.createElement('li');li.textContent=entry.label;
+  if(entry.offset!=null){
+   const offset=document.createElement('span');offset.textContent='+'+elapsed(entry.offset);li.append(offset);
+  }
+  return li;
+ }));
+}
+function draw(){let ok=host?.login, usb=host?.usb;let [title,text,cta,color]=scenes[state]||[details?'Connection':ok?'Webapp online':host?'Not confirmed':'Host unknown',details?'Webapp login: '+(ok?'reachable':'unknown')+' · USB serial: '+(host?(usb?'present':'absent'):'unknown'):ok?'Omarchy is reachable. No agent activity feed yet.':'No verified login response from Omarchy.',details?'Back':'Details',ok?'#7de4c8':'#c1cbd0'];
+let mode='HOST CHECK';
+const panel=live.panel;
+$('#receipt').hidden=!!state||!panel||Date.now()-updated>=4500;
+if(panel){
+ const prefix=panel.transport==='virtual'?'TEST PANEL':'USB PANEL';
+ const message=prefix+' / '+({seen:'Seen tapped',linked:'Connected',offline:'Offline'}[panel.status]||'Unknown');
+ if($('#receipt').textContent!==message)$('#receipt').textContent=message;
+}
+$('#identity').textContent=(live.agent||'Kit').toUpperCase();
+if(!state&&!details&&live.state!=='disabled'){
+ const fresh=Date.now()-updated<4500;
+ mode='PAIRED CHAT';
+ if(busy()){
+  mode=live.current?'LIVE · NOW':'LIVE';title=live.current||'Working';color=live.current?'#ffbf75':'#8cbffe';
+  text=elapsed(live.seconds)+' elapsed'+(live.last?' · Last: '+live.last:' · Turn in progress');
+ }else if(fresh&&live.state==='finished'){
+  mode='REPLIED · '+elapsed(live.seconds)+' AGO';title='Reply ready';color='#9de2a3';
+  text=live.duration==null?'Open this chat for the reply.':elapsed(live.duration)+' total · '+live.tools+' tool result'+(live.tools===1?'':'s');
+ }else{
+  title='Status unknown';color='#acbac1';text=fresh?'No recent turn confirmed.':'Waiting for a fresh activity check.';
+ }
+}
+const signal=$('#signal');
+signal.disabled=!!state||details||live.state==='disabled';
+signal.hidden=$('#face').hidden=reviewing;$('#history').hidden=!reviewing;
+if(reviewing){
+ mode='RECENT ACTIVITY';cta='Back';renderHistory(Date.now()-updated<4500,title);
+}
+$('article').style.setProperty('--accent',color);$('#mode').textContent=state?'/ DEMO':'/ '+mode;if($('h1').textContent!==title)$('h1').textContent=title;$('#detail').textContent=text;$('#action').textContent=cta;$('#note').textContent=state?'Simulation only. No messages, approvals or audio are sent.':reviewing?'Newest results first · +time from turn start. Results do not indicate success.':live.state!=='disabled'?'Tap the waveform for recent activity. Live follows one chat. Other buttons are demos.':stamp?'Last check '+new Date(stamp).toLocaleTimeString()+' · Other tabs simulate future activity.':'For live checks, open the local Node app. Other tabs are demos.';buttons.forEach((b,i)=>b.setAttribute('aria-pressed',state===i));}
+$('#signal').onclick=()=>{reviewing=true;draw();$('#action').focus({preventScroll:true})};
+function closeHistory(){reviewing=false;draw();$('#signal').focus({preventScroll:true})}
+document.addEventListener('keydown',event=>{if(reviewing&&event.key==='Escape')closeHistory()});
+function select(i){reviewing=false;state=i;details=false;draw()}buttons.forEach((b,i)=>b.onclick=()=>select(i));$('#action').onclick=()=>{if(reviewing)return closeHistory();if(!state){details=!details;draw()}else select(state===1?3:0)};
+async function watch(){
+ try{
+  const response=await fetch('/presence',{signal:AbortSignal.timeout(2000)});
+  if(!response.ok)throw Error();
+  live=await response.json();updated=Date.now();
+ }catch{live={state:'unknown'};updated=0}
+ if(!state)draw();setTimeout(watch,1000);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)draw()});
+async function poll(){try{const r=await fetch('/status',{signal:AbortSignal.timeout(2800)});if(!r.ok)throw Error();host=await r.json();stamp=Date.now()}catch{host=null;stamp=0}if(!state)draw();setTimeout(poll,5000)}
+function clock(){$('time').textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}clock();setInterval(clock,1000);draw();if(location.protocol==='http:'&&['18404','18405'].includes(location.port)){poll();watch()}
+const slow=matchMedia('(prefers-reduced-motion: reduce)');function paint(){if(reviewing||document.hidden){setTimeout(paint,180);return}const active=busy();const t=slow.matches?0:performance.now()/1000;ctx.clearRect(0,0,960,384);ctx.fillStyle=getComputedStyle($('article')).getPropertyValue('--accent');for(let j=0;j<23;j++)for(let i=0;i<83;i++){let x=(i-41)/41,y=(j-11)/11,a=active?1:state===4||(!state&&!host?.login)?0:state===1?1:.52;let z=Math.exp(-3*x*x)*Math.cos(6*x+1.7*y-t*(state===1||active?2:.5))*a;let h=192+y*99+z*95;ctx.globalAlpha=.13+.8*(1-x*x)*(1-.55*Math.abs(y));ctx.beginPath();ctx.arc(480+x*432,h,2.2+1.1*z,0,7);ctx.fill()}setTimeout(()=>requestAnimationFrame(paint),slow.matches?500:55)}paint();</script></html>

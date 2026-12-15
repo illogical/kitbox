@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KitBox · The morning brief</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark}
+body{margin:0;background:radial-gradient(ellipse at 28% 35%,#172e30 0,transparent 58%),#0b1114;color:#e5eeea;font:16px/1.5 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center}main{width:min(1080px,94%);padding:28px 0}header,footer,.row,.inscription{display:flex;justify-content:space-between;align-items:center;gap:10px}header{padding:0 0 21px;border-bottom:1px solid #ffffff24}b,.mono,button,footer,summary{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.08em}b{font-size:19px;color:#fcf6e8;letter-spacing:.14em}.logo{display:inline-flex;align-items:center;gap:12px}.mark{color:#80e0c5;letter-spacing:-.15em}.mono{color:#91b3b5}.led{color:#7ce1c1}article{display:grid;grid-template-columns:minmax(0,560px) minmax(300px,1fr);gap:clamp(30px,6vw,80px);align-items:center;padding:42px 0}
+figure{margin:0 auto;width:100%;max-width:560px;border-radius:36px;background:linear-gradient(134deg,#f1ecdd,#b4b8ae);padding:4% 4% 2.5%;box-shadow:inset 1px 2px 3px #fff9,0 7px 0 #808982,0 16px 0 #495555,0 35px 40px #0007}canvas{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:13px;border:12px solid #0b1011;box-shadow:0 0 0 1px #586262,0 2px 1px #fff7;cursor:pointer;touch-action:manipulation;outline-offset:5px;image-rendering:auto;background:#080f12}.inscription{color:#344340;margin:3% 2px 0;font-size:11px}.grille{background:radial-gradient(#414e4a 1px,transparent 1.4px) 0 0/5px 5px;width:30%;height:15px}.stripe{width:29px;height:5px;background:#34413f;border-radius:4px}
+h1{font-size:clamp(32px,4vw,47px);line-height:1.07;letter-spacing:-.045em;margin:13px 0 16px;font-weight:640}p{margin:0;color:#afc3c4;max-width:45ch}nav{display:flex;flex-wrap:wrap;gap:7px;margin:24px 0}button{background:#172326;border:1px solid #344549;color:#c5d2d3;min-height:44px;padding:10px 14px;border-radius:9px;cursor:pointer;letter-spacing:0;font-size:14px}button[aria-pressed=true]{background:#99e6cf;color:#09261e;border-color:#99e6cf}
+button:hover{border-color:#cdfff4}button:disabled{opacity:.4;cursor:default}button:focus-visible,canvas:focus-visible{outline:2px solid #ffd090}
+#meter{border-top:1px solid #ffffff24;border-bottom:1px solid #ffffff24;padding:16px 0;min-height:94px;margin:0 0 18px}#readout{font-size:17px;font-weight:530;color:#f1ede4;margin-top:7px}#status{color:#f3bd77}
+#keys{display:flex;gap:6px;flex-wrap:wrap;margin:16px 0 0}#keys button{min-height:42px;font-size:13px}.hint{font-size:14px;color:#a5bcbc}
+footer{flex-wrap:wrap;color:#92a6a7;margin-top:15px;letter-spacing:.02em}a{color:#a3e4d5;text-underline-offset:4px}details{margin-top:22px;color:#93a6aa}summary{cursor:pointer}pre{white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px}
+@media(max-width:780px){article{display:flex;flex-direction:column;gap:32px;padding:22px 0}main{width:min(95%,535px);padding:15px 0}header{padding:0 0 12px}section{width:100%}
+h1{margin:7px 0 10px;font-size:30px}nav{margin:15px 0}button{padding:9px 12px}.mono{font-size:11px}
+figure{border-radius:20px}canvas{border-width:8px}}
+#compose{margin-top:14px}#compose summary{color:#99e6cf}form{display:grid;gap:8px;font-size:14px;margin-top:12px}input{width:100%;padding:10px 12px;min-height:42px;font:16px system-ui,sans-serif;color:white;background:#10191e;border:1px solid #476366;border-radius:7px}#length{font:13px monospace}#warn{color:#ffc784;font-size:14px}#send{color:#08241e;background:#99e6cf}#send:disabled{opacity:.55}form label{display:grid;gap:4px}#compose .row{flex-wrap:wrap}section{min-width:0}
+</style>
+<main><header><b class="logo"><span class="mark">///</span> KITBOX</b><span class="mono">PANEL LAB &nbsp; / &nbsp; 0.2</span></header>
+<article><figure><canvas tabindex="0" width="480" height="480" aria-label="Interactive LVGL panel. Press Enter for Seen or Back, and I for panel information." id="glass"></canvas><div class="inscription mono"><span>KIT &nbsp; / &nbsp; S3</span><span class="stripe"></span><span class="grille"></span></div></figure>
+<section><div class="mono led">LVGL 9.5 &nbsp; / &nbsp; BROWSER SIMULATOR</div>
+<h1 id="title">Good morning, Matt.</h1><p id="copy">Tap Seen on the screen, then tap the wave to look inside. This is the panel’s C code running in your browser. The Waveshare is unchanged.</p>
+<nav aria-label="Choose panel source"><button data-mode="brief" aria-pressed="true">Brief</button><button data-mode="demo">Replay</button><button data-mode="live">Live</button><button data-mode="loss">Unplug</button></nav>
+<div id="meter" role="status"><div class="row mono"><span id="status">LOADING</span><span id="clock"></span></div><div id="readout">Starting the native display…</div></div>
+<p class="hint" id="hint">One private simulator per tab. No physical USB or mic access.</p>
+<div id="keys"><button id="info">Panel info</button><button id="seen">Seen</button><button id="reset">Restart</button></div>
+<details id="compose"><summary>Try your own two-line brief</summary>
+<form id="card" autocomplete="off"><p class="hint">This tab only. Nothing is saved or sent to the board. Up to 36 plain ASCII characters per line, subject to actual font width.</p>
+<label>Outcome<input spellcheck="false" id="first" maxlength="36" required value="Both firmware builds passed."></label>
+<label>Next step<input spellcheck="false" id="second" maxlength="36" required value="Your board is still untouched."></label>
+<div class="row"><button id="send" type="submit">Show on panel</button><span id="length"></span></div><div id="warn" role="alert"></div></form></details>
+</section></article>
+<footer><span>480 × 480 &nbsp; / &nbsp; RGB565 &nbsp; / &nbsp; WEBASSEMBLY</span><a id="home" href="/">Original preview ↗</a></footer>
+<details><summary>Software credits &amp; licenses</summary><pre>__NOTICES__</pre></details></main>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),glass=$('#glass'),ctx=glass.getContext('2d',{alpha:false});
+const image=ctx.createImageData(480,480),pixels=new Uint32Array(image.data.buffer),palette=new Uint32Array(65536);
+for(let i=0;i<65536;i++)palette[i]=0xff000000|(((i&31)*255/31|0)<<16)|((((i>>>5)&63)*255/63|0)<<8)|((i>>>11)*255/31|0);
+const modes={
+ brief:['Good morning, Matt.','Tap Seen on the screen, then tap the wave to look inside. This is the panel’s C code running in your browser. The Waveshare is unchanged.'],
+ demo:['Replay a handoff.','A simulated job runs for six seconds, then Kit sends a short outcome instead of a list of tools. Try Seen on either state.'],
+ live:['Follow this chat.','Send a message in the paired Hermes chat. This screen reads its status, not your conversation. An expired turn shows as unknown.'],
+ loss:['Pull the virtual cable.','This stops simulated heartbeats. The firmware should clear the receipt button and show Offline after four seconds. Select Brief to reconnect.']};
+const local=location.protocol==='file:'||!['18404','18405'].includes(location.port);
+if(local){$('[data-mode=live]').disabled=true;$('#home').hidden=true}
+let custom='';
+let engine,addr,mode='brief',lastFrame=0,started=0,previous='',token=10,ack=false,active=false,kind='',lastTick=0,source=null,sourceTime=0,epoch=0,oldSeconds=0,seq=0;
+const set=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value};
+const reduce=matchMedia('(prefers-reduced-motion:reduce)');
+function render(){
+ const buffer=new Uint16Array(engine.memory.buffer,addr,480*480);
+ for(let i=0;i<buffer.length;i++)pixels[i]=palette[buffer[i]];
+ ctx.putImageData(image,0,0);
+}
+function packet(code,seconds,brief=''){
+ const key=mode+code+brief;
+ if(key!==previous||seconds<oldSeconds){token++;ack=false;previous=key}
+ oldSeconds=seconds;kind=code;active=code==='W'||code==='R';
+ const s=(brief?'KB2 ':'KB1 ')+token.toString(16).padStart(8,'0')+' '+code+' '+seconds+(brief?' '+brief:'');
+ const data=new TextEncoder().encode(s+'\0');if(data.length>112)throw Error('Oversized packet');
+ new Uint8Array(engine.memory.buffer,engine.input(),data.length).set(data);engine.deliver();
+}
+async function poll(ticket){
+ if(ticket!==epoch||mode!=='live')return;
+ try{
+  const res=await fetch('/presence',{cache:'no-store',signal:AbortSignal.timeout(2200)});
+  if(!res.ok)throw Error();const p=await res.json();
+  if(ticket!==epoch)return;
+  source=p;sourceTime=performance.now();
+ }catch{if(ticket===epoch)source=null}
+ if(ticket===epoch)setTimeout(()=>poll(ticket),950);
+}
+function update(now){
+ const age=Math.floor((now-started)/1000);
+ if(mode==='brief')packet('R',Math.min(age,99999),custom||'Both firmware builds passed.|Your board is still untouched.');
+ if(mode==='demo'){
+  if(age<6)packet('W',age);else packet('R',Math.min(age-6,99999),'The touch test passed.|The panel is ready for review.');
+ }
+ if(mode==='live'){
+  if(source&&now-sourceTime<3500){
+   const s=Number.isSafeInteger(source.seconds)?Math.min(99999,Math.max(0,source.seconds)):0;
+   packet(source.state==='working'?'W':source.state==='finished'?'R':'U',s);
+  }else packet('U',0);
+ }
+ if(mode==='loss'&&now-started>=4000){if(active)engine.advance(4100);active=false;ack=false;kind='-'}
+}
+function labels(now){
+ const info=engine.view()===1;
+ $('#info').textContent=info?'Back':'Panel info';$('#seen').disabled=!active||ack||info;
+ set('#status',mode==='loss'?(active?'SIGNAL LOST':'OFFLINE'):info?'PANEL CHECK':ack?'RECEIPT RETURNED':mode==='brief'?(custom?'LOCAL DRAFT':'PREPARED BRIEF'):mode==='demo'?'SIMULATED TURN':kind==='U'?'NO FRESH TURN':'LIVE CHAT');
+ set('#clock',mode==='loss'?Math.min(4,Math.floor((now-started)/1000))+' / 4 s':info?'KB1 + KB2':kind==='U'?'—':kind==='W'?'WORKING':'REPLY');
+ set('#readout',info?'Touch input reached LVGL. Tap Back to return.':!active?(mode==='loss'?'Offline. No old status or receipt remains.':'No confirmed recent activity.'):ack?'Seen received from the C panel. No approval sent.':mode==='loss'?'Waiting for the firmware timeout…':kind==='W'?'Working · the wave follows turn state.':mode==='live'?'The reply is in Hermes.':'Tap Seen to send a local receipt.');
+ set('#hint',mode==='live'?'Only activity state and time enter this display. Touch stays in this tab.':mode==='brief'?(custom?'Draft stays in this tab. Brief restores the original message.':'This is a hand-written update from Kit, not an excerpt from chat.'):'Local simulation only. No USB, microphone or agent controls.');
+}
+function choose(next){
+ if(!engine||!modes[next]||(local&&next==='live'))return;
+ if(engine.view())engine.touch(350,430);
+ mode=next;epoch++;previous='';ack=false;source=null;started=performance.now();lastTick=started;
+ set('#title',modes[mode][0]);set('#copy',modes[mode][1]);
+ for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode));
+ if(mode==='loss')packet('W',1);
+ if(mode==='live')poll(epoch);
+ update(started);engine.advance(40);engine.advance(40);render();labels(started);lastFrame=started;
+}
+function touch(x,y){
+ if(!engine)return;
+ const result=engine.touch(x,y)>>>0;
+ if(result&&token===result&&active)ack=true;
+ engine.advance(40);render();labels(performance.now());
+}
+function cycle(now){
+ if(now-lastFrame<(document.hidden?950:reduce.matches?500:75))return;
+ const dt=Math.min(5000,Math.round(now-lastFrame));lastFrame=now;
+ if(now-lastTick>=600){lastTick=now;update(now)}
+ engine.advance(dt);if(!document.hidden)render();labels(now);
+}
+glass.onclick=e=>{const rect=glass.getBoundingClientRect();touch(Math.floor((e.clientX-rect.left-glass.clientLeft)*480/glass.clientWidth),Math.floor((e.clientY-rect.top-glass.clientTop)*480/glass.clientHeight))};
+glass.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();touch(350,430)}else if(e.key.toLowerCase()==='i')touch(370,35)};
+$('#seen').onclick=()=>touch(350,430);$('#info').onclick=()=>touch(365,35);$('#reset').onclick=()=>choose(mode);
+for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{custom='';choose(b.dataset.mode)};
+const lines=()=>[$('#first').value.trim(),$('#second').value.trim()];
+function measure(){
+ const v=lines();const valid=v.every(s=>/^[ -~]{1,36}$/.test(s)&&!s.includes('|'));
+ set('#length',v.map(s=>s.length+'/36').join('  ·  '));
+ $('#send').disabled=!valid;set('#warn',valid?'':'Use two nonempty lines without accents, emoji or |.');
+}
+$('#card').oninput=measure;measure();
+$('#card').onsubmit=e=>{
+ e.preventDefault();measure();if(!engine||$('#send').disabled)return;
+ if(engine.view())engine.touch(350,430);
+ custom=lines().join('|');
+ choose('brief');
+ // Read acceptance from the same C parser used on the board.
+ if(!engine.cardValid()){
+  custom='';choose('brief');set('#warn','Too wide for this font. Shorten the line and try again.');return;
+ }
+ $('#compose').open=false;glass.scrollIntoView({block:'nearest'});
+};
+const binary=Uint8Array.from(atob('__PANEL_WASM__'),c=>c.charCodeAt(0));
+WebAssembly.instantiate(binary,{}).then(({instance})=>{
+ engine=instance.exports;engine._initialize();addr=engine.begin();choose('brief');
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){const now=performance.now();lastTick=now;update(now);lastFrame=now;engine.advance(80);render();labels(now)}});
+ setInterval(()=>cycle(performance.now()),40);
+}).catch(error=>{set('#status','UNAVAILABLE');set('#readout','The panel could not start. Use a browser with WebAssembly.');console.error(error)});
+</script></html>

@@ -1,0 +1,34 @@
+import {startPanel} from './firmware/host/serial.mjs';
+import {connect} from './presence.mjs';
+import {createServer} from 'node:http';
+import {readdirSync,readFileSync} from 'node:fs';
+export const isLogin=(s,l)=>s===302 && /^\/login(?:\?|$)/.test(l??'');
+function adapter(){try{return readdirSync('/dev/serial/by-id').some(n=>n.startsWith('usb-1a86_USB_Single_Serial_'))}catch{return false}}
+export async function check(probe=fetch,usb=adapter()){
+ let login=false;
+ try{let r=await probe('http://127.0.0.1:9120/',{redirect:'manual',signal:AbortSignal.timeout(1800)}); login=isLogin(r.status,r.headers.get('location')); await r.body?.cancel()}catch{}
+ return {login,usb};
+}
+if(import.meta.main){
+ const bind=process.argv[2]??'127.0.0.1';
+ if(bind!=='127.0.0.1'&&!/^192\.168\.7\.\d{1,3}$/.test(bind))throw Error('Expected loopback or a 192.168.7.x address');
+ const agent=['Kit','Developer','Planner'].includes(process.env.KITBOX_AGENT)?process.env.KITBOX_AGENT:'Kit';
+ const observe=connect();
+ let presence=observe();
+ const panel=startPanel(process.env.KITBOX_SERIAL,()=>presence);
+ const port=bind==='127.0.0.1'&&process.env.KITBOX_LINK_TEST==='1'?18405:18404;
+ setInterval(()=>{presence=observe()},750).unref();
+ let nativePage;
+ try{nativePage=readFileSync(new URL('build/kitbox-panel.html',import.meta.url))}
+ catch(err){if(err.code!=='ENOENT')throw err}
+ const html=readFileSync(new URL('index.html',import.meta.url),'utf8').replace('<!--native-->',nativePage?'<a href="/panel" style="color:#84dac8;display:inline-block;padding:12px 0">Open LVGL panel lab →</a>':'');
+ createServer(async(req,res)=>{
+ res.setHeader('Cache-Control','no-store');res.setHeader('Permissions-Policy','microphone=(), camera=()');
+ if(req.headers.host!==`${bind}:${port}`||(bind!=='127.0.0.1'&&!req.socket.remoteAddress.startsWith('192.168.7.'))||req.method!=='GET'){res.writeHead(403).end();return}
+ if(req.url==='/')res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);
+ else if(req.url==='/panel'&&nativePage)res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'"}).end(nativePage);
+ else if(req.url==='/presence')res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({agent,...presence,panel:panel()}));
+ else if(req.url==='/status')res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(await check()));
+ else res.writeHead(404).end();
+ }).listen(port,bind,()=>console.log(`http://${bind}:${port}/`));
+}
