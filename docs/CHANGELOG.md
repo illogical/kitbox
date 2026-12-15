@@ -1,5 +1,9 @@
 # KitBox · changelog
 
+## 2026-12-14 — first physical KitBox boot (visual acceptance pending)
+
+- Matt accepted temporary local backups. ESP32-S3 esptool 5.7.0 at 460800 wrote only 0x100000–0x1b0fff (sector range), preserving all other partitions. Hash verified, reset, five KB1 READY lines. Read back 723,472 bytes at 921600; exact match to [0.2](RECOVERY-REVIEW.md) SHA-256. No full erase. Serial bridge requires explicit socat ispeed and ospeed at 115200; b115200 yielded `50 0` on this host, reproduced on a PTY. LCD/touch confirmation pending.
+
 ## Physical preflight after demo replacement approval
 
 - Rechecked ESP32-S3, storage and security settings over USB. Fresh 16 MiB read identical to saved originals. Reset after read; no firmware written. Independent storage and physical board checks outstanding.

@@ -6,7 +6,7 @@ export function startPanel(device,snapshot,briefFor=null){
  if(!device)return ()=>null;
  const virtual=/^\/dev\/pts\/\d+$/.test(device);
  if(!virtual&&!/^\/dev\/serial\/by-id\/usb-1a86_USB_Single_Serial_[A-Za-z0-9]+-if00$/.test(device))throw Error('Expected an identified KitBox adapter');
- const child=spawn('socat',['-',`${device},rawer,b115200,clocal=1`],{stdio:['pipe','pipe','ignore'],env:{PATH:'/usr/bin:/bin'}});
+ const child=spawn('socat',['-',`${device},rawer,clocal=1,ispeed=115200,ospeed=115200`],{stdio:['pipe','pipe','ignore'],env:{PATH:'/usr/bin:/bin'}});
  const link=panelLink();let tail='',dropped=false,closed=false;
  const tick=()=>{
   const p=snapshot();

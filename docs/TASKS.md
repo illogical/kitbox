@@ -8,7 +8,9 @@
 - [x] Pin ESP-IDF image and Waveshare input blobs. Test rootless preflight and source staging.
 - [x] Establish project docs, build helper and repeatable handoff.
 - [ ] With fresh protected-file approval, create root `AGENTS.md` and link it from README. Previous prompt timed out.
-- [ ] Copy original firmware to independent private storage with Matt and verify checksum before any write.
+- [x] Preserve the original factory demo partition separately. Verified checksum and full-image reconstruction in RAM only; physical restore untested.
+- [x] Matt accepted temporary verified local recovery on Omarchy for this demo. No off-host copy required.
+- [ ] After Matt confirms the actual display and touch work on-device, document the proven repeat deployment procedure with artifact identity, safety checks, readback, startup, rollback limits and physical acceptance.
 - [ ] Review files for an initial Git commit. Agree separately on private GitHub and Forgejo mirroring.
 
 ## Panel 0.2 — hardware path (2026-12-14)
@@ -24,7 +26,8 @@
 - [x] Confirm two independent offline builds match byte-for-byte, including generated application, loader, OTA initialization and table. No upload.
 - [x] Matt approved replacing the demo factory app with KitBox. Preserve loader, partition table, OTA metadata, Xiaozhi and user data. Never use the full generated deployment.
 - [x] Physical preflight: esptool 5.7.0 confirmed ESP32-S3 v0.2, 8 MB PSRAM, 16 MB flash, secure boot and encryption disabled. Fresh 16,777,216-byte read matched the original exactly. Hard-reset after read, no writes.
-- [ ] **Next with Matt:** verify an independent private backup and PCB marking, stable power and recovery access before app-only deployment. Confirm boot and test physical LCD and touch.
+- [x] 0.2 app-only deployment at 0x100000: 723,472 bytes verified by esptool and independent full app readback. Physical KB1 READY received; LAN bridge linked via USB.
+- [ ] **Next with Matt:** confirm LCD, waveform, Panel check / Back, Seen receipt on LAN, working to reply transition. Then finalize runbook.
 
 ## 1 — Compile and recovery review
 - [x] Compile shared LVGL screen on host and verify live-state → virtual serial → touch → browser receipt. See [Panel](PANEL.md).
