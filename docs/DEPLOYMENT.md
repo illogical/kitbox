@@ -1,10 +1,10 @@
 # KitBox · app-only deployment record and repeat checklist
 
-## Spectrum 0.3 · 2026-12-14 · installed, acoustic test pending
+## Spectrum 0.3 · 2026-12-14 · installed, physical microphone response confirmed
 
 Two offline jobs `panel-nkhcp9ho` and `panel-5c88gycn` matched manifests, dependencies, loader, OTA initializer, table and app. Rehearsal matched stock geometry. Checked chip, 16 MiB, encryption and secure boot separately. Private directory `~/backups/esp32/ESP32-S3-Touch-LCD-4B/spectrum-8sQNjeZw/`: `before.bin` covers [0,0x1b8000), not full flash. Entire pre-app region matched stock; previous 0.2 app matched archived readback, old padding erased and additional sectors matched stock. For future updates size the prefix to include both releases rounded up to sectors. Rollback app remains `install-OwuQ2CbG/kitbox_panel.bin` (0.2). No restore attempted.
 
-App-only write at 0x100000, final erased sector ends 0x1b7fff. Independent readback of 751056 bytes matched SHA-256 `9141cdde750687929c77862c0a9218887f3b6e11e54cb3014e24124489876f51`. First boot capture did not show READY; subsequent 115200 probe did. Reattached USB bridge, verified linked repeatedly. Never infer physical mic function from the heartbeat. Ask Matt to verify 0.3, muted wave, tap MIC OFF → MIC ON, hum vs hiss, tap again, verify MIC OFF and stopped block count in version diagnostics. If MIC FAULT or stuck stopping, disconnect power; no automatic restart.
+App-only write at 0x100000, final erased sector ends 0x1b7fff. Independent readback of 751056 bytes matched SHA-256 `9141cdde750687929c77862c0a9218887f3b6e11e54cb3014e24124489876f51`. First boot capture did not show READY; subsequent 115200 probe did. Reattached USB bridge, verified linked repeatedly. Never infer physical mic function from the heartbeat. Matt confirmed live microphone response and liked the visualization. Still check hum vs hiss, MIC OFF and a stationary block count for 10 seconds in version diagnostics. This is not a measured DMA shutdown test. If MIC FAULT or stuck stopping, disconnect power; no automatic restart.
 
 **First physical release: 0.2, 2026-12-14.** Matt confirmed the display matched the web preview, the wave animated, the version was visible and Seen changed to Tapped. That proves local touch; it is not by itself a browser receipt. Still check Panel check → Back, LAN receipt, cold boot, unplug and real turn transitions separately. No microphone initialized by this release.
 

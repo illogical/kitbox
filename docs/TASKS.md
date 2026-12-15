@@ -4,6 +4,10 @@
 
 - [x] Sound Lab: handle missing WebAssembly with a packaged JavaScript renderer. Verify first-frame RGB565 equality and touch with `make test-lab`.
 
+## Next proposed · 0.4 [Outcome Briefs](plans/2026-12-14-outcome-briefs.md)
+- [ ] First review: prove one explicitly authored, expiring two-line result and one receipt on a PTY. No live bridge change.
+- [ ] Later: test private turn correlation and opt-in local producer, then separately confirm physical Seen with Matt. No firmware change expected.
+
 ## 0 — Preserve and explore
 - [x] Identify ESP32-S3, read full flash twice and verify byte equality and hashes. No restore attempted.
 - [x] Build and test the host preview with real reachability and labeled demo controls.
@@ -13,7 +17,8 @@
 - [x] Preserve the original factory demo partition separately. Verified checksum and full-image reconstruction in RAM only; physical restore untested.
 - [x] Matt accepted temporary verified local recovery on Omarchy for this demo. No off-host copy required.
 - [x] Matt confirmed display, animated wave and Seen → Tapped. Captured [deployment procedure](DEPLOYMENT.md).
-- [ ] Review files for an initial Git commit. Agree separately on private GitHub and Forgejo mirroring.
+- [x] Git history established, including 0.3 checkpoint `05c9af5`.
+- [ ] Agree separately on private GitHub and Forgejo mirroring.
 
 ## Panel 0.2 — hardware path (2026-12-14)
 
@@ -52,10 +57,10 @@
 - [ ] Local 2.4 GHz provisioning and separate device pairing. Authenticated WSS bridge, snapshots, heartbeat, expiry, duplicate rejection. Test moving rooms and USB power-bank idle cutoff.
 
 ## 4 — Audio v0.3 and beyond
-- [x] [Sound Lab 0.3](plans/2026-12-14-local-mic-waveform.md): shared RMS + 16-band FFT, simulated input, touch and offline tests. Hardware RX app installed; physical audio not yet confirmed.
+- [x] [Sound Lab 0.3](plans/2026-12-14-local-mic-waveform.md): shared RMS + 16-band FFT, simulated input, touch and offline tests. Matt confirmed real microphone response and approved the mirrored dotted spectrum style.
 - [x] Observe same-turn lease renewal for long quiet turns; reject stale and expired activity. Deployed host bridge only.
 - [x] Simplify to automatic spectrum preview, test interrupted reads, partial starts and failed stops with fake RX, compare two builds and verify 0.3 app-only [deployment](DEPLOYMENT.md) by readback and linked USB.
-- [ ] Matt: verify muted wave → MIC ON → bass/treble motion → MIC OFF and frozen block count. Check gain, channel, mute latency, real DMA teardown, repeated taps, cold boot, host loss, fault handling and USB stability.
+- [ ] Still verify MIC OFF, stopped block count for 10 seconds and frequency-specific response. Check gain, channel, mute latency, real DMA teardown, repeated taps, cold boot, host loss, fault handling and USB stability.
 - [ ] Offline local mute and FFT; prove capture and transmission stop. Test speaker separately. With consent deliver private near/seat WAVs.
 - [ ] Prove isolated browser audio routes, no physical fallback, subscription call, real Hermes delegation and confirmed hangup. Measure latency before adding hardware.
 - [ ] Tap to start/end, interrupt, echo control, then full duplex. Evaluate local wake last. See [future ideas](BRAINSTORM.md).

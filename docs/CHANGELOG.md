@@ -2,7 +2,7 @@
 
 ## 2026-12-14 — 0.3 spectrum installed
 
-[Deployment evidence](DEPLOYMENT.md). Removed the simulator control panel and level mode. Simulated samples start automatically at `/panel`; physical microphone starts only by local touch. Mirrored dotted spectrum from 16 FFT bands, original wave while muted. Fake RX worker tests caught a late block during mute; now discarded before analysis. Physical sound and mute checks remain open.
+[Deployment evidence](DEPLOYMENT.md). Removed the simulator control panel and level mode. Simulated samples start automatically at `/panel`; physical microphone starts only by local touch. Mirrored dotted spectrum from 16 FFT bands, original wave while muted. Fake RX worker tests caught a late block during mute; now discarded before analysis. Matt confirmed real microphone response and liked the spectrum visualization. Mute timing and fault recovery remain unverified. Git checkpoint `05c9af5`. [Next proposed iteration](plans/2026-12-14-outcome-briefs.md): deliberate reply briefs, virtual cable first.
 
 - Sound Lab browser fix: show startup guidance inside the bezel, fall back to JavaScript on WebAssembly failure, and support `/panel#compat` to force it. Same LVGL code; no firmware change.
 
