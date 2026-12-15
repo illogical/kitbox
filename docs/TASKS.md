@@ -4,9 +4,19 @@
 
 - [x] Sound Lab: handle missing WebAssembly with a packaged JavaScript renderer. Verify first-frame RGB565 equality and touch with `make test-lab`.
 
-## Next proposed · 0.4 [Outcome Briefs](plans/2026-12-14-outcome-briefs.md)
+## Next proposed · speaker feedback
+- [ ] Prove a short, original, subtle button sound on the speaker without changing microphone privacy or the existing spectrum. First review the shared I2S ownership and amplifier/codec power path; the vendor speaker helper also starts RX. Test errors, rapid taps and responsiveness without touching hardware; separately approve any firmware deployment and listening test. Start quiet and provide a way to silence feedback.
+- [ ] Speaker test 0.3S produced AUDIO FAULT and no audible sound. Corrected 0.3T installed and independently read back; paired bridge restored and USB linked. Matt heard the demo cue on Back and confirmed SOUND ON/OFF works. Demo cue is gated to mic OFF; the temporary toggle resets to ON on reboot. Physical mic-off gating and mic stop remain unverified. See [deployment evidence](DEPLOYMENT.md).
+- [ ] Use the approved [button click](../sounds/button-click.wav) as the long-term feedback candidate and the louder, distinct [speaker demo](../sounds/speaker-demo.wav) for the initial supervised speaker test. Both are original synthetic previews; actual device loudness remains untested. Start at low volume.
+- [ ] When convenient, verify MIC OFF and compare private near/normal-seat recordings at the same gain and phrase. Explicit local start/stop and consent; no unattended capture, automatic upload or repository storage.
+
+## Later · 0.4 [Outcome Briefs](plans/2026-12-14-outcome-briefs.md)
 - [ ] First review: prove one explicitly authored, expiring two-line result and one receipt on a PTY. No live bridge change.
 - [ ] Later: test private turn correlation and opt-in local producer, then separately confirm physical Seen with Matt. No firmware change expected.
+
+## Later · [Audio and settings](plans/2026-12-14-audio-settings.md)
+- [ ] Explore an accessible, normally hidden volume slider for speaker feedback and alerts, including a way to silence them.
+- [ ] As more settings emerge, consider a gear near the upper-right version number and a dedicated settings screen. Keep the version visible for now; revisit moving it later.
 
 ## 0 — Preserve and explore
 - [x] Identify ESP32-S3, read full flash twice and verify byte equality and hashes. No restore attempted.
@@ -55,12 +65,15 @@
 
 ## 3 — Wireless (later)
 - [ ] Local 2.4 GHz provisioning and separate device pairing. Authenticated WSS bridge, snapshots, heartbeat, expiry, duplicate rejection. Test moving rooms and USB power-bank idle cutoff.
+- [ ] Optional, low priority: revisit Bluetooth pairing only if a concrete use warrants it; the ESP32-S3 supports BLE, not Bluetooth Classic audio or LE Audio. A headset paired directly to the host for Hermes live voice may be simpler.
+- [ ] If the onboard microphone proves insufficient, evaluate a UAC 1.0 USB microphone or speakerphone on the native ESP32 USB port. First verify host-mode wiring, safe 5 V power, device compatibility, firmware support and coexistence with the UART bridge; do not assume plug-and-play.
 
 ## 4 — Audio v0.3 and beyond
 - [x] [Sound Lab 0.3](plans/2026-12-14-local-mic-waveform.md): shared RMS + 16-band FFT, simulated input, touch and offline tests. Matt confirmed real microphone response and approved the mirrored dotted spectrum style.
 - [x] Observe same-turn lease renewal for long quiet turns; reject stale and expired activity. Deployed host bridge only.
 - [x] Simplify to automatic spectrum preview, test interrupted reads, partial starts and failed stops with fake RX, compare two builds and verify 0.3 app-only [deployment](DEPLOYMENT.md) by readback and linked USB.
 - [ ] Still verify MIC OFF, stopped block count for 10 seconds and frequency-specific response. Check gain, channel, mute latency, real DMA teardown, repeated taps, cold boot, host loss, fault handling and USB stability.
-- [ ] Offline local mute and FFT; prove capture and transmission stop. Test speaker separately. With consent deliver private near/seat WAVs.
+- [ ] Offline local mute and FFT; prove capture and transmission stop.
 - [ ] Prove isolated browser audio routes, no physical fallback, subscription call, real Hermes delegation and confirmed hangup. Measure latency before adding hardware.
 - [ ] Tap to start/end, interrupt, echo control, then full duplex. Evaluate local wake last. See [future ideas](BRAINSTORM.md).
+- [ ] For spoken replies, consider driving the visualizer from outgoing playback samples, not sound picked up by the microphone; show input and output states honestly.

@@ -1,5 +1,13 @@
 # KitBox · changelog
 
+## 2026-12-14 — 0.3T speaker fix installed
+
+Fixed a likely amplifier-pin initialization error exposed during the 0.3S test; a regression test models the expander's input default and output latch. Two matching offline builds passed, then app-only deployment and independent readback succeeded. The paired bridge is USB linked. Matt heard the demo cue from the Back button and confirmed the SOUND ON/OFF toggle works. See [deployment evidence](DEPLOYMENT.md).
+
+## 2026-12-14 — 0.3S speaker test installed
+
+Original [attention cue](../sounds/attention.wav) saved for possible later use. The 0.3S speaker test embeds [speaker demo](../sounds/speaker-demo.wav); it runs only with the mic OFF, with a temporary diagnostics SOUND ON/OFF toggle (not persistent). Playback failure stops the audio worker with AUDIO FAULT. Fake worker and speaker tests plus `make test` passed; native LVGL touch tests using a fake microphone backend verified the toggle, feedback gating and version-label fit. Two offline builds matched at 790272 bytes, SHA-256 `47078de6c17ae13b1b0efa59923ccdac2c91f4fe4b47724248def664952272c5`. App-only deployment and independent readback succeeded; the restored paired bridge reported USB linked. Matt saw 0.3S and AUDIO FAULT, and heard no sound. Offline investigation found a likely amplifier-pin initialization error. See [deployment evidence](DEPLOYMENT.md). The toggle is temporary and is not the later volume/settings design.
+
 ## 2026-12-14 — 0.3 spectrum installed
 
 [Deployment evidence](DEPLOYMENT.md). Removed the simulator control panel and level mode. Simulated samples start automatically at `/panel`; physical microphone starts only by local touch. Mirrored dotted spectrum from 16 FFT bands, original wave while muted. Fake RX worker tests caught a late block during mute; now discarded before analysis. Matt confirmed real microphone response and liked the spectrum visualization. Mute timing and fault recovery remain unverified. Git checkpoint `05c9af5`. [Next proposed iteration](plans/2026-12-14-outcome-briefs.md): deliberate reply briefs, virtual cable first.

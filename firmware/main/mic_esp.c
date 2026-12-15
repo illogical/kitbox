@@ -1,6 +1,7 @@
-// RX only. No speaker, audio transport, persistent data or remote start.
+// Local audio only. No audio transport, persistent data or remote start.
 #include "mic_esp.h"
 #ifndef KITBOX_FAKE_RX
+#include "speaker_esp.h"
 #include "bsp/esp-bsp.h"
 #include "driver/i2s_std.h"
 #include "es7210_adc.h"
@@ -26,6 +27,7 @@ typedef struct {
 } report;
 static QueueHandle_t commands, results;
 static atomic_uint blocks;
+static atomic_bool sound_pending;
 static int16_t pcm[FFT_N];
 static meter_t dsp;
 #ifndef KITBOX_FAKE_RX
@@ -128,6 +130,10 @@ static void worker(void *arg) {
     if (receiving && (!fresh(cmd) || current != cmd.id)) {
       fault = !stop_rx() || cmd.active;
     }
+    if (cmd.active)
+      atomic_store(&sound_pending, false);
+    else if (!fault && !receiving && atomic_exchange(&sound_pending, false))
+      fault = !speaker_play();
     if (!fault && cmd.active) {
       if (!receiving) {
         current = cmd.id;
@@ -178,6 +184,11 @@ bool mic_worker_init(void) {
          xTaskCreate(worker, "mic_meter", 6144, NULL, 4, NULL) == pdPASS;
 }
 unsigned mic_blocks(void) { return atomic_load(&blocks); }
+void mic_button_sound(const mic_gate *g) {
+  if (g->state == OFF)
+    atomic_store(&sound_pending, true);
+}
+void mic_cancel_sound(void) { atomic_store(&sound_pending, false); }
 void mic_poll(mic_gate *g, meter_t *view, uint32_t now) {
   request cmd = {g->id, g->state == STARTING || g->state == LOCAL,
                  xTaskGetTickCount()};

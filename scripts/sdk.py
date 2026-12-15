@@ -61,7 +61,7 @@ def stage_panel(cache=None):
     source=ROOT/'firmware'
     hashes={}
     for name in ('CMakeLists.txt','sdkconfig.defaults','main/CMakeLists.txt',
-                 'main/idf_component.yml','main/main.c','main/panel.c','main/panel.h','main/meter.c','main/meter.h','main/mic_gate.h','main/mic_esp.h','main/mic_esp.c','partitions.csv'):
+                 'main/idf_component.yml','main/main.c','main/panel.c','main/panel.h','main/meter.c','main/meter.h','main/mic_gate.h','main/mic_esp.h','main/mic_esp.c','main/speaker_esp.h','main/speaker_esp.c','partitions.csv'):
         src=source/name
         if src.resolve()!=src or not src.is_file():
             raise SystemExit('Invalid panel input: '+name)
@@ -71,6 +71,10 @@ def stage_panel(cache=None):
         with target.open('xb') as f:
             f.write(data)
         hashes[name]=hashlib.sha256(data).hexdigest()
+    data=(ROOT/'sounds/speaker-demo.wav').read_bytes()
+    with (job/'work/main/speaker-demo.wav').open('xb') as f:
+        f.write(data)
+    hashes['main/speaker-demo.wav']=hashlib.sha256(data).hexdigest()
     (job/'inputs.json').write_text(json.dumps({'image':IMAGE,'sha256':hashes},indent=2))
     return job
 

@@ -1,5 +1,19 @@
 # KitBox · app-only deployment record and repeat checklist
 
+## Speaker fix 0.3T · 2026-12-14 · installed, physical sound pending
+
+The corrected candidate was independently built twice: 790336 bytes, SHA-256 `3f37d97055144d8c500abda856f11d9b902b1a54c20eb03f40f6732a4576641a`. Host tests, native LVGL touch tests and offline app-only layout rehearsal passed. After separate approval, reconnected-device identification and security matched; a fresh backup through 0x1c1000 matched the complete 0.3S post-write readback. The previously working 0.3 rollback bytes also matched their independent readback. Private evidence is in `~/backups/esp32/ESP32-S3-Touch-LCD-4B/speaker-0.3t-BvU0Ph3f/`.
+
+Only the app at 0x100000 was written, retaining flash settings. Independent readback matched all app bytes and unchanged pre-app flash. The original paired LAN bridge was restored; repeated USB-linked checks confirm heartbeat. Matt heard the demo cue after opening Panel check and tapping Back and confirmed the SOUND ON/OFF toggle works. The physical version label remains unconfirmed; microphone shutdown was not tested. No microphone recording or physical rollback was attempted.
+
+## Speaker test 0.3S · 2026-12-14 · superseded after fault
+
+Two matching offline builds produced a 790272-byte app with SHA-256 `47078de6c17ae13b1b0efa59923ccdac2c91f4fe4b47724248def664952272c5`. After authorization, the live chip and security checks matched the board; a fresh sector-aligned backup through 0x1c1000 matched the original pre-app data, the previously verified 0.3 app, erased padding and the original newly affected sectors. Private evidence is in `~/backups/esp32/ESP32-S3-Touch-LCD-4B/speaker-0.3s-qj2y05yj/`. The prior 0.3 app is available for a separately approved rollback; no physical restore was attempted.
+
+Wrote only the app at 0x100000, retaining flash settings. An independent readback matched all 790272 app bytes and confirmed the pre-app region remained unchanged. The original paired LAN bridge was restored; repeated USB-linked checks confirm heartbeat. Matt saw 0.3S and, after touching controls, AUDIO FAULT; no sound was heard. Toggle behavior and microphone shutdown remain unverified. No microphone recording was made.
+
+Offline investigation found that 0.3S sets the amplifier pin level before setting its direction. The TCA9554 expander driver rejects setting an input pin's level; its default is input. This is a credible speaker fault cause, though the exact on-device fault path was not captured. The installed 0.3T fix preloads the output latch low before enabling output, preserving the other pins; a more realistic fake reproduces the old failure. Physical validation is pending.
+
 ## Spectrum 0.3 · 2026-12-14 · installed, physical microphone response confirmed
 
 Two offline jobs `panel-nkhcp9ho` and `panel-5c88gycn` matched manifests, dependencies, loader, OTA initializer, table and app. Rehearsal matched stock geometry. Checked chip, 16 MiB, encryption and secure boot separately. Private directory `~/backups/esp32/ESP32-S3-Touch-LCD-4B/spectrum-8sQNjeZw/`: `before.bin` covers [0,0x1b8000), not full flash. Entire pre-app region matched stock; previous 0.2 app matched archived readback, old padding erased and additional sectors matched stock. For future updates size the prefix to include both releases rounded up to sectors. Rollback app remains `install-OwuQ2CbG/kitbox_panel.bin` (0.2). No restore attempted.
