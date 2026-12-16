@@ -34,7 +34,7 @@ void app_main(void) {
     return;
   panel_init(enqueue);
   bsp_display_unlock();
-  char line[112];
+  char line[KITBOX_PANEL_LINE];
   size_t used = 0;
   bool discard = false;
   while (1) {

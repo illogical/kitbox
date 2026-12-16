@@ -12,6 +12,7 @@ import socket
 import stat
 import threading
 import time
+from collections import OrderedDict
 
 TOOL_CATEGORIES = {
     "read_file": "file", "search_files": "search", "web_search": "web",
@@ -22,7 +23,8 @@ logger = logging.getLogger(__name__)
 
 
 def identity(value):
-    return isinstance(value, str) and 0 < len(value) <= 256
+    return (isinstance(value, str) and 0 < len(value) <= 256
+            and all(ord(char) >= 32 and ord(char) != 127 for char in value))
 
 
 def digest(key, *parts):
@@ -94,7 +96,7 @@ class Publisher:
                     client.connect(self.path)
                     self.stream(client)
             except OSError:
-                pass
+                logger.debug("KitBox observer stream unavailable; retrying")
             finally:
                 with self.lock:
                     self.pending = None
@@ -102,20 +104,190 @@ class Publisher:
             delay = min(delay * 2, 2)
 
 
+class ProfilePublisher(Publisher):
+    """Retain bounded observations independently of the socket connection."""
+
+    def __init__(self, path, key, profile, source, clock=time.monotonic):
+        super().__init__(path, key, profile, source=source)
+        self.version = 3
+        self.clock = clock
+        self.tracker = secrets.token_hex(16)
+        self.revision = 0
+        self.turns = {}
+        self.prompts = {}
+        self.turn_history = OrderedDict()
+        self.prompt_history = OrderedDict()
+
+    def remember(self, history, key, limit=4096):
+        history[key] = None
+        history.move_to_end(key)
+        if len(history) > limit:
+            history.popitem(last=False)
+
+    def expire(self, now):
+        expired = False
+        for key, turn in list(self.turns.items()):
+            if now - turn["started"] >= 1800:
+                del self.turns[key]
+                self.remember(self.turn_history, key)
+                expired = True
+        for key, prompt in list(self.prompts.items()):
+            if now - prompt["opened"] >= 300:
+                del self.prompts[key]
+                self.remember(self.prompt_history, key)
+                expired = True
+        if expired:
+            self.pending = None
+
+    def put(self, event):
+        with self.lock:
+            now = self.clock()
+            self.expire(now)
+            kind = event["kind"]
+            key = (event["session"], event.get("turn"))
+            prompt_key = (event["session"], event.get("id"))
+            turn = self.turns.get(key)
+            if kind == "turn_start":
+                if turn or key in self.turn_history:
+                    return
+                if len(self.turns) >= 256:
+                    self.remember(self.turn_history, key)
+                    self.pending = None
+                    return
+                self.turns[key] = {"started": now, "tools": {}, "history": OrderedDict()}
+            elif kind == "turn_end":
+                if not turn:
+                    self.remember(self.turn_history, key)
+                    return
+                del self.turns[key]
+                self.remember(self.turn_history, key)
+            elif kind in ("tool_start", "tool_end"):
+                if not turn:
+                    return
+                tool = event["id"]
+                if kind == "tool_start":
+                    if tool in turn["tools"] or tool in turn["history"]:
+                        return
+                    if (len(turn["tools"]) >= 128 or
+                            sum(len(item["tools"]) for item in self.turns.values()) >= 512):
+                        del self.turns[key]
+                        self.remember(self.turn_history, key)
+                        self.pending = None
+                        return
+                    turn["tools"][tool] = event["category"]
+                else:
+                    if tool not in turn["tools"]:
+                        self.remember(turn["history"], tool, 512)
+                        return
+                    del turn["tools"][tool]
+                    self.remember(turn["history"], tool, 512)
+            elif kind == "prompt_open":
+                if prompt_key in self.prompts or prompt_key in self.prompt_history:
+                    return
+                if len(self.prompts) >= 128:
+                    self.remember(self.prompt_history, prompt_key)
+                    self.pending = None
+                    return
+                card = secrets.token_hex(8)
+                while card == "0" * 16:
+                    card = secrets.token_hex(8)
+                self.prompts[prompt_key] = {"opened": now, "card": card}
+                event = {**event, "card": self.prompts[prompt_key]["card"]}
+            elif kind == "prompt_settled":
+                if prompt_key not in self.prompts:
+                    self.remember(self.prompt_history, prompt_key)
+                    return
+                del self.prompts[prompt_key]
+                self.remember(self.prompt_history, prompt_key)
+            else:
+                return
+            self.revision += 1
+            if self.pending is not None:
+                try:
+                    self.pending.put_nowait((now, self.revision, event))
+                except queue.Full:
+                    self.pending = None
+
+    def stream(self, client):
+        epoch = secrets.token_hex(16)
+        sequence = 0
+
+        def send(event):
+            nonlocal sequence
+            frame = dict(v=3, scope=self.scope, source=self.source, tracker=self.tracker,
+                         epoch=epoch, seq=sequence, **event)
+            encoded = json.dumps(frame, separators=(",", ":")).encode("ascii") + b"\n"
+            if len(encoded) > 1024:
+                raise OSError("Observer frame exceeds limit")
+            client.sendall(encoded)
+            sequence += 1
+
+        send({"kind": "hello"})
+        if client.recv(1) != b"+":
+            return
+        pending = queue.Queue(256)
+        with self.lock:
+            now = self.clock()
+            self.expire(now)
+            revision = self.revision
+            turns = [(key, value["started"], list(value["tools"].items()))
+                     for key, value in self.turns.items()]
+            prompts = [(key, value["opened"], value["card"]) for key, value in self.prompts.items()]
+            self.pending = pending
+        send({"kind": "snapshot_begin", "rev": revision, "coverage": "limited"})
+        counts = [0, 0, 0]
+        for (session, turn), started, tools in turns:
+            age = int((now - started) * 1000)
+            if not 0 <= age < 1800000:
+                return
+            send({"kind": "snapshot_turn", "session": session, "turn": turn, "age": age})
+            counts[0] += 1
+            for tool, category in tools:
+                send({"kind": "snapshot_tool", "session": session, "turn": turn,
+                      "id": tool, "category": category})
+                counts[1] += 1
+        for (session, prompt), opened, card in prompts:
+            age = int((now - opened) * 1000)
+            if not 0 <= age < 300000:
+                return
+            send({"kind": "snapshot_prompt", "session": session, "id": prompt,
+                  "card": card, "age": age})
+            counts[2] += 1
+        with self.lock:
+            if self.pending is not pending:
+                return
+        send({"kind": "snapshot_end", "rev": revision, "turns": counts[0],
+              "tools": counts[1], "prompts": counts[2]})
+        while not self.stop.is_set():
+            try:
+                queued_at, revision, event = pending.get(timeout=1)
+            except queue.Empty:
+                with self.lock:
+                    self.expire(self.clock())
+                    if self.pending is not pending:
+                        return
+                send({"kind": "heartbeat"})
+                continue
+            with self.lock:
+                if self.pending is not pending:
+                    return
+            age = int((self.clock() - queued_at) * 1000)
+            if not 0 <= age < 2000:
+                return
+            send({"kind": "delta", "rev": revision, "age": age, "event": event})
+
+
 def install(ctx, publish, key, current_profile, profile, session, features):
     # Record first starts even while disconnected. A repeat for in-flight work
     # after reconnection cannot establish a fresh observation.
     starts = {}
     start_lock = threading.Lock()
-    exhausted = False
-
     def register_hook(hook, kind):
         def callback(**fields):
-            nonlocal exhausted
             actual_session = fields.get("session_id")
             profile_mode = session is None
             if (not identity(actual_session) or (not profile_mode and actual_session != session)
-                    or current_profile() != profile or exhausted):
+                    or current_profile() != profile):
                 return None
             event = {"kind": kind}
             if profile_mode:
@@ -136,13 +308,11 @@ def install(ctx, publish, key, current_profile, profile, session, features):
                     return None
                 event["turn"] = digest(key, "turn", *((actual_session, turn) if profile_mode else (turn,)))
                 if kind == "turn_start":
+                    if profile_mode:
+                        publish(event)
+                        return None
                     with start_lock:
-                        if event["turn"] in starts or exhausted:
-                            return None
-                        if profile_mode and len(starts) >= 4096:
-                            exhausted = True
-                            logger.warning("KitBox observer start history exhausted; restart the observer runtime")
-                            publish({"kind": "invalid"})
+                        if event["turn"] in starts:
                             return None
                         starts[event["turn"]] = None
                         if not profile_mode and len(starts) > 256:
@@ -192,17 +362,35 @@ def register(ctx):
     token = os.environ.get("KITBOX_OBSERVER_KEY", "")
     profile = os.environ.get("KITBOX_OBSERVER_PROFILE", "")
     session = os.environ.get("KITBOX_SESSION", "")
+    mode = os.environ.get("KITBOX_OBSERVER_MODE", "paired")
+    source = os.environ.get("KITBOX_OBSERVER_SOURCE", "")
     if not (os.path.isabs(path) and re.fullmatch(r"[0-9a-f]{64}", token)
-            and os.path.isabs(profile) and identity(session)):
+            and os.path.isabs(profile) and
+            ((mode == "paired" and identity(session)) or
+             (mode == "profile" and not session and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", source)))):
+        logger.warning("KitBox observer configuration is incomplete or conflicting")
+        return
+    if mode == "profile" and not callable(getattr(ctx, "on_unload", None)):
+        logger.warning("KitBox profile observer requires plugin unload support")
         return
     # Compare Hermes' context-local profile path lexically. Configuration must
     # use the exact absolute path Hermes supplies. No filesystem API in hooks.
-    publisher = Publisher(path, bytes.fromhex(token), profile, session)
+    publisher = (ProfilePublisher(path, bytes.fromhex(token), profile, source)
+                 if mode == "profile" else Publisher(path, bytes.fromhex(token), profile, session))
     features = os.environ.get("KITBOX_OBSERVER_FEATURES", "").split(",")
     process_profile = str(get_process_hermes_home())
 
     def current_profile():
         return get_hermes_home_override() or os.environ.get("HERMES_HOME") or process_profile
 
-    install(ctx, publisher.put, publisher.key, current_profile, profile, session, features)
-    threading.Thread(target=publisher.run, daemon=True, name="kitbox-observer").start()
+    install(ctx, publisher.put, publisher.key, current_profile, profile,
+            None if mode == "profile" else session, features)
+    worker = threading.Thread(target=publisher.run, daemon=True, name="kitbox-observer")
+    if callable(getattr(ctx, "on_unload", None)):
+        def unload():
+            publisher.stop.set()
+            worker.join(3)
+            if worker.is_alive():
+                logger.warning("KitBox observer worker did not stop")
+        ctx.on_unload(unload)
+    worker.start()

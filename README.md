@@ -35,6 +35,11 @@ In **Live**, open **Details** for up to six recent tool results, newest first. T
 
 ## Hermes observer pilot
 
+For the next implementation, follow the [profile observer rollout](docs/plans/2026-12-15-hermes-profile-observer.md).
+Automatic tracking across conversations and agent cron is not live yet.
+The planned **Standing by** display means no observed work to show, not proof
+that Hermes is idle.
+
 The [observer pilot](integrations/hermes/README.md) uses Hermes plugin hooks and a private local socket. Select **Replay** on the [KitBox panel](docs/PANEL-LAB-0.2.md) to try the synthetic feedback. On the panel, tap the version to open Settings and use **Mute sound** to silence its speaker. The pilot needs live hook qualification on each backend before deployment.
 
 ## Physical KitBox

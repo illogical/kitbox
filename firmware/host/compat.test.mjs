@@ -28,6 +28,20 @@ test('packaged JavaScript without WebAssembly matches LVGL pixels and touch',()=
   assert.equal(x.mic(),1);
   x.touch(105,420);
   assert.equal(x.mic(),0);
+  const deliver=line=>{
+   const data=Buffer.from(line+'\0');
+   new Uint8Array(x.memory.buffer,x.input(),data.length).set(data);
+   x.deliver();x.advance(50);
+   assert.equal(x.cardValid(),1);
+  };
+  x.soundCue();
+  deliver('KB4 A L 2 8 - 0 0 0 A1111111111111111A2222222222222222');
+  x.touch(350,430);
+  assert.equal(x.soundCue(),1);
+  x.touch(350,430);
+  assert.equal(x.soundCue(),1);
+  x.touch(350,430);
+  assert.equal(x.soundCue(),0);
   return hash;
  }
  assert.equal(run(js),run(wasm));

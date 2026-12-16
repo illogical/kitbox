@@ -16,7 +16,7 @@ function fixture(sources = ['gateway'], confirmed = true) {
   const reducer = profileObserver(sources, () => now);
   for (const source of sources) {
     reducer.connect(source);
-    if (confirmed) reducer.confirmEmptySource(source);
+    if (confirmed) reducer.snapshotReady(source);
   }
   return {reducer, send: (kind, fields, source = 'gateway') => reducer.receive(source, {kind, ...fields}),
     advance: ms => { now += ms; }};
@@ -50,6 +50,8 @@ test('prompt settlement and tool completion cannot affect another session', () =
   send('tool_start', {session, turn, id: tool, category: 'search'});
   send('tool_start', {session: otherSession, turn, id: tool, category: 'edit'});
   send('tool_end', {session, turn, id: tool});
+  assert.equal(reducer.snapshot().current, '2 activities in progress');
+  send('turn_end', {session, turn, status: 'finished'});
   assert.equal(reducer.snapshot().current, 'Editing a file');
   send('prompt_open', {session, id: prompt});
   send('prompt_open', {session: otherSession, id: prompt});
@@ -62,33 +64,39 @@ test('prompt settlement and tool completion cannot affect another session', () =
 
 test('unknown sources, disconnects, loss and old events fail safely', () => {
   const {reducer, send, advance} = fixture(['gateway', 'cron'], false);
-  reducer.confirmEmptySource('gateway');
+  reducer.snapshotReady('gateway');
   send('turn_start', {session, turn});
-  assert.equal(reducer.snapshot().state, 'unknown');
-  reducer.confirmEmptySource('cron');
+  assert.equal(reducer.snapshot().state, 'working');
+  assert.equal(reducer.snapshot().tracking, 'limited');
+  assert.equal(reducer.snapshot().connection, 'all');
+  reducer.snapshotReady('cron');
   send('turn_start', {session: otherSession, turn}, 'cron');
   assert.equal(reducer.snapshot().state, 'working');
   reducer.disconnect('cron');
-  assert.equal(reducer.snapshot().state, 'unknown');
+  assert.equal(reducer.snapshot().state, 'working');
+  assert.equal(reducer.snapshot().connection, 'some');
+  assert.equal(reducer.snapshot().active, 1);
   reducer.connect('cron');
+  reducer.snapshotReady('cron');
   send('turn_end', {session: otherSession, turn, status: 'finished'}, 'cron');
-  send('turn_start', {session: otherSession, turn}, 'cron');
-  assert.equal(reducer.snapshot().state, 'unknown');
-  reducer.confirmEmptySource('cron');
   send('turn_start', {session: otherSession, turn: otherTurn}, 'cron');
   assert.equal(reducer.snapshot().state, 'working');
   advance(30 * 60_000);
-  assert.equal(reducer.snapshot().state, 'unknown');
+  assert.equal(reducer.snapshot().state, 'standing_by');
+  assert.equal(reducer.snapshot().tracking, 'limited');
 });
 
 test('a newly observed turn cannot establish that older concurrent work is absent', () => {
   const {reducer, send} = fixture(['gateway'], false);
+  reducer.snapshotReady('gateway');
   send('turn_start', {session, turn});
+  assert.equal(reducer.snapshot().state, 'working');
+  assert.equal(reducer.snapshot().tracking, 'limited');
   send('turn_end', {session, turn, status: 'finished'});
-  assert.equal(reducer.snapshot().state, 'unknown');
+  assert.equal(reducer.snapshot().state, 'finished');
   send('turn_start', {session, turn: otherTurn});
-  assert.throws(() => reducer.confirmEmptySource('gateway'), /incomplete/);
-  assert.equal(reducer.snapshot().state, 'unknown');
+  assert.equal(reducer.snapshot().state, 'working');
+  assert.equal(reducer.snapshot().tracking, 'limited');
 });
 
 test('terminal queue is bounded, prioritizes failures and records overflow', () => {
@@ -109,9 +117,129 @@ test('terminal queue is bounded, prioritizes failures and records overflow', () 
   send('turn_start', {session, turn: id(999)});
   send('turn_end', {session, turn: id(999), status: 'finished'});
   advance(15 * 60_000);
+  assert.equal(reducer.snapshot().state, 'standing_by');
+  send('turn_start', {session, turn: id(1000)});
+  assert.equal(reducer.snapshot().state, 'working');
+});
+
+test('limited sources show prompts and reclaim bounded terminal and prompt history', () => {
+  const {reducer, send} = fixture();
+  send('prompt_open', {session, id: prompt});
+  assert.equal(reducer.snapshot().attention, true);
+  send('prompt_settled', {session, id: prompt});
+  for (let i = 0; i < 530; i++) {
+    const identity = id(1000 + i);
+    assert.equal(send('turn_start', {session, turn: identity}), true);
+    assert.equal(send('turn_end', {session, turn: identity, status: 'unknown'}), true);
+    assert.equal(send('prompt_open', {session, id: identity}), true);
+    assert.equal(send('prompt_settled', {session, id: identity}), true);
+  }
+  send('turn_start', {session, turn: id(9999)});
+  assert.equal(reducer.snapshot().state, 'working');
+  assert.equal(reducer.snapshot().tracking, 'limited');
+});
+
+test('expiry and missing terminal status withdraw only their own uncertain evidence', () => {
+  const {reducer, send, advance} = fixture(['gateway', 'cron']);
+  send('turn_start', {session, turn});
+  advance(1000);
+  send('turn_start', {session: otherSession, turn: otherTurn}, 'cron');
+  send('turn_end', {session, turn, status: 'unknown'});
+  assert.equal(reducer.snapshot().state, 'working');
+  assert.equal(reducer.snapshot().active, 1);
+  assert.equal(reducer.snapshot().tracking, 'limited');
+  send('turn_end', {session, turn, status: 'finished'});
+  advance(30 * 60_000);
+  assert.equal(reducer.snapshot().state, 'standing_by');
+  send('turn_end', {session: otherSession, turn: otherTurn, status: 'finished'}, 'cron');
+  assert.equal(reducer.snapshot().state, 'standing_by');
+  send('turn_start', {session, turn: id(9998)});
+  assert.equal(reducer.snapshot().state, 'working');
+});
+
+test('events are rejected until snapshot readiness; an empty snapshot stays limited', () => {
+  const {reducer, send} = fixture(['gateway'], false);
+  assert.equal(send('turn_start', {session, turn}), false);
   assert.equal(reducer.snapshot().state, 'unknown');
-  send('turn_start', {session, turn: id(999)});
+  reducer.snapshotReady('gateway');
+  assert.equal(reducer.snapshot().state, 'standing_by');
+  assert.equal(reducer.snapshot().tracking, 'limited');
+  assert.equal(reducer.snapshot().active, 0);
+});
+
+test('completed tool history does not exhaust a long-running turn', () => {
+  const {reducer, send} = fixture();
+  send('turn_start', {session, turn});
+  for (let i = 0; i < 530; i++) {
+    assert.equal(send('tool_start', {session, turn, id: id(2000 + i), category: 'search'}), true);
+    assert.equal(send('tool_end', {session, turn, id: id(2000 + i)}), true);
+  }
+  send('tool_start', {session, turn, id: tool, category: 'edit'});
+  assert.equal(reducer.snapshot().current, 'Editing a file');
+});
+
+test('reclaiming deduplication history leaves tracking limited', () => {
+  const {reducer, send} = fixture(['gateway'], false);
+  reducer.snapshotReady('gateway', 'current');
+  for (let i = 0; i < 513; i++) {
+    send('turn_start', {session, turn: id(3000 + i)});
+    send('turn_end', {session, turn: id(3000 + i), status: 'finished'});
+  }
+  assert.equal(reducer.snapshot().tracking, 'limited');
+  send('turn_start', {session, turn: id(9999)});
+  assert.equal(reducer.snapshot().state, 'working');
+});
+
+test('snapshot restoration and queued card promotion never generate a cue', () => {
+  const {reducer, send} = fixture(['gateway'], false);
+  assert.equal(reducer.replace('gateway', [
+    {kind: 'snapshot_turn', session, turn, age: 100},
+    {kind: 'snapshot_prompt', session, id: prompt, card: 'a'.repeat(16), age: 50},
+  ], 'limited'), true);
+  assert.equal(reducer.snapshot().cue, false);
+  send('prompt_open', {session, id: id(50), card: 'b'.repeat(16)});
+  assert.equal(reducer.dismiss('a'.repeat(16)), true);
+  assert.equal(reducer.snapshot().card, 'b'.repeat(16));
+  assert.equal(reducer.snapshot().cue, false);
+  send('prompt_settled', {session, id: id(50)});
+  send('turn_start', {session: otherSession, turn: otherTurn});
+  send('turn_end', {session, turn, status: 'failed'});
+  send('turn_end', {session: otherSession, turn: otherTurn, status: 'finished'});
+  assert.equal(reducer.snapshot().state, 'failed');
+  assert.equal(reducer.snapshot().cue, false);
+});
+
+test('a dismissed prompt stays dismissed after a replacement snapshot', () => {
+  const {reducer} = fixture(['gateway'], false);
+  const card = 'a'.repeat(16);
+  const records = [{kind: 'snapshot_prompt', session, id: prompt, card, age: 100}];
+  assert.equal(reducer.replace('gateway', records, 'limited'), true);
+  assert.equal(reducer.dismiss(card), true);
+  reducer.disconnect('gateway');
+  reducer.connect('gateway');
+  assert.equal(reducer.replace('gateway', records, 'limited'), true);
+  assert.equal(reducer.snapshot().state, 'standing_by');
+});
+
+test('duplicate snapshot card tokens cannot collapse independent prompts', () => {
+  const {reducer} = fixture(['gateway'], false);
+  const card = 'a'.repeat(16);
+  assert.equal(reducer.replace('gateway', [
+    {kind: 'snapshot_prompt', session, id: prompt, card, age: 0},
+    {kind: 'snapshot_prompt', session: otherSession, id: prompt, card, age: 0},
+  ], 'limited'), false);
   assert.equal(reducer.snapshot().state, 'unknown');
+});
+
+test('a full publisher does not consume another publisher’s snapshot or live budget', () => {
+  const {reducer, send} = fixture(['gateway', 'cron'], false);
+  const records = Array.from({length: 256}, (_, index) =>
+    ({kind: 'snapshot_turn', session, turn: id(5000 + index), age: 0}));
+  assert.equal(reducer.replace('gateway', records, 'limited'), true);
+  assert.equal(reducer.replace('cron', [{kind: 'snapshot_turn', session: otherSession,
+    turn, age: 0}], 'limited'), true);
+  assert.equal(send('turn_start', {session: otherSession, turn: otherTurn}, 'cron'), true);
+  assert.equal(reducer.snapshot().active, 258);
 });
 
 test('invalid fields invalidate the source instead of exposing payloads', () => {
@@ -127,7 +255,7 @@ test('invalid fields invalidate the source instead of exposing payloads', () => 
   }
 });
 
-test('private transport remains unknown without a trusted source snapshot', async t => {
+test('private transport requires complete v3 snapshots and keeps other sources working', async t => {
   const directory = mkdtempSync(join(tmpdir(), 'kitbox-profile-test-'));
   const path = join(directory, 'socket');
   const key = 'ab'.repeat(32), profile = '/synthetic/profile';
@@ -156,8 +284,8 @@ test('private transport remains unknown without a trusted source snapshot', asyn
       socket.once('connect', resolve);
       socket.once('error', reject);
     });
-    const common = {v: 2, scope: hmac('scope', profile), source: hmac('source', profile, name),
-      epoch: 'c'.repeat(32)};
+    const common = {v: 3, scope: hmac('scope', profile), source: hmac('source', profile, name),
+      tracker: 'd'.repeat(32), epoch: 'c'.repeat(32)};
     let seq = 0;
     const send = (kind, fields = {}, sequence = seq++) =>
       socket.write(JSON.stringify({...common, seq: sequence, kind, ...fields}) + '\n');
@@ -167,14 +295,112 @@ test('private transport remains unknown without a trusted source snapshot', asyn
     return send;
   };
   const gateway = await publisher('gateway');
-  gateway('turn_start', {session, turn});
+  gateway('snapshot_begin', {rev: 0, coverage: 'limited'});
+  gateway('snapshot_turn', {session, turn, age: 1000});
   assert.equal(snapshot().state, 'unknown');
+  gateway('snapshot_end', {rev: 0, turns: 1, tools: 0, prompts: 0});
+  await wait(() => snapshot().state === 'working');
+  assert.equal(snapshot().active, 1);
+  assert.equal(snapshot().tracking, 'limited');
   const cron = await publisher('cron');
-  cron('turn_start', {session: otherSession, turn});
-  await new Promise(resolve => setTimeout(resolve, 20));
-  assert.equal(snapshot().state, 'unknown');
-  cron('turn_end', {session: otherSession, turn, status: 'finished'});
+  cron('snapshot_begin', {rev: 5, coverage: 'limited'});
+  cron('snapshot_turn', {session: otherSession, turn, age: 0});
+  cron('snapshot_end', {rev: 5, turns: 1, tools: 0, prompts: 0});
+  await wait(() => snapshot().active === 2);
+  cron('delta', {rev: 6, age: 0, event: {kind: 'turn_end', session: otherSession, turn, status: 'finished'}});
+  await wait(() => snapshot().active === 1);
   gateway('heartbeat', {}, 20);
+  await wait(() => snapshot().connection === 'some');
+  assert.equal(snapshot().state, 'finished');
+});
+
+test('invalid replacement snapshots never publish partial activity and can recover', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'kitbox-profile-snapshot-'));
+  const path = join(directory, 'socket'), key = 'ab'.repeat(32), profile = '/synthetic/profile';
+  const hmac = (...parts) => createHmac('sha256', Buffer.from(key, 'hex')).update(parts.join('\0')).digest('hex');
+  const observer = connectProfileObserver({KITBOX_OBSERVER_SOCKET: path, KITBOX_OBSERVER_KEY: key,
+    KITBOX_OBSERVER_PROFILE: profile, KITBOX_OBSERVER_SOURCES: 'gateway,cron'});
+  const clients = [];
+  t.after(async () => {
+    for (const client of clients) client.destroy();
+    await new Promise(resolve => observer.close(resolve));
+    rmdirSync(directory);
+  });
+  const wait = async predicate => {
+    for (let i = 0; i < 100; i++) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    throw Error('Timed out waiting for snapshot fixture');
+  };
+  await wait(() => { try { return statSync(path).isSocket(); } catch { return false; } });
+  const publisher = async name => {
+    const socket = connect(path);
+    clients.push(socket);
+    await new Promise((resolve, reject) => { socket.once('connect', resolve); socket.once('error', reject); });
+    const common = {v: 3, scope: hmac('scope', profile), source: hmac('source', profile, name),
+      tracker: 'a'.repeat(32), epoch: clients.length.toString(16).padStart(32, '0')};
+    let seq = 0;
+    const send = (kind, fields = {}) => socket.write(JSON.stringify({...common, seq: seq++, kind, ...fields}) + '\n');
+    const accepted = new Promise(resolve => socket.once('data', resolve));
+    send('hello');
+    assert.equal((await accepted).toString(), '+');
+    return {socket, send};
+  };
+  const gateway = await publisher('gateway');
+  gateway.send('snapshot_begin', {rev: 0, coverage: 'limited'});
+  gateway.send('snapshot_turn', {session, turn, age: 100});
+  gateway.send('snapshot_end', {rev: 0, turns: 1, tools: 0, prompts: 0});
+  await wait(() => observer().active === 1);
+  const bad = await publisher('cron');
+  bad.send('snapshot_begin', {rev: 0, coverage: 'limited'});
+  bad.send('snapshot_turn', {session: otherSession, turn: otherTurn, age: 0});
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.equal(snapshot().state, 'unknown');
+  assert.equal(observer().active, 1);
+  const closed = new Promise(resolve => bad.socket.once('close', resolve));
+  bad.send('snapshot_end', {rev: 0, turns: 0, tools: 0, prompts: 0});
+  await closed;
+  assert.equal(observer().active, 1);
+  const replacement = await publisher('cron');
+  replacement.send('snapshot_begin', {rev: 1, coverage: 'limited'});
+  replacement.send('snapshot_turn', {session: otherSession, turn: otherTurn, age: 500});
+  replacement.send('snapshot_end', {rev: 1, turns: 1, tools: 0, prompts: 0});
+  await wait(() => observer().active === 2);
+  assert.equal(observer().tracking, 'limited');
+});
+
+test('valid snapshot records cannot extend the absolute assembly deadline', async t => {
+  const directory = mkdtempSync(join(tmpdir(), 'kitbox-profile-deadline-'));
+  const path = join(directory, 'socket'), key = 'ab'.repeat(32), profile = '/synthetic/profile';
+  const hmac = (...parts) => createHmac('sha256', Buffer.from(key, 'hex')).update(parts.join('\0')).digest('hex');
+  const observer = connectProfileObserver({KITBOX_OBSERVER_SOCKET: path, KITBOX_OBSERVER_KEY: key,
+    KITBOX_OBSERVER_PROFILE: profile, KITBOX_OBSERVER_SOURCES: 'gateway'});
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  t.after(async () => {
+    await new Promise(resolve => observer.close(resolve));
+    rmdirSync(directory);
+  });
+  for (let i = 0; i < 100 && !(() => {
+    try { return statSync(path).isSocket(); } catch { return false; }
+  })(); i++) await delay(10);
+  const socket = connect(path);
+  await new Promise((resolve, reject) => {
+    socket.once('connect', resolve);
+    socket.on('error', reject);
+  });
+  const common = {v: 3, scope: hmac('scope', profile), source: hmac('source', profile, 'gateway'),
+    epoch: 'c'.repeat(32), tracker: 'd'.repeat(32)};
+  let seq = 0;
+  const send = (kind, fields = {}) => socket.write(JSON.stringify({...common, seq: seq++, kind, ...fields}) + '\n');
+  const ack = new Promise(resolve => socket.once('data', resolve));
+  const closed = new Promise(resolve => socket.once('close', resolve));
+  send('hello');
+  assert.equal((await ack).toString(), '+');
+  send('snapshot_begin', {rev: 0, coverage: 'limited'});
+  for (let i = 0; i < 3; i++) {
+    await delay(1400);
+    send('snapshot_turn', {session, turn: id(7000 + i), age: 0});
+  }
+  assert.equal(await Promise.race([closed.then(() => true), delay(1450).then(() => false)]), true);
+  assert.equal(observer().connection, undefined);
 });

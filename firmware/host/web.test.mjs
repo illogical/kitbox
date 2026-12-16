@@ -105,3 +105,24 @@ test('replay queues the same cue once and the Settings mute clears it',()=>{
  x.touch(350,430);
  assert.equal(x.soundCue(),1);
 });
+
+test('negotiated profile frames advance two local cards without receipts or promoted cues',()=>{
+ const {x,send}=boot();
+ send('KB4 A L 2 7 - 0 0 0 -');
+ const cards='KB4 A L 2 8 - 0 0 1 A1111111111111111A2222222222222222';
+ send(cards);
+ assert.equal(x.cardValid(),1);
+ assert.equal(x.soundCue(),3);
+ assert.equal(x.touch(350,430),0);
+ assert.equal(x.soundCue(),1);
+ send(cards);
+ assert.equal(x.soundCue(),0);
+ assert.equal(x.touch(350,430),0);
+ assert.equal(x.soundCue(),1);
+ send(cards);
+ assert.equal(x.touch(350,430),0);
+ assert.equal(x.soundCue(),0);
+ x.advance(4300);
+ send(cards);
+ assert.equal(x.soundCue(),0);
+});

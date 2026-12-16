@@ -172,6 +172,11 @@ spectrum, speaker and microphone-off behavior.
    commands, mic control or approval semantics. Explicitly define one active
    transport and safe handover: do not merge unauthenticated USB/network
    streams, let stale packets refresh the other, or start capture on reconnect.
+   For [profile activity](2026-12-15-hermes-profile-observer.md), the panel
+   is a consumer. Losing Wi-Fi must not reset bridge or plugin tracking.
+   Refresh from the bridge on reconnect without replaying sounds. Distinguish
+   panel Offline from a reachable bridge waiting for Hermes and from Limited
+   tracking. Dismiss stays local and is not a Seen receipt.
 4. Test with loopback fake TLS server/client: correct and incorrect hostnames,
    untrusted/expired certificates, missing/wrong/revoked device credential,
    duplicate frames, stale snapshots, interrupted or fragmented frames,

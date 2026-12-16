@@ -1,6 +1,7 @@
 import {startPanel} from './firmware/host/serial.mjs';
 import {connect} from './presence.mjs';
-import {connectObserver,publicPresence} from './observer.mjs';
+import {connectObserver,publicPresence,publicProfilePresence} from './observer.mjs';
+import {connectProfileObserver} from './profile-observer.mjs';
 import {createServer} from 'node:http';
 import {readdirSync,readFileSync} from 'node:fs';
 export const isLogin=(s,l)=>s===302 && /^\/login(?:\?|$)/.test(l??'');
@@ -15,16 +16,18 @@ if(import.meta.main){
  if(bind!=='127.0.0.1'&&!/^192\.168\.7\.\d{1,3}$/.test(bind))throw Error('Expected loopback or a 192.168.7.x address');
  const agent=['Kit','Developer','Planner'].includes(process.env.KITBOX_AGENT)?process.env.KITBOX_AGENT:'Kit';
  const provider=process.env.KITBOX_PRESENCE_PROVIDER??'sqlite';
- if(!['sqlite','observer'].includes(provider))throw Error('Expected sqlite or observer presence provider');
- const observe=provider==='observer'?connectObserver():connect();
- if(provider==='observer'){
+ if(!['sqlite','observer','profile'].includes(provider))throw Error('Expected sqlite, observer or profile presence provider');
+ if(provider==='profile'&&process.env.KITBOX_SESSION)throw Error('Profile provider cannot be paired to a session');
+ const observe=provider==='observer'?connectObserver():provider==='profile'?connectProfileObserver():connect();
+ if(provider!=='sqlite'){
   const stop=()=>observe.close(()=>process.exit(0));
   process.once('SIGTERM',stop);process.once('SIGINT',stop);
  }
  let presence=observe();
- const snapshot=provider==='observer'?observe:()=>presence;
- const panel=startPanel(process.env.KITBOX_SERIAL,snapshot);
+ const snapshot=provider!=='sqlite'?observe:()=>presence;
+ const panel=startPanel(process.env.KITBOX_SERIAL,provider==='profile'?observe.panel:snapshot);
  const port=bind==='127.0.0.1'&&process.env.KITBOX_LINK_TEST==='1'?18405:18404;
+ const simulated=port===18405&&provider==='profile'&&process.env.KITBOX_PROFILE_SIMULATION==='1';
  if(provider==='sqlite')setInterval(()=>{presence=observe()},750).unref();
  let nativePage;
  try{nativePage=readFileSync(new URL('build/kitbox-panel.html',import.meta.url))}
@@ -40,7 +43,12 @@ if(import.meta.main){
   }
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'"}).end(nativePage);
  }
- else if(req.url==='/presence')res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({agent,...publicPresence(snapshot()),panel:panel()}));
+ else if(req.url==='/presence'){
+  const p=snapshot();
+  const activity=provider==='profile'?publicProfilePresence(p):publicPresence(p);
+  if(simulated)activity.simulated=true;
+  res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({agent,...activity,panel:panel()}));
+ }
  else if(req.url==='/status')res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(await check()));
  else res.writeHead(404).end();
  }).listen(port,bind,()=>console.log(`http://${bind}:${port}/`));

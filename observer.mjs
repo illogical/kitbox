@@ -2,6 +2,7 @@ import {createHmac, randomBytes} from 'node:crypto';
 import {createServer} from 'node:net';
 import {chmodSync, lstatSync} from 'node:fs';
 import {dirname, isAbsolute} from 'node:path';
+import {maxObservedTurns} from './profile-observer.mjs';
 
 const field = {
   turn: /^[0-9a-f]{64}$/,
@@ -125,6 +126,20 @@ export function publicPresence(p) {
   const {state, current, seconds, last, recent, duration, tools} = p;
   if (p.observer && !['working', 'finished'].includes(state)) return {state: 'unknown'};
   return {state, current, seconds, last, recent, duration, tools};
+}
+
+export function publicProfilePresence(p) {
+  const result = {state: p.state === 'finished' ? 'finished' : p.active > 0 ? 'working' : 'unknown'};
+  const seconds = result.state === 'working' ? p.workingSeconds : result.state === 'finished' ? p.seconds : undefined;
+  if (Number.isSafeInteger(seconds) && seconds >= 0) result.seconds = seconds;
+  if (result.state === 'working' && !p.attention && p.current) result.current = p.current;
+  result.observerConnection = ['some', 'all'].includes(p.connection) ? p.connection : 'none';
+  result.tracking = ['limited', 'current'].includes(p.tracking) ? p.tracking : 'initializing';
+  if (Number.isSafeInteger(p.active) && p.active >= 0 && p.active <= maxObservedTurns)
+    result.observedActive = p.active;
+  if (p.overflow === true) result.overflow = true;
+  if (['failed', 'interrupted'].includes(p.state)) result.activityStatus = 'notice';
+  return result;
 }
 
 export function connectObserver(env = process.env) {

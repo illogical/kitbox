@@ -7,6 +7,8 @@ const hash = /^[0-9a-f]{64}$/;
 const categories = new Set(['file', 'search', 'web', 'run', 'edit', 'generic']);
 const statuses = new Set(['finished', 'failed', 'interrupted', 'unknown']);
 const turnLimit = 30 * 60_000, promptLimit = 5 * 60_000, noticeLimit = 15 * 60_000;
+const maxTurns = 256, maxPrompts = 128, maxTools = 512, maxSources = 16;
+export const maxObservedTurns = maxTurns * maxSources;
 const captions = {file: 'Reading a file', search: 'Searching files', web: 'Using the web',
   run: 'Running a tool', edit: 'Editing a file', generic: 'Using a tool'};
 const unknown = () => ({observer: true, state: 'unknown'});
@@ -23,19 +25,30 @@ const eventFields = new Map(Object.entries({
 
 // Reducer only: the transport must authenticate each expected source and validate its stream.
 export function profileObserver(expectedSources, clock = () => performance.now()) {
-  if (!Array.isArray(expectedSources) || !expectedSources.length ||
+  if (!Array.isArray(expectedSources) || !expectedSources.length || expectedSources.length > maxSources ||
       expectedSources.some(id => typeof id !== 'string' || !id) ||
       new Set(expectedSources).size !== expectedSources.length)
     throw Error('Expected distinct observer source identities');
-  const sources = new Map(expectedSources.map(id => [id, {connected: false, fresh: false}]));
+  const sources = new Map(expectedSources.map(id => [id, {connected: false, ready: false, coverage: 'limited'}]));
   const turns = new Map(), prompts = new Map(), terminal = new Map(), notices = [];
+  const dismissed = new Set();
   let overflow = false;
   const key = (session, id) => `${session}:${id}`;
+
+  function rememberTerminal(id, source, now) {
+    if (!terminal.has(id) && terminal.size >= 512) {
+      const oldest = terminal.keys().next().value;
+      sources.get(terminal.get(oldest).source).coverage = 'limited';
+      terminal.delete(oldest);
+    }
+    terminal.set(id, {source, at: now});
+  }
 
   function invalidate(source) {
     const state = sources.get(source);
     state.connected = false;
-    state.fresh = false;
+    state.ready = false;
+    state.coverage = 'limited';
     for (const [id, turn] of turns) if (turn.source === source) turns.delete(id);
     for (const [id, prompt] of prompts) if (prompt.source === source) prompts.delete(id);
     for (const [id, event] of terminal) if (event.source === source) terminal.delete(id);
@@ -44,11 +57,29 @@ export function profileObserver(expectedSources, clock = () => performance.now()
   }
 
   function expire(now) {
-    for (const turn of turns.values()) {
-      if (now - turn.started >= turnLimit) invalidate(turn.source);
+    for (const [id, turn] of turns) {
+      if (now - turn.started >= turnLimit) {
+        turns.delete(id);
+        sources.get(turn.source).coverage = 'limited';
+        rememberTerminal(id, turn.source, now);
+      }
     }
-    for (const prompt of prompts.values())
-      if (now - prompt.opened >= promptLimit) prompt.closed = true;
+    for (const [id, prompt] of prompts) {
+      if (!prompt.closed && now - prompt.opened >= promptLimit) {
+        prompt.closed = true;
+        sources.get(prompt.source).coverage = 'limited';
+      }
+      if (prompt.closed && now - prompt.opened >= noticeLimit) {
+        sources.get(prompt.source).coverage = 'limited';
+        prompts.delete(id);
+      }
+    }
+    for (const [id, event] of terminal) {
+      if (now - event.at >= noticeLimit) {
+        sources.get(event.source).coverage = 'limited';
+        terminal.delete(id);
+      }
+    }
     for (let i = notices.length - 1; i >= 0; i--)
       if (now - notices[i].at >= noticeLimit) notices.splice(i, 1);
   }
@@ -62,17 +93,24 @@ export function profileObserver(expectedSources, clock = () => performance.now()
     notices.push(event);
   }
 
-  function receive(source, event) {
+  function hasVisiblePrompt() {
+    return [...prompts.values()].some(p => !p.closed && !p.dismissed);
+  }
+
+  function receive(source, event, age = 0) {
     const state = sources.get(source);
-    if (!state?.connected) return false;
+    if (!state?.connected || !state.ready) return false;
     const now = clock();
+    const observed = now - age;
     expire(now);
     if (!state.connected) return false;
     const fields = eventFields.get(event?.kind);
-    if (!fields || Object.keys(event).length !== fields.length + 1 ||
+    const hasCard = event?.kind === 'prompt_open' && Object.hasOwn(event, 'card');
+    if (!fields || Object.keys(event).length !== fields.length + 1 + Number(hasCard) ||
         !fields.every(field => typeof event[field] === 'string') ||
         !hash.test(event.session) || ('turn' in event && !hash.test(event.turn)) ||
         ('id' in event && !hash.test(event.id)) ||
+        (hasCard && (typeof event.card !== 'string' || !/^(?!0{16})[0-9a-f]{16}$/.test(event.card))) ||
         ('status' in event && !statuses.has(event.status)) ||
         ('category' in event && !categories.has(event.category))) {
       invalidate(source);
@@ -91,37 +129,73 @@ export function profileObserver(expectedSources, clock = () => performance.now()
     switch (event.kind) {
       case 'turn_start':
         if (terminal.has(turnKey) || turn) break;
-        if (turns.size >= 256) { invalidate(source); return false; }
-        turns.set(turnKey, {source, session: event.session, started: now, tools: new Map()});
+        if ([...turns.values()].filter(t => t.source === source).length >= maxTurns) {
+          invalidate(source); return false;
+        }
+        turns.set(turnKey, {source, session: event.session, started: observed, tools: new Map()});
         break;
       case 'turn_end':
         if (terminal.has(turnKey)) break;
-        if (terminal.size >= 512) { invalidate(source); return false; }
-        terminal.set(turnKey, {source, at: now});
+        rememberTerminal(turnKey, source, now);
         if (!turn) break;
         turns.delete(turnKey);
-        if (event.status === 'unknown') { invalidate(source); return false; }
-        addNotice({source, status: event.status, at: now, card: cardID()});
+        if (event.status === 'unknown') { state.coverage = 'limited'; break; }
+        addNotice({source, status: event.status, at: observed, card: cardID(),
+          cueEligible: turns.size === 0 && !hasVisiblePrompt() && notices.length === 0});
         break;
       case 'tool_start':
       case 'tool_end':
         if (!turn) break;
-        if (!turn.tools.has(event.id) && turn.tools.size >= 128) {
-          invalidate(source);
-          return false;
+        if (!turn.tools.has(event.id)) {
+          if (event.kind === 'tool_start' && ([...turn.tools.values()].filter(Boolean).length >= 128 ||
+              [...turns.values()].filter(t => t.source === source)
+                .reduce((count, t) => count + [...t.tools.values()].filter(Boolean).length, 0) >= maxTools)) {
+            invalidate(source);
+            return false;
+          }
+          if (turn.tools.size >= 512) {
+            const oldest = [...turn.tools].find(([, category]) => category === null);
+            if (oldest) {
+              state.coverage = 'limited';
+              turn.tools.delete(oldest[0]);
+            }
+          }
         }
         if (event.kind === 'tool_end') turn.tools.set(event.id, null);
         else if (!turn.tools.has(event.id)) turn.tools.set(event.id, event.category);
         break;
       case 'prompt_open':
         if (prompts.has(promptKey)) break;
-        if (prompts.size >= 128) { invalidate(source); return false; }
-        prompts.set(promptKey, {source, opened: now, card: cardID(), dismissed: false, closed: !state.fresh});
+        if (hasCard && ([...prompts.values()].some(p => !p.closed && p.card === event.card) ||
+            notices.some(n => n.card === event.card))) {
+          invalidate(source);
+          return false;
+        }
+        if ([...prompts.values()].filter(p => p.source === source && !p.closed).length >= maxPrompts) {
+          invalidate(source);
+          return false;
+        }
+        if (prompts.size >= 512) {
+          const oldest = [...prompts].find(([, prompt]) => prompt.closed);
+          if (oldest) {
+            sources.get(oldest[1].source).coverage = 'limited';
+            prompts.delete(oldest[0]);
+          }
+        }
+        prompts.set(promptKey, {source, opened: observed, card: event.card ?? cardID(),
+          dismissed: hasCard && dismissed.has(event.card), closed: false,
+          cueEligible: !hasVisiblePrompt()});
         break;
       case 'prompt_settled':
         if (prompts.has(promptKey)) prompts.get(promptKey).closed = true;
         else {
-          if (prompts.size >= 128) { invalidate(source); return false; }
+          if (prompts.size >= 512) {
+            const oldest = [...prompts].find(([, prompt]) => prompt.closed);
+            if (oldest) {
+              sources.get(oldest[1].source).coverage = 'limited';
+              prompts.delete(oldest[0]);
+            }
+          }
           prompts.set(promptKey, {source, opened: now, closed: true});
         }
         break;
@@ -132,25 +206,53 @@ export function profileObserver(expectedSources, clock = () => performance.now()
   function snapshot() {
     const now = clock();
     expire(now);
-    if ([...sources.values()].some(s => !s.connected || !s.fresh)) return unknown();
+    const ready = [...sources.values()].filter(s => s.connected && s.ready);
+    if (!ready.length) {
+      const connected = [...sources.values()].filter(s => s.connected).length;
+      return connected ? {...unknown(), connection: connected === sources.size ? 'all' : 'some',
+        tracking: 'initializing'} : unknown();
+    }
+    const tracking = ready.length === sources.size && ready.every(s => s.coverage === 'current')
+      ? 'current' : 'limited';
+    const connection = [...sources.values()].every(s => s.connected) ? 'all' : 'some';
     const prompt = [...prompts.values()].find(p => !p.closed && !p.dismissed);
     const active = [...turns.values()];
-    if (prompt) return {observer: true, state: 'working', attention: true, card: prompt.card,
-      seconds: Math.floor((now - prompt.opened) / 1000), cue: now - prompt.opened < 2000, overflow};
+    const workingSeconds = active.length ? Math.floor((now - Math.min(...active.map(t => t.started))) / 1000) : 0;
+    const common = {observer: true, connection, tracking, active: active.length, workingSeconds, overflow};
+    if (prompt) return {state: 'working', attention: true, card: prompt.card,
+      seconds: Math.floor((now - prompt.opened) / 1000),
+      cue: prompt.cueEligible && now - prompt.opened < 2000, ...common};
     if (active.length) {
       const tools = active.flatMap(t => [...t.tools.values()].filter(Boolean));
-      const result = {observer: true, state: 'working',
-        seconds: Math.floor((now - Math.min(...active.map(t => t.started))) / 1000), overflow};
-      if (tools.length === 1) Object.assign(result, {category: tools[0], count: 1, current: captions[tools[0]]});
+      const result = {state: 'working', seconds: workingSeconds, ...common};
+      if (active.length > 1) result.current = `${active.length} activities in progress`;
+      else if (tools.length === 1) Object.assign(result, {category: tools[0], count: 1, current: captions[tools[0]]});
       else if (tools.length > 1) Object.assign(result, {category: 'multiple', count: tools.length,
         current: `${tools.length} tools active`});
       return result;
     }
     const notice = notices.find(n => n.status !== 'finished') ?? notices[0];
-    if (!notice) return unknown();
-    return {observer: true, state: notice.status, card: notice.card, overflow,
+    if (!notice) return {state: 'standing_by', ...common};
+    return {state: notice.status, card: notice.card, ...common,
       seconds: Math.floor((now - notice.at) / 1000),
-      cue: notice.status !== 'interrupted' && now - notice.at < 2000};
+      cue: notice.cueEligible && notice.status !== 'interrupted' && now - notice.at < 2000};
+  }
+
+  function panelSnapshot() {
+    const result = snapshot();
+    const active = [...turns.values()];
+    const tools = active.length === 1 ? [...active[0].tools.values()].filter(Boolean) : [];
+    const ordered = [...prompts.values()].filter(p => !p.closed && !p.dismissed)
+      .sort((a, b) => a.opened - b.opened)
+      .map(p => ({kind: 'A', token: p.card}));
+    if (!active.length) {
+      for (const n of [...notices.filter(n => n.status !== 'finished'),
+        ...notices.filter(n => n.status === 'finished')])
+        ordered.push({kind: {failed: 'F', interrupted: 'I', finished: 'R'}[n.status], token: n.card});
+    }
+    return {...result, profilePanel: true, candidates: ordered.slice(0, 16),
+      category: tools.length > 1 ? 'multiple' : tools[0], count: tools.length,
+      overflow: result.overflow || ordered.length > 16};
   }
 
   return {
@@ -159,12 +261,49 @@ export function profileObserver(expectedSources, clock = () => performance.now()
       invalidate(source);
       sources.get(source).connected = true;
     },
-    // Only a separately verified, race-free quiescence check may call this.
-    confirmEmptySource(source) {
+    // Called only after the transport has validated a complete replacement snapshot.
+    snapshotReady(source, coverage = 'limited') {
       const state = sources.get(source);
-      if (!state?.connected || [...turns.values()].some(turn => turn.source === source))
-        throw Error('Cannot establish an incomplete observer source');
-      state.fresh = true;
+      if (!state?.connected || !['limited', 'current'].includes(coverage))
+        throw Error('Cannot accept an invalid observer source snapshot');
+      state.ready = true;
+      state.coverage = coverage;
+    },
+    replace(source, records, coverage) {
+      const state = sources.get(source);
+      if (!state?.connected || coverage !== 'limited') return false;
+      const now = clock();
+      const incomingTurns = new Map(), incomingPrompts = new Map();
+      const cards = new Set([...prompts.values()].filter(p => p.source !== source && !p.closed)
+        .map(p => p.card).concat(notices.map(n => n.card)));
+      for (const record of records) {
+        if (record.kind === 'snapshot_turn') {
+          const id = key(record.session, record.turn);
+          if (incomingTurns.has(id) || (turns.has(id) && turns.get(id).source !== source) ||
+              (terminal.has(id) && terminal.get(id).source !== source)) return false;
+          incomingTurns.set(id, {source, session: record.session, started: now - record.age, tools: new Map()});
+        } else if (record.kind === 'snapshot_tool') {
+          const turn = incomingTurns.get(key(record.session, record.turn));
+          if (!turn || turn.tools.has(record.id) || turn.tools.size >= 128) return false;
+          turn.tools.set(record.id, record.category);
+        } else if (record.kind === 'snapshot_prompt') {
+          const id = key(record.session, record.id);
+          if (incomingPrompts.has(id) || cards.has(record.card) ||
+              (prompts.has(id) && prompts.get(id).source !== source)) return false;
+          cards.add(record.card);
+          incomingPrompts.set(id, {source, opened: now - record.age, card: record.card,
+            dismissed: dismissed.has(record.card), closed: false, cueEligible: false});
+        } else return false;
+      }
+      if (incomingTurns.size > maxTurns || incomingPrompts.size > maxPrompts)
+        return false;
+      for (const [id, turn] of turns) if (turn.source === source) turns.delete(id);
+      for (const [id, prompt] of prompts) if (prompt.source === source) prompts.delete(id);
+      for (const [id, turn] of incomingTurns) turns.set(id, turn);
+      for (const [id, prompt] of incomingPrompts) prompts.set(id, prompt);
+      state.ready = true;
+      state.coverage = coverage;
+      return true;
     },
     disconnect(source) {
       if (!sources.has(source)) throw Error('Unexpected observer source');
@@ -172,10 +311,16 @@ export function profileObserver(expectedSources, clock = () => performance.now()
     },
     receive,
     snapshot,
+    panelSnapshot,
     dismiss(card) {
       if (snapshot().card !== card) return false;
       const prompt = [...prompts.values()].find(p => p.card === card);
-      if (prompt) { prompt.dismissed = true; return true; }
+      if (prompt) {
+        prompt.dismissed = true;
+        dismissed.add(card);
+        if (dismissed.size > 512) dismissed.delete(dismissed.values().next().value);
+        return true;
+      }
       const index = notices.findIndex(n => n.card === card);
       if (index < 0) return false;
       notices.splice(index, 1);
@@ -193,7 +338,7 @@ export function connectProfileObserver(env = process.env) {
   const profile = env.KITBOX_OBSERVER_PROFILE;
   const names = env.KITBOX_OBSERVER_SOURCES?.split(',') ?? [];
   if (!path || !isAbsolute(path) || !/^[0-9a-f]{64}$/.test(key ?? '') ||
-      !profile || !isAbsolute(profile) || !names.length || names.length > 16 ||
+      !profile || !isAbsolute(profile) || !names.length || names.length > maxSources ||
       names.some(name => !/^[A-Za-z0-9_-]{1,64}$/.test(name)) ||
       new Set(names).size !== names.length)
     throw Error('Set the private observer socket, key, profile and expected source names');
@@ -203,20 +348,50 @@ export function connectProfileObserver(env = process.env) {
   const scope = digest(key, 'scope', profile);
   const expected = names.map(name => digest(key, 'source', profile, name));
   const reducer = profileObserver(expected);
-  const owners = new Map(), sockets = new Set();
+  const owners = new Map(), sockets = new Set(), latest = new Map();
+  const probe = env.KITBOX_OBSERVER_PROBE === '1';
   const server = createServer(socket => {
     sockets.add(socket);
-    let tail = '', source, epoch, sequence = 0, deadline = 0, timer;
+    let tail = '', source, epoch, tracker, sequence = 0, deadline = 0, timer;
+    let revision, assembly, assemblyTimer;
+    const connectedAt = performance.now();
+    function fail() {
+      if (source && owners.get(source) === socket) {
+        owners.delete(source);
+        reducer.disconnect(source);
+      }
+      source = undefined;
+      socket.destroy();
+    }
+    const exact = (object, fields) => object && typeof object === 'object' && !Array.isArray(object) &&
+      Object.keys(object).length === fields.length && fields.every(field => Object.hasOwn(object, field));
+    const validID = value => typeof value === 'string' && hash.test(value);
+    const integer = value => Number.isSafeInteger(value) && value >= 0;
+    function recordValid(record) {
+      if (record.kind === 'snapshot_turn')
+        return exact(record, ['kind', 'session', 'turn', 'age']) &&
+          validID(record.session) && validID(record.turn) && integer(record.age) && record.age < turnLimit;
+      if (record.kind === 'snapshot_tool')
+        return exact(record, ['kind', 'session', 'turn', 'id', 'category']) &&
+          validID(record.session) && validID(record.turn) && validID(record.id) && categories.has(record.category);
+      if (record.kind === 'snapshot_prompt')
+        return exact(record, ['kind', 'session', 'id', 'card', 'age']) &&
+          validID(record.session) && validID(record.id) &&
+          typeof record.card === 'string' && /^(?!0{16})[0-9a-f]{16}$/.test(record.card) &&
+          integer(record.age) && record.age < promptLimit;
+      return false;
+    }
     function armDeadline() {
       clearTimeout(timer);
       deadline = performance.now() + 3500;
-      timer = setTimeout(() => socket.destroy(), 3500);
+      timer = setTimeout(fail, 3500);
       timer.unref();
     }
     armDeadline();
     socket.on('error', () => console.warn('Profile observer connection error'));
     socket.on('close', () => {
       clearTimeout(timer);
+      clearTimeout(assemblyTimer);
       sockets.delete(socket);
       if (source && owners.get(source) === socket) {
         owners.delete(source);
@@ -226,35 +401,87 @@ export function connectProfileObserver(env = process.env) {
     socket.on('data', data => {
       for (const byte of data) {
         if (byte !== 10) {
-          if (byte < 32 || byte > 126 || tail.length >= 768) { socket.destroy(); return; }
+          if (byte < 32 || byte > 126 || tail.length >= 1023) { fail(); return; }
           tail += String.fromCharCode(byte);
           continue;
         }
         let frame;
-        try { frame = JSON.parse(tail); } catch { socket.destroy(); return; }
+        try { frame = JSON.parse(tail); } catch { fail(); return; }
         tail = '';
         if (!frame || typeof frame !== 'object' || Array.isArray(frame) ||
-            frame.v !== 2 || frame.scope !== scope || !expected.includes(frame.source) ||
+            frame.v !== 3 || frame.scope !== scope || !expected.includes(frame.source) ||
             typeof frame.epoch !== 'string' || !/^[0-9a-f]{32}$/.test(frame.epoch) ||
+            typeof frame.tracker !== 'string' || !/^[0-9a-f]{32}$/.test(frame.tracker) ||
             !Number.isSafeInteger(frame.seq) || frame.seq !== sequence ||
-            performance.now() >= deadline ||
-            (source && (frame.source !== source || frame.epoch !== epoch)) ||
-            (!source && (frame.kind !== 'hello' || owners.has(frame.source)))) {
-          socket.destroy();
+            performance.now() >= deadline || (assembly && performance.now() - assembly.started >= 5000) ||
+            (source && (frame.source !== source || frame.epoch !== epoch || frame.tracker !== tracker)) ||
+            (!source && (frame.kind !== 'hello' || owners.has(frame.source) ||
+              latest.get(frame.source)?.epochs.has(frame.epoch)))) {
+          fail();
           return;
         }
-        const {v, scope: frameScope, source: frameSource, epoch: frameEpoch, seq, ...event} = frame;
+        const {v, scope: frameScope, source: frameSource, epoch: frameEpoch,
+          tracker: frameTracker, seq, ...event} = frame;
         if (!source) {
-          if (Object.keys(event).length !== 1) { socket.destroy(); return; }
+          if (!exact(event, ['kind'])) { fail(); return; }
           source = frameSource;
           epoch = frameEpoch;
+          tracker = frameTracker;
+          const previous = latest.get(source);
+          const epochs = previous?.epochs ?? new Set();
+          epochs.add(epoch);
+          if (epochs.size > 32) epochs.delete(epochs.values().next().value);
+          latest.set(source, {epochs, tracker: previous?.tracker, revision: previous?.revision});
           owners.set(source, socket);
           reducer.connect(source);
           socket.write('+');
-        } else if (event.kind === 'heartbeat') {
-          if (Object.keys(event).length !== 1) { socket.destroy(); return; }
-        } else if (!reducer.receive(source, event)) {
-          socket.destroy();
+        } else if (event.kind === 'snapshot_begin' && !assembly && revision === undefined) {
+          const previous = latest.get(source);
+          if (!exact(event, ['kind', 'rev', 'coverage']) || !integer(event.rev) ||
+              (previous.tracker === tracker && event.rev < previous.revision) ||
+              event.coverage !== 'limited') { fail(); return; }
+          assembly = {rev: event.rev, started: performance.now(), records: [], counts: [0, 0, 0]};
+          assemblyTimer = setTimeout(fail, 5000);
+          assemblyTimer.unref();
+        } else if (assembly && ['snapshot_turn', 'snapshot_tool', 'snapshot_prompt'].includes(event.kind)) {
+          if (!recordValid(event) || assembly.records.length >= maxTurns + maxTools + maxPrompts) {
+            fail(); return;
+          }
+          if (revision !== undefined) Object.assign(latest.get(source), {tracker, revision});
+          if (probe && ['hello', 'snapshot_begin', 'snapshot_end', 'delta'].includes(event.kind)) {
+            const kind = event.kind === 'delta' ? event.event.kind : event.kind;
+            console.log(`profile observer +${Math.round(performance.now() - connectedAt)}ms ${kind}`);
+          }
+          assembly.records.push(event);
+          assembly.counts[['snapshot_turn', 'snapshot_tool', 'snapshot_prompt'].indexOf(event.kind)]++;
+        } else if (assembly && event.kind === 'snapshot_end') {
+          if (!exact(event, ['kind', 'rev', 'turns', 'tools', 'prompts']) ||
+              event.rev !== assembly.rev || event.turns !== assembly.counts[0] ||
+              event.tools !== assembly.counts[1] || event.prompts !== assembly.counts[2] ||
+              event.turns > maxTurns || event.tools > maxTools || event.prompts > maxPrompts) {
+            fail(); return;
+          }
+          const delay = Math.ceil(performance.now() - assembly.started);
+          for (const record of assembly.records) {
+            if ('age' in record) record.age += delay;
+            if (('age' in record) && record.age >= (record.kind === 'snapshot_turn' ? turnLimit : promptLimit)) {
+              fail(); return;
+            }
+          }
+          if (!reducer.replace(source, assembly.records, 'limited')) { fail(); return; }
+          revision = assembly.rev;
+          assembly = undefined;
+          clearTimeout(assemblyTimer);
+        } else if (event.kind === 'heartbeat' && revision !== undefined && !assembly) {
+          if (!exact(event, ['kind'])) { fail(); return; }
+        } else if (event.kind === 'delta' && revision !== undefined && !assembly) {
+          if (!exact(event, ['kind', 'rev', 'age', 'event']) || event.rev !== revision + 1 ||
+              !integer(event.age) || event.age >= 2000 ||
+              (event.event?.kind === 'prompt_open' && !Object.hasOwn(event.event, 'card')) ||
+              !reducer.receive(source, event.event, event.age)) { fail(); return; }
+          revision = event.rev;
+        } else {
+          fail();
           return;
         }
         sequence++;
@@ -277,6 +504,7 @@ export function connectProfileObserver(env = process.env) {
     process.umask(mask);
   }
   const snapshot = () => reducer.snapshot();
+  snapshot.panel = reducer.panelSnapshot;
   snapshot.dismiss = card => reducer.dismiss(card);
   snapshot.close = done => {
     for (const socket of sockets) socket.destroy();

@@ -9,7 +9,7 @@
 #define EXPORT(name) __attribute__((export_name(name)))
 static uint16_t frame[480][480], scratch[480 * 40];
 static lv_indev_data_t point;
-static char input[112];
+static char input[KITBOX_PANEL_LINE];
 EXPORT("view") int view(void) { return panel_view(); }
 static uint32_t receipt;
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *src) {

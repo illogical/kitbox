@@ -7,6 +7,7 @@ test:
 	@set -e; out=$$(mktemp "$${TMPDIR:?}/speaker.XXXXXXXX"); trap 'rm -f "$$out"' EXIT; $(CC) -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/host/speaker_test.c -o "$$out"; "$$out"
 	node --test test.mjs presence.test.mjs observer.test.mjs profile-observer.test.mjs firmware/host/link.test.mjs
 	$(PYTHON) -B integrations/hermes/test_observer.py
+	$(PYTHON) -B integrations/hermes/test_profile_integration.py
 	$(PYTHON) -B scripts/test_sdk.py
 	$(PYTHON) -B scripts/test_layout.py
 	$(PYTHON) -B scripts/check_docs.py

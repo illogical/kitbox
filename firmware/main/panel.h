@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#define KITBOX_PANEL_LINE 320
 // Call only from the LVGL owner. Output must be non-blocking on hardware.
 void panel_init(void (*emit)(const char *));
 int panel_view(void);

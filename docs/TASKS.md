@@ -64,7 +64,10 @@
 - [x] Single-session LAN Live pilot: verified active turn, browser disconnect/recovery and replayed completion.
 - [x] Matt confirmed real turn start and completion. Preview 03 recent activity and loss/recovery checked in browser.
 - [ ] Verify session changes and interruptions with live turns.
-- [ ] Follow the [profile-wide Hermes observer rollout](plans/2026-12-15-hermes-profile-observer.md): qualify client and agent-cron hooks, script repeatable plugin setup, and retire the SQLite heuristic after an approved cutover.
+- [x] Implement the offline [profile-wide observer](plans/2026-12-15-hermes-profile-observer.md): retain observations in plugin memory, recover the bridge by snapshot, and show verified concurrent work even under Limited coverage.
+- [x] Verify isolated Live overlap and bridge restart, Replay Dismiss in WASM and JS, and native KB4 over a private PTY. Rehearse setup/update/removal in temporary profiles.
+- [ ] Re-run the canonical `make test-lab` with the clean pinned LVGL checkout; the fresh offline panel tests linked existing LVGL archives.
+- [ ] After separate approval qualify Webapp, Discord, Desktop and agent cron; retire SQLite only after qualification and approved cutover.
 - [ ] Follow the [KitBox feedback plan](plans/2026-12-15-kitbox-feedback.md): preserve the left mic toggle; show **Dismiss** on the right only for an active card. Add a generic attention card only for a verified open prompt. Keep decisions in Hermes; Approve/Deny is a low-priority stretch investigation.
 
 ## 3 — Wireless (later)

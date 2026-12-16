@@ -151,38 +151,60 @@ function playCue(){
 function replayPacket(now){
  const t=(now-replayAt)/1000;
  const audible=now-lastFrame<1000;
- if(t<3)return `KB3 W ${Math.floor(t)} S 0 0 ${noCard} 0`;
- if(t<6)return `KB3 W ${Math.floor(t)} M 2 0 ${noCard} 0`;
- if(t<13)return `KB3 W ${Math.floor(t)} G 0 1 ${replayCards[0]} ${Number(audible&&t<7.5)}`;
- if(t<16)return `KB3 W ${Math.floor(t)} - 0 0 ${noCard} 0`;
- if(t<22)return `KB3 R ${Math.floor(t-16)} - 0 0 ${replayCards[1]} ${Number(audible&&t<17.5)}`;
- if(t<25)return `KB3 W ${Math.floor(t-22)} - 0 0 ${noCard} 0`;
- if(t<29)return `KB3 I ${Math.floor(t-25)} - 0 0 ${replayCards[2]} 0`;
- if(t<32)return `KB3 W ${Math.floor(t-29)} - 0 0 ${noCard} 0`;
- if(t<38)return `KB3 F ${Math.floor(t-32)} - 0 0 ${replayCards[3]} ${Number(audible&&t<33.5)}`;
- return `KB3 U 0 - 0 0 ${noCard} 0`;
+ if(t<2)return 'KB4 N I 4097 0 - 0 0 0 -';
+ if(t<4)return 'KB4 A L 0 0 - 0 0 0 -';
+ if(t<7)return `KB4 A L 1 ${Math.floor(t-4)} S 0 0 0 -`;
+ if(t<10)return `KB4 A L 2 ${Math.floor(t-4)} - 0 0 0 -`;
+ if(t<17)return `KB4 A L 1 ${Math.floor(t-7)} - 0 0 ${Number(audible&&t<11.5)} A${replayCards[0]}A${replayCards[1]}`;
+ if(t<20)return `KB4 A L 1 ${Math.floor(t-7)} - 0 0 0 -`;
+ if(t<29)return `KB4 A L 0 0 - 0 0 0 F${replayCards[2]}R${replayCards[3]}`;
+ if(t<35)return null;
+ return 'KB4 A L 0 0 - 0 0 0 -';
 }
 function ageSeconds(value){return Number.isInteger(value)?Math.min(99999,Math.max(0,value)):0}
 function livePacket(now){
  if(now-lastPoll>=3500)return null;
  const age=ageSeconds(snapshot?.seconds);
+ if(Object.hasOwn(snapshot??{},'observerConnection')){
+  const link=snapshot.observerConnection==='all'?'A':snapshot.observerConnection==='some'?'S':'N';
+  const tracking=snapshot.tracking==='current'?'C':snapshot.tracking==='limited'?'L':'I';
+  const count=Number.isInteger(snapshot.observedActive)&&snapshot.observedActive>=0&&snapshot.observedActive<=4096?
+   snapshot.observedActive:4097;
+  const card=snapshot.state==='finished'&&replyCard!==noCard?`R${replyCard}`:'-';
+  return `KB4 ${link} ${tracking} ${count} ${age} - 0 ${Number(snapshot.overflow===true)} 0 ${card}`;
+ }
  if(snapshot?.state==='working')return `KB3 W ${age} - 0 0 ${noCard} 0`;
  if(snapshot?.state==='finished')return `KB3 R ${age} - 0 0 ${replyCard} 0`;
  return `KB3 U 0 - 0 0 ${noCard} 0`;
 }
 function details(now){
  const fresh=now-lastPoll<3500;
- const liveLabel=fresh?(snapshot?.state==='disabled'?'No paired session':snapshot?.agent||'Kit'):'Waiting for connection';
- set('#mode',mode==='replay'?(now-replayAt>=38000?'Replay complete':'Simulated Hermes activity'):'Live · '+liveLabel);
+ const profile=fresh&&Object.hasOwn(snapshot??{},'observerConnection');
+ const liveLabel=!fresh?'Offline':profile?
+  (snapshot.observerConnection==='none'?'Waiting for Hermes':
+   snapshot.tracking==='current'?'Hermes connected':'Limited · Hermes connected'):
+  (snapshot?.state==='disabled'?'No paired session':snapshot?.agent||'Kit');
+ set('#mode',mode==='replay'?(now-replayAt>=35000?'Replay complete (simulated)':'Simulated Hermes activity'):
+  (snapshot?.simulated===true?'Simulated Live · ':'Live · ')+liveLabel);
  $('#connection').hidden=mode==='replay';
  if(mode==='replay')return;
  const panel=fresh?snapshot?.panel:null;
- set('#connection-status',[
+ set('#connection-status',profile?[
+  'Bridge connected',
+  snapshot.observerConnection==='none'?'Hermes disconnected':
+   snapshot.observerConnection==='some'?'Some Hermes observers connected':'Hermes connected',
+  snapshot.tracking==='current'?'Tracking current':snapshot.tracking==='limited'?'Tracking limited':'Tracking initializing',
+ ].join(' · '):[
+  fresh?'Bridge connected':'Bridge offline',
   hostStatus?.login?'Webapp login reachable':'Webapp login unconfirmed',
   hostStatus?.usb?'USB adapter present':'USB adapter unconfirmed',
   panel?.status==='linked'||panel?.status==='seen'?'Panel connected':panel?.status==='offline'?'Panel offline':'Panel connection unknown',
  ].join(' · '));
- set('#activity-status',fresh?(snapshot.current||(snapshot.state==='working'?'Working':snapshot.state==='finished'?'Reply ready':'No fresh activity')):'No fresh activity');
+ set('#activity-status',fresh?(snapshot.current||(snapshot.state==='working'?'Working':snapshot.state==='finished'?'Reply ready':
+  profile&&snapshot.activityStatus==='notice'?'Activity update · Check Hermes':
+  profile&&snapshot.observerConnection!=='none'?'Standing by · Tracking new activity':'No fresh activity')):'No fresh activity');
+ if(profile&&Number.isSafeInteger(snapshot.observedActive))
+  set('#activity-status',$('#activity-status').textContent+' · '+snapshot.observedActive+' observed active'+(snapshot.overflow?' · Some notices omitted':''));
  const entries=fresh && Array.isArray(snapshot?.recent)?snapshot.recent:[];
  const rows=entries.map(entry=>{
   const item=document.createElement('li');

@@ -30,3 +30,18 @@ test('KB2 is opt-in, bounded, sanitized, fresh and scoped to one reply',()=>{
   assert.match(link.frame(p,2200,{lines:['A',bad],expires:3000}),/^KB1 /);
  }
 });
+
+test('profile candidates and cues require KB4 without changing old bridge behavior',()=>{
+ const link=panelLink();
+ const token='a'.repeat(16);
+ const p={observer:true,profilePanel:true,state:'working',active:2,workingSeconds:7,
+  connection:'all',tracking:'limited',candidates:[{kind:'A',token}],card:token,cue:true};
+ link.receive('KB3 READY',0);
+ assert.match(link.frame(p,1),/^KB1 [0-9a-f]{8} W /);
+ link.receive('KB4 READY',2);
+ assert.equal(link.frame(p,3),`KB4 A L 2 7 - 0 0 0 A${token}\n`);
+ assert.equal(link.frame(p,4),`KB4 A L 2 7 - 0 0 1 A${token}\n`);
+ assert.match(link.frame({observer:true,state:'working'},5),/^KB3 W /);
+ link.receive('KB1 READY',4003);
+ assert.match(link.frame(p,4004),/^KB1 /);
+});

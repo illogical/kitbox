@@ -6,14 +6,24 @@ not permission to operate or flash the physical device.
 
 ## What to show
 
+For profile mode follow the [observer rollout](2026-12-15-hermes-profile-observer.md)
+for exact precedence, connection states, queue bounds and simulator scenarios.
+Keep a persistent dot **and text** near Kit, separate from the version target:
+Hermes connected, Limited, Disconnected or Offline. Settings and browser Details
+separate bridge reachability, observer reachability, tracking and observed
+turn count. Limited can still show verified work. No automatic Idle claim.
+
 | Signal | Proposed panel text | Conditions |
 |---|---|---|
 | Fresh turn / one active tool | Working / Searching files | Use allowlisted categories from verified events; generic Working when details are ambiguous. Don't infer “Running tests” from a shell command or invent a percent complete. |
+| Multiple active turns | Kit is working / 3 activities in progress | Count turns, not tools. Attention takes priority; queue results until no known work remains. |
 | More than one active tool | Working / 2 tools active | Count matched starts, not queued requests. Optional details later; no timeline crowding the home screen. |
 | Reply completed, turn interrupted, or explicit terminal failure | Reply ready / Interrupted / Turn failed | Distinguish states only when witnessed. Reply ready is not task success. A single tool error may be recovered and is not a turn failure. |
 | A verified human-facing approval or clarification is open | Needs attention / Check Hermes | A short, generic card. Close automatically when Hermes settles the prompt, the paired scope changes, or evidence expires. Never show questions, commands or secrets by default. |
 | Explicit, display-safe outcome | From Kit / two short lines | Opt-in [Outcome Briefs](2026-12-14-outcome-briefs.md), scoped to the current turn. No arbitrary transcript excerpt. |
-| Missing or stale evidence | Status unknown or Offline | Distinguish bridge connected with no reliable agent state from lost transport; a fresh snapshot is needed to recover. |
+| Observer connected, no visible work or card | Standing by / Hermes connected | With incomplete history use Standing by / Tracking new activity and Limited. This is not proof of idle. |
+| Bridge reachable, no observer | Waiting for Hermes / Bridge connected | Do not infer an observer connection from Webapp login or USB. |
+| Display lost bridge | Offline / Reconnecting... | Clear stale activity and recover silently from a fresh bridge snapshot. |
 
 Start with Working, Reply ready and Interrupted. Add tool captions only for
 verified tool hooks, and Needs attention only after a prompt open/settle round
@@ -55,6 +65,10 @@ trip is verified. Don't let a noisy tool feed compete with the spectrum.
    on Hermes while locally dismissed, reconnect and source/session switch.
    Choose one prompt card at a time (oldest still-open eligible prompt);
    don't reshow dismissed prompts, and don't imply all prompts are resolved.
+   In profile mode advance locally to the next eligible candidate immediately
+   on Dismiss; don't wait for upstream settlement or send a host command.
+   After attention, prioritize known work, then failures/interruptions,
+   then replies, then Standing by. Preserve legacy single-card behavior.
    Assert Dismiss emits no receipt or authority command and does not change
    mic state. Keep panel behavior independent of serial or Wi-Fi transport.
 3. **Live wiring:** consume the [observer snapshot](2026-12-15-hermes-profile-observer.md)

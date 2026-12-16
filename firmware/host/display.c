@@ -38,7 +38,7 @@ int main(void) {
   lv_indev_set_read_cb(in, pointer);
   panel_init(emit);
   tick(1100);
-  char line[112];
+  char line[KITBOX_PANEL_LINE];
   while (fgets(line, sizeof line, stdin)) {
     line[strcspn(line, "\r\n")] = 0;
     if (!strcmp(line, "tap")) {

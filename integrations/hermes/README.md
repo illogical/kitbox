@@ -1,5 +1,11 @@
 # KitBox observer pilot
 
+**The paired pilot remains the live path.** The
+[profile observer rollout](../../docs/plans/2026-12-15-hermes-profile-observer.md)
+is the implementation handoff. Profile mode has an isolated simulator and
+setup workflow; its Hermes client and scheduler coverage is not qualified
+live. Do not change the paired pilot without separate approval.
+
 The KitBox bridge can follow one explicitly paired Hermes session using a standalone Python plugin. Start and terminal events are the base pilot. Tool captions and attention cards can be enabled independently once their hooks pass the live checks below. A client is covered when its backend runs the plugin in the paired profile and emits the same session ID. If Discord and the Webapp use distinct conversations, this pilot follows the paired one.
 
 ## Capability matrix
@@ -13,6 +19,8 @@ Source inspected at Hermes Agent `07ff4c21706b`. The configured Hermes gateway l
 | Hermes Webapp via gateway service | Live hook trace pending | Live hook trace pending | Live hook trace pending |
 | Discord | Gateway/profile routing and live hook trace pending | Live hook trace pending | Delivery and gateway prompt ownership need verification |
 | Hermes Desktop | Backend/profile and live hook trace pending | Live hook trace pending | Live hook trace pending |
+| Agent cron | Verify runtime/profile and fresh sessions; live trace pending | Live hook trace pending | Do not assume interactive prompts |
+| Script-only cron | No agent turn in inspected scheduler; unsupported by turn hooks | Not applicable | Not applicable |
 | Future harness | Qualify its serving runtime and profile | Qualify its tool call correlation | Qualify its prompt ownership |
 
 After approval for a dedicated test profile, run two consecutive turns on each intended surface, with fast and slow tools, overlapping tools, a handled tool error, a normal reply and an interruption. Test a benign clarification plus a harmless approval if available in that profile. Settle each through the originating client. Record event names, relative timing, and whether the IDs correlated. Record timeout and delivery failure independently. For the isolated pilot, `KITBOX_OBSERVER_PROBE=1` on the bridge records validated event names, connection-relative timing and correlation field presence. Disable probe logging after qualification. Repeat the checks after runtime upgrades.
@@ -45,6 +53,118 @@ The private socket carries version 1 newline-delimited JSON with an HMAC-derived
 The worker drops its queue on overflow or blocked writes. The reader discards state on connection loss, malformed events, gaps and missed heartbeats. A heartbeat keeps the link current. A fresh observed turn establishes presence after reconnect. Active turns age out after 30 minutes, prompt cards after five minutes and terminal cards after 15 minutes. The public preview uses its existing fields and cannot see card IDs, prompt contents or controls.
 
 Observer-aware panels negotiate KB3 over the existing cable. KB3 carries a compact state, elapsed seconds, optional activity category and tool count, an attention flag, a display-only card token and a fresh-cue flag. Older panels retain KB1 Working and Reply ready. Dismiss is local. The panel still listens for the corresponding Hermes settlement and shows the next eligible prompt after the current one settles. The Settings page opens from the version label. **Mute sound** silences clicks and event cues for the current run. Reply ready uses the speaker-demo cue and means the turn produced a reply. Attention uses the attention cue. A failed turn uses the descending error cue on panels that advertise support for it. Playback is skipped while the microphone is active, and muted or skipped cues are dropped. The preview's **Replay Hermes activity** control uses synthetic frames.
+
+### Experimental profile stream (offline only)
+
+The bridge selects `KITBOX_PRESENCE_PROVIDER=profile`; the synthetic publisher
+uses `KITBOX_OBSERVER_MODE=profile` and a unique
+`KITBOX_OBSERVER_SOURCE` matching one entry in
+`KITBOX_OBSERVER_SOURCES`. Both use the same absolute profile, private socket
+and key; `KITBOX_SESSION` must be unset. The plugin requires Hermes' `on_unload`
+support. No heartbeat or empty snapshot establishes global idleness: the
+current implementation always reports Limited.
+
+Version 3 is newline-delimited ASCII JSON, at most 1024 bytes per frame.
+Every frame contains `v`, keyed `scope` and `source`, random 32-hex `tracker`
+and stream `epoch`, and a contiguous zero-based `seq`. `hello` is acknowledged
+with `+`. It is followed by `snapshot_begin` (`rev`, `coverage`), zero or
+more `snapshot_turn` (`session`, `turn`, `age`), `snapshot_tool` (`session`,
+`turn`, `id`, `category`), and `snapshot_prompt` (`session`, `id`, `card`,
+`age`) records, then `snapshot_end` (`rev`, `turns`, `tools`, `prompts`).
+Ages are milliseconds and card tokens are display-only. The reader validates
+the whole replacement before using it. Subsequent `delta` frames have `rev`
+`age` (0–1999 milliseconds since observation), and `event`; revision increases
+exactly once per change. `heartbeat` has no
+additional fields. The stream expires after 3.5 seconds and snapshot
+assembly after five seconds regardless of valid records arriving. Snapshot
+limits are per publisher: 256 turns, 512 active tools, 128 prompts and 896
+records; pending delivery is bounded to 256 changes. The bridge accepts up to
+16 configured publishers. A reconnect uses a new epoch; the bridge rejects
+recent reused epochs and a revision lower than the last accepted one for the
+same tracker while that bridge stays up.
+An overflow discards the stream, not the retained tracker. The tracker keeps
+at most 4096 recent turn/prompt tombstones and 512 tool tombstones per active
+turn, so sufficiently old duplicate
+identities after eviction remain a qualification gap. No transcript or raw
+hook dictionary is sent.
+
+`python3 -B integrations/hermes/test_profile_integration.py` registers the
+real plugin against a fake Hermes context and drives overlapping synthetic
+sessions through a private socket and loopback bridge on port 18405. It
+restarts that bridge with one turn still active, then tests plugin reload.
+It is a transport/HTTP test, **not** live Hermes qualification. The private
+`firmware/host/observer_test.py` exercises the paired v1 and profile v3 paths
+through native LVGL, including KB4 negotiation, local Dismiss and stable
+prompt tokens through bridge restart.
+
+For a manual isolated exercise, run
+`python3 -B integrations/hermes/profile_simulator.py`, open
+`http://127.0.0.1:18405/`, and follow the printed keys. Start chat A and cron B
+with `a`, `b`, then use `r` while B is active to restart only this loopback
+bridge. `q` stops the fixture. The simulator uses synthetic hooks and a private
+temporary socket; it never loads a real Hermes profile or opens hardware.
+Use a freshly rebuilt panel bundle for browser checks. Live exposes only
+generic activity and counts. Use Replay or the private PTY to see two prompts
+advance after Dismiss and a failure before a queued reply.
+With that bundle and Chromium already available, run
+`node --test firmware/host/profile-browser.test.mjs`. It verifies overlap and
+restart with actual synthetic hooks through Live, then separately enters
+Replay and dismisses two simulated prompts in both renderers. Run this and
+the other loopback fixtures serially; they all use port 18405.
+
+KB4 is opt-in via `KB4 READY`. Its ASCII frame is
+`KB4 <N|A|S> <I|L|C> <active> <working-seconds> <category> <tools> <overflow> <cue> <cards>`.
+Link codes mean none/all/some; tracking codes mean initializing/limited/current.
+Active counts are 0–4096, with 4097 meaning unknown. Overflow and cue are bits.
+For a single turn, the tool category is a KB3 code; the tool count is zero
+unless the code is `M`, in which case it is 2–128.
+Cards are `-` or up to 16 adjacent 17-character records (`A`, `F`, `I` or `R`,
+then a nonzero 16-hex local token). Only the first live candidate can request
+a cue. The panel advances locally; its 128-entry dismissal history survives
+transport loss during that panel run. If more than 16 candidates are eligible,
+overflow is shown and the remaining cards enter the window as the earlier
+candidates settle or expire. Old panels get coarse KB1 profile state only.
+Paired KB1/2/3 are unchanged.
+
+### Prepare a profile without reloading Hermes
+
+Use the Python environment that already supplies Hermes' `ruamel.yaml`. Work
+only in an approved, stopped profile or a temporary fixture, and provide both
+its exact absolute home and the local compatible Hermes source checkout. The
+setup check verifies the source contract, not the serving runtime or routing.
+Do not use `hermes plugins enable` for this preparation: the inspected command
+can ask a running gateway to reload.
+
+```sh
+python3 -B integrations/hermes/profile_setup.py check --profile "$PROFILE" --runtime "$HERMES_SOURCE"
+python3 -B integrations/hermes/profile_setup.py install --profile "$PROFILE" --runtime "$HERMES_SOURCE" --source gateway
+python3 -B integrations/hermes/profile_setup.py status --profile "$PROFILE"
+python3 -B integrations/hermes/profile_setup.py update --profile "$PROFILE" --runtime "$HERMES_SOURCE"
+python3 -B integrations/hermes/profile_setup.py remove --profile "$PROFILE"
+python3 -B integrations/hermes/test_profile_setup.py
+```
+
+`check` and `status` do not write. The installer copies the tracked plugin,
+adds only its opt-in name to the profile's `plugins.enabled`, respects denials
+and unmanaged installs, and leaves user-private launcher files under
+`.kitbox-observer`. It never launches Hermes, contacts a gateway, or edits a
+service. Run setup without concurrent config writers. An interrupted setup
+normally reports incomplete; rerun `install` to resume or `remove` to undo
+KitBox-owned changes. A socket still present requires separate ownership
+inspection. Remove leaves later unrelated config entries intact. Run rollback
+only with approved launcher changes; remove sourcing of the KitBox environment
+and select the prior provider explicitly.
+
+For a separately approved launch, the intended runtime sources its own
+`publisher.env` and the bridge sources `bridge.env` using a POSIX shell without
+tracing. Do not print or pass the key as a command argument. These files are
+never sourced by the setup command. If the gateway and cron genuinely run in
+separate instrumented processes, use separate unique publisher names and list
+both names in the bridge's `KITBOX_OBSERVER_SOURCES`; verify each actual launcher
+inherits its intended values. The setup command provisions the single-runtime
+case; copy or adapt launcher configuration only with separate approval.
+Enable `--features tools,prompts` only on qualified paths; the default is
+turn-only. Use the private metadata probe for redacted hook-kind/timing checks.
 
 ## Verification
 

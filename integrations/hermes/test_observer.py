@@ -5,7 +5,7 @@ import queue
 import threading
 import unittest
 
-from kitbox_observer import Publisher, digest, install, install_profile
+from kitbox_observer import Publisher, ProfilePublisher, digest, install, install_profile
 
 
 class Context:
@@ -113,11 +113,11 @@ class ObserverTest(unittest.TestCase):
         end(session_id="first", turn_id="same", completed=True)
         opened(session_id="first", prompt_id="prompt", kind="clarify", params="PRIVATE")
         closed(session_id="first", prompt_id="prompt", kind="clarify", answer="PRIVATE")
-        self.assertEqual(len(events), 5)
+        self.assertEqual(len(events), 6)
         self.assertNotEqual(events[0]["session"], events[1]["session"])
         self.assertNotEqual(events[0]["turn"], events[1]["turn"])
-        self.assertEqual(events[0]["turn"], events[2]["turn"])
-        self.assertEqual(events[3]["id"], events[4]["id"])
+        self.assertEqual(events[0]["turn"], events[3]["turn"])
+        self.assertEqual(events[4]["id"], events[5]["id"])
         self.assertNotIn("PRIVATE", json.dumps(events))
         self.assertNotIn("first", json.dumps(events))
 
@@ -137,6 +137,107 @@ class ObserverTest(unittest.TestCase):
         self.assertEqual(wire.hello["source"], digest(publisher.key, "source", self.profile, "gateway"))
         self.assertEqual(wire.hello["kind"], "hello")
         self.assertNotIn("gateway", json.dumps(wire.hello))
+
+    def test_profile_retains_offline_state_and_reclaims_history(self):
+        publisher = ProfilePublisher("/missing/socket", self.publisher.key, self.profile, "gateway")
+        context = Context()
+        install_profile(context, publisher.put, publisher.key, lambda: self.profile,
+                        self.profile, ("tools", "prompts"))
+        start = context.hooks["pre_llm_call"]
+        end = context.hooks["on_session_end"]
+        for i in range(4100):
+            start(session_id="chat", turn_id=str(i))
+            end(session_id="chat", turn_id=str(i), completed=True)
+        start(session_id="chat", turn_id="active")
+        start(session_id="cron", turn_id="active")
+        context.hooks["on_session_prompt"](session_id="chat", prompt_id="p", kind="clarify")
+        self.assertEqual(len(publisher.turns), 2)
+        self.assertEqual(len(publisher.prompts), 1)
+        self.assertEqual(len(publisher.turn_history), 4096)
+        self.assertEqual(publisher.revision, 8203)
+        self.assertNotIn("chat", repr(publisher.turns))
+
+    def test_profile_snapshot_is_taken_before_queued_change(self):
+        publisher = ProfilePublisher("/missing/socket", self.publisher.key, self.profile, "gateway")
+        event = {"kind": "turn_start", "session": "a" * 64, "turn": "b" * 64}
+        publisher.put(event)
+
+        class Wire:
+            def __init__(self):
+                self.frames = []
+
+            def recv(self, size):
+                return b"+"
+
+            def sendall(self, data):
+                frame = json.loads(data)
+                self.frames.append(frame)
+                if frame["kind"] == "snapshot_begin":
+                    publisher.put({"kind": "turn_end", "session": event["session"],
+                                   "turn": event["turn"], "status": "finished"})
+                if frame["kind"] == "delta":
+                    publisher.stop.set()
+
+        wire = Wire()
+        publisher.stream(wire)
+        self.assertEqual([frame["kind"] for frame in wire.frames],
+                         ["hello", "snapshot_begin", "snapshot_turn", "snapshot_end", "delta"])
+        self.assertEqual(wire.frames[-1]["rev"], wire.frames[-2]["rev"] + 1)
+
+    def test_profile_snapshot_overflow_is_never_committed(self):
+        publisher = ProfilePublisher("/missing/socket", self.publisher.key, self.profile, "gateway")
+        session = "a" * 64
+
+        class Wire:
+            def __init__(self):
+                self.frames = []
+
+            def recv(self, size):
+                return b"+"
+
+            def sendall(self, data):
+                frame = json.loads(data)
+                self.frames.append(frame)
+                if frame["kind"] == "snapshot_begin":
+                    for i in range(129):
+                        turn = f"{i:064x}"
+                        publisher.put({"kind": "turn_start", "session": session, "turn": turn})
+                        publisher.put({"kind": "turn_end", "session": session, "turn": turn, "status": "finished"})
+
+        wire = Wire()
+        publisher.stream(wire)
+        self.assertEqual([frame["kind"] for frame in wire.frames], ["hello", "snapshot_begin"])
+        self.assertEqual(len(publisher.turns), 0)
+        self.assertEqual(publisher.revision, 258)
+
+    def test_tool_ending_during_snapshot_is_sent_once_after_end(self):
+        publisher = ProfilePublisher("/missing/socket", self.publisher.key, self.profile, "gateway")
+        turn = {"session": "a" * 64, "turn": "b" * 64}
+        publisher.put({"kind": "turn_start", **turn})
+        publisher.put({"kind": "tool_start", **turn, "id": "c" * 64, "category": "search"})
+
+        class Wire:
+            def __init__(self):
+                self.frames = []
+
+            def recv(self, size):
+                return b"+"
+
+            def sendall(self, data):
+                frame = json.loads(data)
+                self.frames.append(frame)
+                if frame["kind"] == "snapshot_begin":
+                    publisher.put({"kind": "tool_end", **turn, "id": "c" * 64})
+                if frame["kind"] == "delta":
+                    publisher.stop.set()
+
+        wire = Wire()
+        publisher.stream(wire)
+        self.assertEqual([frame["kind"] for frame in wire.frames],
+                         ["hello", "snapshot_begin", "snapshot_turn", "snapshot_tool",
+                          "snapshot_end", "delta"])
+        self.assertEqual(wire.frames[-1]["event"]["kind"], "tool_end")
+        self.assertEqual(wire.frames[-1]["rev"], wire.frames[-2]["rev"] + 1)
 
 
 if __name__ == "__main__":

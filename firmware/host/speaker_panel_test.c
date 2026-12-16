@@ -122,4 +122,17 @@ int main(void) {
   assert(!lv_obj_has_flag(action, LV_OBJ_FLAG_HIDDEN));
   tap(350, 430);
   assert(lv_obj_has_flag(action, LV_OBJ_FLAG_HIDDEN) && receipts == 1);
+  assert(panel_input("KB4 A L 2 7 - 0 0 0 A1111111111111111A2222222222222222"));
+  assert(!lv_obj_has_flag(action, LV_OBJ_FLAG_HIDDEN));
+  tap(350, 430);
+  assert(!lv_obj_has_flag(action, LV_OBJ_FLAG_HIDDEN));
+  assert(panel_input("KB4 A L 2 8 - 0 0 0 A1111111111111111A2222222222222222"));
+  tap(350, 430);
+  assert(lv_obj_has_flag(action, LV_OBJ_FLAG_HIDDEN) && receipts == 1);
+  assert(!panel_input("KB4 A L 2 8 - 0 0 0 A1111111111111111A1111111111111111"));
+  assert(panel_input("KB4 A L 0 0 - 0 0 0 F3333333333333333R4444444444444444"));
+  tap(350, 430);
+  assert(!lv_obj_has_flag(action, LV_OBJ_FLAG_HIDDEN));
+  tap(350, 430);
+  assert(lv_obj_has_flag(action, LV_OBJ_FLAG_HIDDEN) && receipts == 1);
 }

@@ -1,10 +1,21 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {observerSession, publicPresence} from './observer.mjs';
+import {observerSession, publicPresence, publicProfilePresence} from './observer.mjs';
 import {panelLink} from './firmware/host/link.mjs';
 
 const turn = 'a'.repeat(64), tool = 'b'.repeat(64), other = 'c'.repeat(64);
 const scope = 'd'.repeat(64), epoch = 'e'.repeat(32);
+
+test('profile public projection contains only coarse activity and connection metadata', () => {
+  const result = publicProfilePresence({observer: true, state: 'failed', connection: 'some',
+    tracking: 'limited', active: 0, overflow: true, card: 'PRIVATE', session: 'PRIVATE',
+    attention: true, prompt: 'PRIVATE'});
+  assert.deepEqual(result, {state: 'unknown', observerConnection: 'some',
+    tracking: 'limited', observedActive: 0, overflow: true, activityStatus: 'notice'});
+  assert.equal(JSON.stringify(result).includes('PRIVATE'), false);
+  assert.deepEqual(publicProfilePresence({observer: true, state: 'unknown'}), {
+    state: 'unknown', observerConnection: 'none', tracking: 'initializing'});
+});
 
 function replay() {
   let seq = 0, now = 0;
