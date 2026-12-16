@@ -1,0 +1,3 @@
+name: kitbox-observer
+version: 0.1.0
+description: Publish paired Hermes lifecycle metadata to a private KitBox socket.

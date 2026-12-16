@@ -33,6 +33,10 @@ On the LAN Preview 03, tap the waveform in **Live** for up to six recent tool re
 
 Select **Live** for actual turn status, **Details** for connection checks. Other tabs are simulations. `/presence` exposes a configured display name (`KITBOX_AGENT`: Kit by default, Developer or Planner), state, timing, generic current/last activity labels and completion counts. The label describes this pairing, not an inferred model. NOW means a tool request in the latest assistant batch has no matching result yet (including queued calls). Brief actions may fall between polls. No tool arguments are selected or sent. Reply ready reports elapsed time from the last user message and number of tool results, not test success. Done is a sample summary only. A fresh lease means a turn is in progress, not that the last tool is still running. After 75s without fresh metadata during work, lease expiry, or read failure, show unknown. Normal assistant stop with no lease shows Reply sent for 15 minutes, not task success or delivery confirmation. This temporary schema adapter was tested on Hermes 07ff4c21706b; verify after upgrades. Prefer supported observer hooks for longer-term integration.
 
+## Hermes observer pilot
+
+The [observer pilot](integrations/hermes/README.md) uses Hermes plugin hooks and a private local socket. Open **Replay Hermes activity** in the bundled [Panel Lab](docs/PANEL-LAB-0.2.md) to try the synthetic feedback. On the panel, tap the version to open Settings and use **Mute sound** to silence its speaker. The pilot needs live hook qualification on each backend before deployment.
+
 ## Physical KitBox
 
 [Native display and USB bring-up](docs/PANEL.md) — shared LVGL code tested on a host framebuffer. The [0.2 builds](docs/RECOVERY-REVIEW.md) match. The table matches stock, but neither app slot is free. Deployment is not approved. No SDK or physical access required for host tests.

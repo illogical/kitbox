@@ -15,32 +15,50 @@
 #ifndef KITBOX_FAKE_SPEAKER
 extern const uint8_t sound_start[] asm("_binary_speaker_demo_wav_start");
 extern const uint8_t sound_end[] asm("_binary_speaker_demo_wav_end");
+extern const uint8_t click_start[] asm("_binary_button_click_wav_start");
+extern const uint8_t click_end[] asm("_binary_button_click_wav_end");
+extern const uint8_t attention_start[] asm("_binary_attention_wav_start");
+extern const uint8_t attention_end[] asm("_binary_attention_wav_end");
 #endif
 
-static bool valid_sound(size_t size) {
+static bool valid_sound(const uint8_t *data, size_t size) {
   static const uint8_t format[] = {
       1, 0, 1, 0, 0x44, 0xac, 0, 0, 0x88, 0x58, 1, 0, 2, 0, 16, 0};
-  if (size < 44 || memcmp(sound_start, "RIFF", 4) ||
-      memcmp(sound_start + 8, "WAVEfmt ", 8) ||
-      memcmp(sound_start + 20, format, sizeof format) ||
-      memcmp(sound_start + 36, "data", 4))
+  if (size < 44 || memcmp(data, "RIFF", 4) ||
+      memcmp(data + 8, "WAVEfmt ", 8) ||
+      memcmp(data + 20, format, sizeof format) ||
+      memcmp(data + 36, "data", 4))
     return false;
-  uint32_t bytes = (uint32_t)sound_start[40] |
-                   (uint32_t)sound_start[41] << 8 |
-                   (uint32_t)sound_start[42] << 16 |
-                   (uint32_t)sound_start[43] << 24;
+  uint32_t bytes = (uint32_t)data[40] |
+                   (uint32_t)data[41] << 8 |
+                   (uint32_t)data[42] << 16 |
+                   (uint32_t)data[43] << 24;
   return bytes > 0 && !(bytes & 1) && bytes == size - 44;
 }
 
-bool speaker_play(void) {
+bool speaker_play(sound_cue cue, bool (*cancelled)(void)) {
   i2s_chan_handle_t tx = NULL;
   const audio_codec_ctrl_if_t *ctrl = NULL;
   const audio_codec_gpio_if_t *gpio = NULL;
   const audio_codec_if_t *codec = NULL;
   esp_io_expander_handle_t expander = NULL;
   bool enabled = false, ok = false;
-  size_t size = (uintptr_t)sound_end - (uintptr_t)sound_start;
-  if (!valid_sound(size))
+  const uint8_t *data = sound_start, *end = sound_end;
+#ifndef KITBOX_FAKE_SPEAKER
+  if (cue == SOUND_CLICK) {
+    data = click_start;
+    end = click_end;
+  } else if (cue == SOUND_ATTENTION) {
+    data = attention_start;
+    end = attention_end;
+  }
+#else
+  (void)cue;
+#endif
+  size_t size = (uintptr_t)end - (uintptr_t)data;
+  if (cancelled && cancelled())
+    return true;
+  if (!valid_sound(data, size))
     goto cleanup;
 
   expander = bsp_io_expander_init();
@@ -91,18 +109,27 @@ bool speaker_play(void) {
   esp_codec_dev_sample_info_t fs = {
       .sample_rate = 44100, .bits_per_sample = 16, .channel = 1};
   if (codec->set_fs(codec, &fs) != 0 || codec->set_vol(codec, -18.f) != 0 ||
-      codec->enable(codec, true) != 0 ||
-      esp_io_expander_set_level(expander, BSP_POWER_AMP_IO, 1) != ESP_OK)
+      codec->enable(codec, true) != 0)
+    goto cleanup;
+  if (cancelled && cancelled()) {
+    ok = true;
+    goto cleanup;
+  }
+  if (esp_io_expander_set_level(expander, BSP_POWER_AMP_IO, 1) != ESP_OK)
     goto cleanup;
 
   TickType_t started = xTaskGetTickCount();
   for (size_t offset = 44; offset < size;) {
     size_t bytes = size - offset, written = 0;
-    if ((TickType_t)(xTaskGetTickCount() - started) >= pdMS_TO_TICKS(750))
+    if ((TickType_t)(xTaskGetTickCount() - started) >= pdMS_TO_TICKS(1500))
       goto cleanup;
+    if (cancelled && cancelled()) {
+      ok = true;
+      goto cleanup;
+    }
     if (bytes > 512)
       bytes = 512;
-    if (i2s_channel_write(tx, sound_start + offset, bytes, &written, 80) != ESP_OK ||
+    if (i2s_channel_write(tx, data + offset, bytes, &written, 80) != ESP_OK ||
         written != bytes)
       goto cleanup;
     offset += written;

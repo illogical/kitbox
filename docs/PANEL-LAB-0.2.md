@@ -1,6 +1,6 @@
 # KitBox Panel Lab 0.2 · 2026-12-14
 
-**Superseded UI:** `/panel` now runs the 0.3 spectrum preview automatically. Use a regular browser. The following walkthrough is historical; build instructions below still apply. See [deployment](DEPLOYMENT.md).
+The current browser simulator runs at `/panel`. In Panel Lab 0.4, select **Replay Hermes activity** to try synthetic Hermes events. Tap the panel version to open Settings. The 0.2 walkthrough below is historical.
 
 [Try the LAN demo](http://192.168.7.40:18404/panel) · [Original preview](http://192.168.7.40:18404/) · [Checklist](TASKS.md) · [USB design](PANEL.md) · [Recovery review](RECOVERY-REVIEW.md)
 
@@ -16,9 +16,11 @@
 
 The matched web server process is intended to stay up through the morning, not start at boot. Re-pair from the intended Hermes turn per [README](../README.md) after restart. A separate, self-contained file `build/kitbox-panel.html` works offline except for Live; it includes the binary and notices. No WAN hosting, auth changes or extra firewall rule.
 
-## Engineering
+## Simulator source and build
 
-[Panel C](../firmware/main/panel.c) is shared by ESP-IDF, Linux host and a browser reactor. [Web adapter](../firmware/host/web.c) implements a 480×480 RGB565 memory display, simulated pointer and bounded input buffer. The WASM module imports nothing. A [single-file shell](../firmware/host/panel.template.html) performs the pixel conversion and renders the enclosure. Reduced motion slows updates; it does not change the physical firmware. This exercises the same C widgets and event callbacks, not board timing, backlight, driver wiring, PSRAM or actual audio. Wave motion is synthetic.
+The simulator is part of the KitBox repository. The [HTML template](../firmware/host/panel.template.html) contains the browser UI, replay and rendering code. The [web adapter](../firmware/host/web.c) connects it to the same [LVGL panel](../firmware/main/panel.c) used on the physical KitBox.
+
+`make panel-lab` runs the [WebAssembly build](../firmware/host/webbuild.py) and [packager](../firmware/host/package.py) to generate `build/kitbox-panel.html`. Git tracks the source and build scripts. The generated HTML embeds the WebAssembly, JavaScript fallback and license notices, and is ignored with the rest of `build/`. The [KitBox server](../server.mjs) loads that bundle at startup and serves it at `/panel`.
 
 KB2 reply-only frames extend KB1: `KB2 <8 lowercase hex> R <0–99999> <line1>|<line2>` followed by LF. Nonzero token, no control bytes. Invalid frames do not refresh freshness. Host-side explicit producer must supply a short-lived deadline (up to five minutes); never infer a brief from transcript or `summary` properties. Caller must bind any future production producer to the correct paired turn. Current serial path has no real brief producer; the fixture is opt-in on a pseudo-terminal. No arbitrary web POST. Tap is a local receipt, not a permission or acknowledgment of delivery to Hermes. Trust only a paired local cable in a future hardware test.
 

@@ -71,10 +71,11 @@ def stage_panel(cache=None):
         with target.open('xb') as f:
             f.write(data)
         hashes[name]=hashlib.sha256(data).hexdigest()
-    data=(ROOT/'sounds/speaker-demo.wav').read_bytes()
-    with (job/'work/main/speaker-demo.wav').open('xb') as f:
-        f.write(data)
-    hashes['main/speaker-demo.wav']=hashlib.sha256(data).hexdigest()
+    for name in ('speaker-demo.wav', 'button-click.wav', 'attention.wav'):
+        data=(ROOT/'sounds'/name).read_bytes()
+        with (job/'work/main'/name).open('xb') as f:
+            f.write(data)
+        hashes['main/'+name]=hashlib.sha256(data).hexdigest()
     (job/'inputs.json').write_text(json.dumps({'image':IMAGE,'sha256':hashes},indent=2))
     return job
 

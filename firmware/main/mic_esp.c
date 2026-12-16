@@ -27,7 +27,9 @@ typedef struct {
 } report;
 static QueueHandle_t commands, results;
 static atomic_uint blocks;
-static atomic_bool sound_pending;
+enum { PLAYING_SOUND = SOUND_ATTENTION + 1 };
+static atomic_int sound_pending;
+static atomic_bool muted;
 static int16_t pcm[FFT_N];
 static meter_t dsp;
 #ifndef KITBOX_FAKE_RX
@@ -118,6 +120,11 @@ static bool fresh(request r) {
   return r.active &&
          (TickType_t)(xTaskGetTickCount() - r.tick) < pdMS_TO_TICKS(500);
 }
+static bool sound_cancelled(void) {
+  request latest;
+  return atomic_load(&muted) ||
+         (xQueuePeek(commands, &latest, 0) && latest.active);
+}
 static void worker(void *arg) {
   (void)arg;
   request cmd;
@@ -131,9 +138,16 @@ static void worker(void *arg) {
       fault = !stop_rx() || cmd.active;
     }
     if (cmd.active)
-      atomic_store(&sound_pending, false);
-    else if (!fault && !receiving && atomic_exchange(&sound_pending, false))
-      fault = !speaker_play();
+      atomic_store(&sound_pending, SOUND_NONE);
+    else if (!fault && !receiving) {
+      int cue = atomic_load(&sound_pending);
+      if (cue != SOUND_NONE &&
+          atomic_compare_exchange_strong(&sound_pending, &cue, PLAYING_SOUND)) {
+        if (!sound_cancelled())
+          fault = !speaker_play((sound_cue)cue, sound_cancelled);
+        atomic_store(&sound_pending, SOUND_NONE);
+      }
+    }
     if (!fault && cmd.active) {
       if (!receiving) {
         current = cmd.id;
@@ -184,11 +198,20 @@ bool mic_worker_init(void) {
          xTaskCreate(worker, "mic_meter", 6144, NULL, 4, NULL) == pdPASS;
 }
 unsigned mic_blocks(void) { return atomic_load(&blocks); }
-void mic_button_sound(const mic_gate *g) {
-  if (g->state == OFF)
-    atomic_store(&sound_pending, true);
+void mic_play_sound(const mic_gate *g, sound_cue cue) {
+  if (g->state != OFF || atomic_load(&muted))
+    return;
+  int empty = SOUND_NONE;
+  atomic_compare_exchange_strong(&sound_pending, &empty, cue);
 }
-void mic_cancel_sound(void) { atomic_store(&sound_pending, false); }
+void mic_set_muted(bool off) {
+  atomic_store(&muted, off);
+  if (off) {
+    int cue = atomic_load(&sound_pending);
+    if (cue != PLAYING_SOUND)
+      atomic_compare_exchange_strong(&sound_pending, &cue, SOUND_NONE);
+  }
+}
 void mic_poll(mic_gate *g, meter_t *view, uint32_t now) {
   request cmd = {g->id, g->state == STARTING || g->state == LOCAL,
                  xTaskGetTickCount()};

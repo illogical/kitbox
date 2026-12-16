@@ -1,21 +1,22 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>KitBox · Sound Lab 0.3</title>
+<title>KitBox · Panel Lab 0.4</title>
 <style>
 *{box-sizing:border-box}html{color-scheme:dark}
 body{margin:0;background:radial-gradient(ellipse at 28% 35%,#172e30 0,transparent 58%),#0b1114;color:#e5eeea;font:16px/1.5 system-ui,sans-serif;min-height:100svh;display:grid;place-items:center}main{width:min(1080px,94%);padding:28px 0}header,footer,.row,.inscription{display:flex;justify-content:space-between;align-items:center;gap:10px}header{padding:0 0 21px;border-bottom:1px solid #ffffff24}b,.mono,button,footer,summary{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.08em}b{font-size:19px;color:#fcf6e8;letter-spacing:.14em}.logo{display:inline-flex;align-items:center;gap:12px}.mark{color:#80e0c5;letter-spacing:-.15em}.mono{color:#91b3b5}.led{color:#7ce1c1}article{display:grid;grid-template-columns:minmax(0,560px) minmax(300px,1fr);gap:clamp(30px,6vw,80px);align-items:center;padding:42px 0}
 figure{margin:0 auto;width:100%;max-width:560px;border-radius:36px;background:linear-gradient(134deg,#f1ecdd,#b4b8ae);padding:4% 4% 2.5%;box-shadow:inset 1px 2px 3px #fff9,0 7px 0 #808982,0 16px 0 #495555,0 35px 40px #0007}canvas{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:13px;border:12px solid #0b1011;box-shadow:0 0 0 1px #586262,0 2px 1px #fff7;cursor:pointer;touch-action:manipulation;outline-offset:5px;image-rendering:auto;background:#080f12}.inscription{color:#344340;margin:3% 2px 0;font-size:11px}.grille{background:radial-gradient(#414e4a 1px,transparent 1.4px) 0 0/5px 5px;width:30%;height:15px}.stripe{width:29px;height:5px;background:#34413f;border-radius:4px}
-h1{font-size:clamp(32px,4vw,47px);line-height:1.07;letter-spacing:-.045em;margin:13px 0 16px;font-weight:640}p{margin:0;color:#afc3c4;max-width:45ch}canvas:focus-visible{outline:2px solid #ffd090}
+button{margin-top:18px;padding:10px 14px;border:1px solid #9ac0b8;border-radius:6px;background:#172e30;color:#e5eeea;cursor:pointer}h1{font-size:clamp(32px,4vw,47px);line-height:1.07;letter-spacing:-.045em;margin:13px 0 16px;font-weight:640}p{margin:0;color:#afc3c4;max-width:45ch}canvas:focus-visible{outline:2px solid #ffd090}
 footer{flex-wrap:wrap;color:#92a6a7;margin-top:15px;letter-spacing:.02em}a{color:#a3e4d5;text-underline-offset:4px}details{margin-top:22px;color:#93a6aa}summary{cursor:pointer}pre{white-space:pre-wrap;max-height:260px;overflow:auto;font-size:12px}
 @media(max-width:780px){article{display:flex;flex-direction:column;gap:32px;padding:22px 0}main{width:min(95%,535px);padding:15px 0}header{padding:0 0 12px}section{width:100%}
 h1{margin:7px 0 10px;font-size:30px}nav{margin:15px 0}button{padding:9px 12px}.mono{font-size:11px}
 figure{border-radius:20px}canvas{border-width:8px}}
 .screen{position:relative}#boot{position:absolute;inset:12px;display:grid;align-content:center;gap:14px;padding:8%;background:#080f12;color:#c4d7d5;border-radius:6px}#boot[hidden]{display:none}#boot strong{font-size:clamp(18px,4vw,26px);color:#99e6cf}#boot a{font-size:14px}
 </style>
-<main><header><b class="logo"><span class="mark">///</span> KITBOX</b><span class="mono">SOUND LAB &nbsp; / &nbsp; 0.3</span></header>
-<article><figure><div class="screen"><canvas tabindex="0" width="480" height="480" aria-label="Interactive LVGL panel. Press Enter for Seen or Back, and I for panel information." id="glass"></canvas><div id="boot" role="status"><strong>KitBox · Sound Lab</strong><span id="message">Open this page in a browser with JavaScript enabled to run the simulator.</span><a href="#compat" target="_blank" rel="noopener">Open compatibility mode ↗</a></div></div><div class="inscription mono"><span>KIT &nbsp; / &nbsp; S3</span><span class="stripe"></span><span class="grille"></span></div></figure>
+<main><header><b class="logo"><span class="mark">///</span> KITBOX</b><span class="mono">PANEL LAB &nbsp; / &nbsp; 0.4</span></header>
+<article><figure><div class="screen"><canvas tabindex="0" width="480" height="480" aria-label="Interactive LVGL panel. Press Enter for Dismiss or Back, and I for Settings." id="glass"></canvas><div id="boot" role="status"><strong>KitBox · Sound Lab</strong><span id="message">Open this page in a browser with JavaScript enabled to run the simulator.</span><a href="#compat" target="_blank" rel="noopener">Open compatibility mode ↗</a></div></div><div class="inscription mono"><span>KIT &nbsp; / &nbsp; S3</span><span class="stripe"></span><span class="grille"></span></div></figure>
 <section inert><div class="mono led">16 BANDS &nbsp; / &nbsp; SIMULATED AUDIO</div>
-<h1>Sound spectrum</h1><p>Low notes move the left side. High notes move the right. This preview uses generated sound data, not your microphone.</p>
+<h1>Sound spectrum</h1><p>Low notes move the left side. High notes move the right. The spectrum and Hermes events are simulated.</p>
+<button type="button" id="replay">Replay Hermes activity</button>
 </section></article>
 <footer><span id="renderer">STARTING</span><a href="/" id="home">Live dashboard ↗</a></footer>
 <details><summary>Software credits &amp; licenses</summary><pre>__NOTICES__</pre></details></main>
@@ -58,10 +59,28 @@ function render(){
  for(let i=0;i<buffer.length;i++)pixels[i]=palette[buffer[i]];
  ctx.putImageData(image,0,0);
 }
+let replayAt=-Infinity, replayID=0;
+const noCard='0000000000000000';
+function packetAt(now){
+ const t=(now-replayAt)/1000, age=Math.min(99999,Math.floor(now/1000));
+ const id=offset=>(replayID*4+offset).toString(16).padStart(16,'0');
+ if(t<3)return `KB3 W ${Math.floor(t)} S 0 0 ${noCard} 0`;
+ if(t<6)return `KB3 W ${Math.floor(t)} M 2 0 ${noCard} 0`;
+ if(t<13)return `KB3 W ${Math.floor(t)} G 0 1 ${id(1)} 0`;
+ if(t<16)return `KB3 W ${Math.floor(t)} - 0 0 ${noCard} 0`;
+ if(t<22)return `KB3 R ${Math.floor(t-16)} - 0 0 ${id(2)} 0`;
+ if(t<25)return `KB3 W ${Math.floor(t-22)} - 0 0 ${noCard} 0`;
+ if(t<30)return `KB3 I ${Math.floor(t-25)} - 0 0 ${id(3)} 0`;
+ return `KB3 W ${age} - 0 0 ${noCard} 0`;
+}
+$('#replay').onclick=()=>{
+ replayAt=performance.now();replayID++;
+ cycle(replayAt,true);
+};
 function cycle(now,force=false){
  if(!force && (document.hidden||now-lastFrame<(reduce.matches?500:50)))return;
  if(force||now-heartbeat>=750){
-  const packet='KB1 12345678 W '+Math.floor(now/1000)%100000+'\0';
+  const packet=packetAt(now)+'\0';
   const data=new Uint8Array(engine.memory.buffer,engine.input(),packet.length);
   for(let i=0;i<packet.length;i++)data[i]=packet.charCodeAt(i);
   engine.deliver();heartbeat=now;

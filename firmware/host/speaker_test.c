@@ -162,6 +162,8 @@ static unsigned xTaskGetTickCount(void) { return tick; }
 #define KITBOX_FAKE_SPEAKER
 #include "../main/speaker_esp.c"
 
+static bool first_buffer_played(void) { return played >= 512; }
+
 int main(void) {
   FILE *file = fopen("sounds/speaker-demo.wav", "rb");
   assert(file);
@@ -172,12 +174,15 @@ int main(void) {
     amp = tx_allocated = tx_enabled = ctrl_allocated = gpio_allocated = 0;
     codec_allocated = amp_off_attempts = amp_dir = 0; played = tick = 0;
     output_latch = 0xff;
-    assert(speaker_play() == (fail == NONE));
+    assert(speaker_play(SOUND_REPLY, NULL) == (fail == NONE));
     assert(!tx_allocated && !ctrl_allocated && !gpio_allocated && !codec_allocated);
     assert(!amp || fail == AMP_OFF);
     assert(amp_off_attempts >= 1);
     if (fail == NONE) assert(played == size - 44 && !amp);
   }
-  fail = NONE; wav[0] = 0;
-  assert(!speaker_play() && !tx_allocated);
+  fail = NONE; played = tick = 0;
+  assert(speaker_play(SOUND_REPLY, first_buffer_played));
+  assert(played == 512 && !amp && !tx_allocated && !codec_allocated);
+  wav[0] = 0;
+  assert(!speaker_play(SOUND_REPLY, NULL) && !tx_allocated);
 }

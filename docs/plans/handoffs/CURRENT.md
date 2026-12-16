@@ -8,7 +8,7 @@
 
 ## Evidence and limits
 
-- [Hermes observer integration](../2026-12-15-hermes-observer.md) and [KitBox feedback](../2026-12-15-kitbox-feedback.md) are ready to hand off. Verify hook coverage on the actual Webapp and Desktop runtimes before building the host adapter; this can be tested independently of Wi-Fi. Keep the left mic toggle; show Dismiss on the right only for a dismissible card. Dismiss is local and never answers a Hermes prompt. No plugin install or firmware/UI change has been made by these plans.
+- The [Hermes observer pilot](../../../integrations/hermes/README.md) has a KitBox-side implementation and an offline Panel Lab replay. The opt-in plugin, bridge and 0.4 candidate still need live hook qualification and a supervised device run. Start with the pilot matrix for the Webapp, Discord and Desktop before Wi-Fi authentication work. Tap the version for Settings and **Mute sound**. Dismiss applies to the panel card only.
 
 - Waveshare ESP32-S3-Touch-LCD-4B, 480 × 480. Original dotted wave when muted; local tap for 16-band FFT, no recording, streaming or remote activation. Matt verified physical response, not calibration, stop latency, power cycling or fault recovery. Confirm mute counters before further audio work. Version opens diagnostics. Seen is a receipt, never approval.
 - [Deployment & rollback](../../DEPLOYMENT.md): two matching offline builds, app-only readback, USB linked. Local recovery copies accepted. Keep backups private. No further flash, reset, serial takeover, mic recording, Wi-Fi, installs or publishing implied. No root AGENTS.md without separate approval.

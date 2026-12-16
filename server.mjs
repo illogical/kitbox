@@ -1,5 +1,6 @@
 import {startPanel} from './firmware/host/serial.mjs';
 import {connect} from './presence.mjs';
+import {connectObserver,publicPresence} from './observer.mjs';
 import {createServer} from 'node:http';
 import {readdirSync,readFileSync} from 'node:fs';
 export const isLogin=(s,l)=>s===302 && /^\/login(?:\?|$)/.test(l??'');
@@ -13,11 +14,18 @@ if(import.meta.main){
  const bind=process.argv[2]??'127.0.0.1';
  if(bind!=='127.0.0.1'&&!/^192\.168\.7\.\d{1,3}$/.test(bind))throw Error('Expected loopback or a 192.168.7.x address');
  const agent=['Kit','Developer','Planner'].includes(process.env.KITBOX_AGENT)?process.env.KITBOX_AGENT:'Kit';
- const observe=connect();
+ const provider=process.env.KITBOX_PRESENCE_PROVIDER??'sqlite';
+ if(!['sqlite','observer'].includes(provider))throw Error('Expected sqlite or observer presence provider');
+ const observe=provider==='observer'?connectObserver():connect();
+ if(provider==='observer'){
+  const stop=()=>observe.close(()=>process.exit(0));
+  process.once('SIGTERM',stop);process.once('SIGINT',stop);
+ }
  let presence=observe();
- const panel=startPanel(process.env.KITBOX_SERIAL,()=>presence);
+ const snapshot=provider==='observer'?observe:()=>presence;
+ const panel=startPanel(process.env.KITBOX_SERIAL,snapshot);
  const port=bind==='127.0.0.1'&&process.env.KITBOX_LINK_TEST==='1'?18405:18404;
- setInterval(()=>{presence=observe()},750).unref();
+ if(provider==='sqlite')setInterval(()=>{presence=observe()},750).unref();
  let nativePage;
  try{nativePage=readFileSync(new URL('build/kitbox-panel.html',import.meta.url))}
  catch(err){if(err.code!=='ENOENT')throw err}
@@ -27,7 +35,7 @@ if(import.meta.main){
  if(req.headers.host!==`${bind}:${port}`||(bind!=='127.0.0.1'&&!req.socket.remoteAddress.startsWith('192.168.7.'))||req.method!=='GET'){res.writeHead(403).end();return}
  if(req.url==='/')res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);
  else if(req.url==='/panel'&&nativePage)res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'"}).end(nativePage);
- else if(req.url==='/presence')res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({agent,...presence,panel:panel()}));
+ else if(req.url==='/presence')res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({agent,...publicPresence(snapshot()),panel:panel()}));
  else if(req.url==='/status')res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(await check()));
  else res.writeHead(404).end();
  }).listen(port,bind,()=>console.log(`http://${bind}:${port}/`));

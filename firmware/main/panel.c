@@ -7,8 +7,9 @@ static bool backend;
 static bool sound_enabled = true;
 #endif
 #include "lvgl.h"
-#if defined(ESP_PLATFORM) || defined(KITBOX_FAKE_PANEL)
 static lv_obj_t *sound_button, *sound_label;
+#if !defined(ESP_PLATFORM) && !defined(KITBOX_FAKE_PANEL)
+static bool sound_enabled = true;
 #endif
 #include <math.h>
 #include <stdio.h>
@@ -23,6 +24,24 @@ static uint32_t updated, announced, tint = MINT;
 static bool seen, info;
 static unsigned age;
 static char summary[74];
+static bool observer, attention, pressed_observer;
+static char activity = '-';
+static unsigned tool_count;
+static char observer_card[17], pressed_card[17];
+static char dismissed[128][17];
+static unsigned dismiss_slot;
+#if defined(ESP_PLATFORM) || defined(KITBOX_FAKE_PANEL)
+static uint32_t last_cue;
+static bool played_cue;
+static char heard_card[17];
+#endif
+
+static bool show_card(void) {
+  if (!observer_card[0]) return false;
+  for (unsigned i = 0; i < sizeof dismissed / sizeof dismissed[0]; i++)
+    if (!strcmp(dismissed[i], observer_card)) return false;
+  return true;
+}
 static lv_obj_t *diagnostics, *identity;
 int panel_view(void) { return info; }
 
@@ -73,7 +92,7 @@ static void sync_device(bool linked) {
   if (info)
     lv_label_set_text_fmt(diagnostics,
                           "DISPLAY   480 x 480  /  RGB565\n\n%s    /    %u "
-                          "blocks\n\nINPUT   Touch  /  KB1 + KB2",
+                          "blocks\n\nINPUT   Touch  /  USB",
                           labels[gate.state], mic_blocks());
 }
 #endif
@@ -92,7 +111,7 @@ static void toggle(lv_event_t *e) {
     mic_tap(&gate, linked, lv_tick_get());
     sync_device(linked);
     if (sound_enabled)
-      mic_button_sound(&gate);
+      mic_play_sound(&gate, SOUND_CLICK);
   }
 #endif
 }
@@ -111,7 +130,7 @@ static void face(unsigned seconds) {
   lv_obj_clear_flag(button, LV_OBJ_FLAG_HIDDEN);
   if (info) {
     lv_label_set_text(header, "KIT   /   SYSTEM");
-    lv_label_set_text(title, "Panel check");
+    lv_label_set_text(title, "Settings");
     lv_label_set_text(detail, state == '-' ? "No heartbeat  /  Waiting for host"
                                            : "Host heartbeat received");
     lv_label_set_text(caption, "Back");
@@ -140,16 +159,45 @@ static void face(unsigned seconds) {
     headline = "From Kit";
     tint = 0x7de4c8;
   }
+  bool visible = show_card();
+  char count_text[32];
+  if (observer && state == 'W') {
+    switch (activity) {
+    case 'F': note = "Reading a file"; break;
+    case 'S': note = "Searching files"; break;
+    case 'B': note = "Using the web"; break;
+    case 'R': note = "Running a tool"; break;
+    case 'E': note = "Editing a file"; break;
+    case 'G': note = "Using a tool"; break;
+    case 'M':
+      snprintf(count_text, sizeof count_text, "%u tools active", tool_count);
+      note = count_text;
+      break;
+    }
+    if (attention && visible) {
+      headline = "Needs attention";
+      note = "Check Hermes";
+      tint = 0xffcd91;
+    }
+  } else if (observer && visible && (state == 'I' || state == 'F')) {
+    headline = state == 'I' ? "Interrupted" : "Turn failed";
+    note = "Check Hermes";
+    tint = 0xffaba2;
+  } else if (observer && !visible && strchr("RIF", state)) {
+    headline = "Waiting for Kit";
+    note = "Waiting for fresh activity";
+  }
+  lv_obj_set_style_text_color(header, lv_color_hex(tint), 0);
   lv_label_set_text(title, headline);
   if (summary[0])
     lv_label_set_text(detail, summary);
-  else if (state == 'W' || state == 'R')
+  else if ((state == 'W' && !(attention && visible)) || (state == 'R' && (!observer || visible)))
     lv_label_set_text_fmt(detail, "%s   %u:%02u %s", note, seconds / 60,
                           seconds % 60, state == 'W' ? "elapsed" : "ago");
   else
     lv_label_set_text(detail, note);
-  lv_label_set_text(caption, seen ? "Tapped" : "Seen");
-  if (state == 'W' || state == 'R')
+  lv_label_set_text(caption, observer ? "Dismiss" : seen ? "Tapped" : "Seen");
+  if (observer ? visible : (state == 'W' || state == 'R'))
     lv_obj_remove_flag(button, LV_OBJ_FLAG_HIDDEN);
   else
     lv_obj_add_flag(button, LV_OBJ_FLAG_HIDDEN);
@@ -157,16 +205,12 @@ static void face(unsigned seconds) {
 static void set_info(bool open) {
   info = open;
   if (info) {
-#if defined(ESP_PLATFORM) || defined(KITBOX_FAKE_PANEL)
     lv_obj_remove_flag(sound_button, LV_OBJ_FLAG_HIDDEN);
-#endif
     if (canvas)
       lv_obj_add_flag(canvas, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(diagnostics, LV_OBJ_FLAG_HIDDEN);
   } else {
-#if defined(ESP_PLATFORM) || defined(KITBOX_FAKE_PANEL)
     lv_obj_add_flag(sound_button, LV_OBJ_FLAG_HIDDEN);
-#endif
     if (canvas)
       lv_obj_remove_flag(canvas, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(diagnostics, LV_OBJ_FLAG_HIDDEN);
@@ -177,11 +221,25 @@ static void show_info(lv_event_t *event) {
   (void)event;
   set_info(!info);
 }
+static void pressed(lv_event_t *event) {
+  (void)event;
+  pressed_observer = observer && !info;
+  memcpy(pressed_card, observer_card, sizeof pressed_card);
+}
 static void tapped(lv_event_t *event) {
   (void)event;
+  if ((observer || pressed_observer) && !info) {
+    if (observer && pressed_observer && lv_tick_elaps(updated) < 4000 && show_card() &&
+        !strcmp(pressed_card, observer_card)) {
+      memcpy(dismissed[dismiss_slot], observer_card, sizeof observer_card);
+      dismiss_slot = (dismiss_slot + 1) % (sizeof dismissed / sizeof dismissed[0]);
+      face(age);
+    }
+    return;
+  }
 #if defined(ESP_PLATFORM) || defined(KITBOX_FAKE_PANEL)
   if (backend && sound_enabled)
-    mic_button_sound(&gate);
+    mic_play_sound(&gate, SOUND_CLICK);
 #endif
   if (info) {
     set_info(false);
@@ -197,15 +255,14 @@ static void tapped(lv_event_t *event) {
   seen = true;
   lv_label_set_text(caption, "Tapped");
 }
-#if defined(ESP_PLATFORM) || defined(KITBOX_FAKE_PANEL)
 static void toggle_sound(lv_event_t *event) {
   (void)event;
   sound_enabled = !sound_enabled;
-  if (!sound_enabled)
-    mic_cancel_sound();
-  lv_label_set_text(sound_label, sound_enabled ? "SOUND ON" : "SOUND OFF");
-}
+#if defined(ESP_PLATFORM) || defined(KITBOX_FAKE_PANEL)
+  mic_set_muted(!sound_enabled);
 #endif
+  lv_label_set_text(sound_label, sound_enabled ? "Mute sound" : "Unmute sound");
+}
 // KB2 is an intentional, two-line, display-only reply card. Never parse
 // commands.
 static bool fits(const char *s) {
@@ -216,7 +273,52 @@ static bool fits(const char *s) {
                    LV_TEXT_FLAG_NONE);
   return size.x <= 420;
 }
+static int observer_input(const char *line) {
+  char code, kind, id[17];
+  unsigned seconds, count, alert, cue;
+  char canonical[64];
+  if (strlen(line) >= sizeof canonical ||
+      sscanf(line, "KB3 %c %5u %c %3u %1u %16[0-9a-f] %1u",
+             &code, &seconds, &kind, &count, &alert, id, &cue) != 7)
+    return 0;
+  snprintf(canonical, sizeof canonical, "KB3 %c %u %c %u %u %s %u",
+           code, seconds, kind, count, alert, id, cue);
+  if (strcmp(line, canonical) || !strchr("WRIFU", code) ||
+      !strchr("-FSBREGM", kind) || strlen(id) != 16 || alert > 1 || cue > 1 ||
+      (kind == 'M' ? (count < 2 || count > 128) : count != 0) ||
+      (code != 'W' && (kind != '-' || alert)) ||
+      (cue && !alert && code != 'R'))
+    return 0;
+  bool card = alert || strchr("RIF", code);
+  if (card == !strcmp(id, "0000000000000000")) return 0;
+  bool linked = state != '-' && lv_tick_elaps(updated) < 4000;
+  if (state != '-' && !linked) stop_local();
+#if defined(ESP_PLATFORM) || defined(KITBOX_FAKE_PANEL)
+  bool fresh = linked && observer && strcmp(observer_card, id);
+#endif
+  observer = true;
+  attention = alert;
+  activity = kind;
+  tool_count = count;
+  if (card) memcpy(observer_card, id, sizeof observer_card);
+  else observer_card[0] = 0;
+  summary[0] = 0;
+  state = code;
+  updated = lv_tick_get();
+  face(seconds);
+#if defined(ESP_PLATFORM) || defined(KITBOX_FAKE_PANEL)
+  if (fresh && cue && strcmp(heard_card, observer_card) && show_card() && backend && sound_enabled && gate.state == OFF &&
+      (!played_cue || lv_tick_elaps(last_cue) >= 4000)) {
+    mic_play_sound(&gate, alert ? SOUND_ATTENTION : SOUND_REPLY);
+    memcpy(heard_card, observer_card, sizeof heard_card);
+    last_cue = updated;
+    played_cue = true;
+  }
+#endif
+  return 1;
+}
 int panel_input(const char *line) {
+  if (!strncmp(line, "KB3 ", 4)) return observer_input(line);
   size_t n = strlen(line);
   bool card = !strncmp(line, "KB2 ", 4);
   if (n < 16 || n >= 112 || (!card && strncmp(line, "KB1 ", 4)) ||
@@ -250,8 +352,10 @@ int panel_input(const char *line) {
     return 0;
   if (state != '-' && lv_tick_elaps(updated) >= 4000)
     stop_local();
-  if (memcmp(token, line + 4, 8) || state != line[13] || strcmp(summary, next))
+  if (observer || memcmp(token, line + 4, 8) || state != line[13] || strcmp(summary, next))
     seen = false;
+  observer = attention = false;
+  observer_card[0] = 0;
   memcpy(summary, next, sizeof summary);
   memcpy(token, line + 4, 8);
   state = line[13];
@@ -263,11 +367,14 @@ static void refresh(lv_timer_t *timer) {
   (void)timer;
   if (lv_tick_elaps(announced) >= 1000) {
     send_line("KB1 READY");
+    send_line("KB3 READY");
     announced = lv_tick_get();
   }
   if (state != '-' && lv_tick_elaps(updated) >= 4000) {
     stop_local();
     state = '-';
+    observer_card[0] = 0;
+    attention = false;
     summary[0] = 0;
     seen = false;
     face(0);
@@ -335,7 +442,7 @@ void panel_init(void (*emit)(const char *)) {
   lv_obj_set_style_bg_color(screen, lv_color_hex(BG), 0);
   lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
   header = text("", 29, 24, &lv_font_montserrat_24, MINT);
-  identity = text("KITBOX  0.3T", 325, 28, &lv_font_montserrat_18, 0xb0c5c9);
+  identity = text("KITBOX  0.4", 325, 28, &lv_font_montserrat_18, 0xb0c5c9);
   canvas = lv_canvas_create(screen);
   lv_draw_buf_t *pixels =
       lv_draw_buf_create(402, 180, LV_COLOR_FORMAT_RGB565, LV_STRIDE_AUTO);
@@ -355,20 +462,18 @@ void panel_init(void (*emit)(const char *)) {
     lv_obj_add_event_cb(canvas, show_info, LV_EVENT_CLICKED, NULL);
   }
   diagnostics = text("DISPLAY    480 x 480  /  RGB565\n\nRENDER    LVGL "
-                     "9.5\n\nINPUT         Touch  /  KB1 + KB2",
+                     "9.5\n\nINPUT         Touch  /  USB",
                      30, 92, &lv_font_montserrat_18, 0x99dace);
   lv_obj_add_flag(diagnostics, LV_OBJ_FLAG_HIDDEN);
-#if defined(ESP_PLATFORM) || defined(KITBOX_FAKE_PANEL)
   sound_button = lv_button_create(screen);
   lv_obj_set_pos(sound_button, 250, 208);
   lv_obj_set_size(sound_button, 202, 48);
   sound_label = lv_label_create(sound_button);
   lv_obj_set_style_text_font(sound_label, &lv_font_montserrat_18, 0);
-  lv_label_set_text(sound_label, "SOUND ON");
+  lv_label_set_text(sound_label, "Mute sound");
   lv_obj_center(sound_label);
   lv_obj_add_flag(sound_button, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(sound_button, toggle_sound, LV_EVENT_CLICKED, NULL);
-#endif
   title = text("", 28, 268, &lv_font_montserrat_36, 0xf0f4ef);
   detail = text("", 30, 322, &lv_font_montserrat_18, 0xbecfd5);
   scale = text("Bass                                                           Treble", 40, 231, &lv_font_montserrat_18, 0x9db4bc);
@@ -400,6 +505,7 @@ void panel_init(void (*emit)(const char *)) {
   lv_obj_set_style_text_font(caption, &lv_font_montserrat_24, 0);
   lv_obj_set_style_text_color(caption, lv_color_hex(MINT), 0);
   lv_obj_center(caption);
+  lv_obj_add_event_cb(button, pressed, LV_EVENT_PRESSED, NULL);
   lv_obj_add_event_cb(button, tapped, LV_EVENT_CLICKED, NULL);
   face(0);
   lv_timer_create(refresh, 50, NULL);

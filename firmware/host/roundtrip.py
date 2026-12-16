@@ -16,7 +16,7 @@ try:
     assert status()['status']=='offline'
     exe=pathlib.Path(os.environ['OUT'])/'panel'
     def panel(data):return subprocess.run([exe],input=data,capture_output=True,check=True,timeout=4).stdout
-    hello=panel(b'');assert hello==b'KB1 READY\n'
+    hello=panel(b'');assert hello==b'KB1 READY\nKB3 READY\n'
     os.write(master,hello)
     assert select.select([master],[],[],3)[0], 'no frame'
     frame=os.read(master,128).splitlines()[0]+b'\n'
