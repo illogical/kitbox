@@ -4,6 +4,10 @@
 
 - [x] Sound Lab: handle missing WebAssembly with a packaged JavaScript renderer. Verify first-frame RGB565 equality and touch with `make test-lab`.
 
+## Next planned · safety and portability
+- [ ] Follow the [microphone shutdown plan](plans/2026-12-15-microphone-shutdown.md): establish teardown evidence, regression-test failure paths, then separately approve supervised hardware checks. A stationary counter alone does not prove DMA shutdown.
+- [ ] Follow the [Wi-Fi portability plan](plans/2026-12-15-wifi-portability.md): decide onboarding and credential storage, then separate network connectivity from an authenticated wireless bridge. No changes to the existing NVS, eFuses or device without approval.
+
 ## Next proposed · speaker feedback
 - [ ] Prove a short, original, subtle button sound on the speaker without changing microphone privacy or the existing spectrum. First review the shared I2S ownership and amplifier/codec power path; the vendor speaker helper also starts RX. Test errors, rapid taps and responsiveness without touching hardware; separately approve any firmware deployment and listening test. Start quiet and provide a way to silence feedback.
 - [ ] Speaker test 0.3S produced AUDIO FAULT and no audible sound. Corrected 0.3T installed and independently read back; paired bridge restored and USB linked. Matt heard the demo cue on Back and confirmed SOUND ON/OFF works. Demo cue is gated to mic OFF; the temporary toggle resets to ON on reboot. Physical mic-off gating and mic stop remain unverified. See [deployment evidence](DEPLOYMENT.md).

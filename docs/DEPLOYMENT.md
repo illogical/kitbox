@@ -1,6 +1,6 @@
 # KitBox · app-only deployment record and repeat checklist
 
-## Speaker fix 0.3T · 2026-12-14 · installed, physical sound pending
+## Speaker fix 0.3T · 2026-12-14 · physical sound confirmed
 
 The corrected candidate was independently built twice: 790336 bytes, SHA-256 `3f37d97055144d8c500abda856f11d9b902b1a54c20eb03f40f6732a4576641a`. Host tests, native LVGL touch tests and offline app-only layout rehearsal passed. After separate approval, reconnected-device identification and security matched; a fresh backup through 0x1c1000 matched the complete 0.3S post-write readback. The previously working 0.3 rollback bytes also matched their independent readback. Private evidence is in `~/backups/esp32/ESP32-S3-Touch-LCD-4B/speaker-0.3t-BvU0Ph3f/`.
 
@@ -12,7 +12,7 @@ Two matching offline builds produced a 790272-byte app with SHA-256 `47078de6c17
 
 Wrote only the app at 0x100000, retaining flash settings. An independent readback matched all 790272 app bytes and confirmed the pre-app region remained unchanged. The original paired LAN bridge was restored; repeated USB-linked checks confirm heartbeat. Matt saw 0.3S and, after touching controls, AUDIO FAULT; no sound was heard. Toggle behavior and microphone shutdown remain unverified. No microphone recording was made.
 
-Offline investigation found that 0.3S sets the amplifier pin level before setting its direction. The TCA9554 expander driver rejects setting an input pin's level; its default is input. This is a credible speaker fault cause, though the exact on-device fault path was not captured. The installed 0.3T fix preloads the output latch low before enabling output, preserving the other pins; a more realistic fake reproduces the old failure. Physical validation is pending.
+Offline investigation found that 0.3S sets the amplifier pin level before setting its direction. The TCA9554 expander driver rejects setting an input pin's level; its default is input. This is a credible speaker fault cause, though the exact on-device fault path was not captured. The installed 0.3T fix preloads the output latch low before enabling output, preserving the other pins; a more realistic fake reproduces the old failure. The speaker and sound toggle were subsequently confirmed on 0.3T.
 
 ## Spectrum 0.3 · 2026-12-14 · installed, physical microphone response confirmed
 
