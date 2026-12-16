@@ -64,8 +64,8 @@
 - [x] Single-session LAN Live pilot: verified active turn, browser disconnect/recovery and replayed completion.
 - [x] Matt confirmed real turn start and completion. Preview 03 recent activity and loss/recovery checked in browser.
 - [ ] Verify session changes and interruptions with live turns.
-- [ ] Prototype a bounded Hermes observer plugin without core edits. Prove actual start, progress, interruption and completion separately on Desktop and Webapp. Simulate overlap, duplicate events and disconnection.
-- [ ] Add intentional cards, expiry, quiet hours and acknowledgment. Keep real permissions on a trusted surface.
+- [ ] Follow the [Hermes observer plan](plans/2026-12-15-hermes-observer.md): prove hook coverage separately on Desktop and Webapp, then pilot a bounded local plugin without core edits.
+- [ ] Follow the [KitBox feedback plan](plans/2026-12-15-kitbox-feedback.md): preserve the left mic toggle; show **Dismiss** on the right only for an active card. Add a generic attention card only for a verified open prompt. Keep decisions in Hermes; Approve/Deny is a low-priority stretch investigation.
 
 ## 3 — Wireless (later)
 - [ ] Local 2.4 GHz provisioning and separate device pairing. Authenticated WSS bridge, snapshots, heartbeat, expiry, duplicate rejection. Test moving rooms and USB power-bank idle cutoff.

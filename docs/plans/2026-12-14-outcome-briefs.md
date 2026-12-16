@@ -1,5 +1,9 @@
 # KitBox 0.4 · From Kit — Outcome Briefs Implementation Plan
 
+The Seen receipt below is the original transport proof. For the proposed
+physical UI, follow the [feedback plan](2026-12-15-kitbox-feedback.md):
+Dismiss hides the card locally and is not a rename of the Seen receipt.
+
 > **For Hermes:** Use the subagent-driven-development skill if Matt requests delegated execution. Otherwise work directly, one increment at a time. This is a plan, not authorization to change the running bridge, record audio or flash firmware.
 
 **Goal:** After a real paired reply, replace “Reply ready” with an intentionally authored two-line outcome on the physical 0.3 panel. Seen means receipt only.
