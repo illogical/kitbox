@@ -19,6 +19,8 @@ extern const uint8_t click_start[] asm("_binary_button_click_wav_start");
 extern const uint8_t click_end[] asm("_binary_button_click_wav_end");
 extern const uint8_t attention_start[] asm("_binary_attention_wav_start");
 extern const uint8_t attention_end[] asm("_binary_attention_wav_end");
+extern const uint8_t error_start[] asm("_binary_error_wav_start");
+extern const uint8_t error_end[] asm("_binary_error_wav_end");
 #endif
 
 static bool valid_sound(const uint8_t *data, size_t size) {
@@ -51,6 +53,9 @@ bool speaker_play(sound_cue cue, bool (*cancelled)(void)) {
   } else if (cue == SOUND_ATTENTION) {
     data = attention_start;
     end = attention_end;
+  } else if (cue == SOUND_ERROR) {
+    data = error_start;
+    end = error_end;
   }
 #else
   (void)cue;

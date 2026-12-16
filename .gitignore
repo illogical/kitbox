@@ -5,6 +5,7 @@ node_modules/
 !/sounds/button-click.wav
 !/sounds/speaker-demo.wav
 !/sounds/attention.wav
+!/sounds/error.wav
 *.pem
 *.key
 build/

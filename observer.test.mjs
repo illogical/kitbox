@@ -38,7 +38,7 @@ test('paired turns, overlapping tools, and old completions', () => {
   send('turn_end', {turn, status: 'finished'});
   assert.equal(snapshot().state, 'working');
   send('turn_end', {turn: other, status: 'failed'});
-  assert.equal(snapshot().cue, false);
+  assert.equal(snapshot().cue, true);
   assert.deepEqual(publicPresence(snapshot()), {state: 'unknown'});
 });
 
@@ -112,4 +112,17 @@ test('observer serial negotiation retains compatibility with KB1 panels', () => 
   assert.equal(link.frame(p, 4), 'KB3 W 4 M 2 1 1234567812345678 1\n');
   assert.equal(link.frame({observer: true, state: 'unknown'}, 5), 'KB3 U 0 - 0 0 0000000000000000 0\n');
   assert.equal(link.frame(p, 5000), null);
+});
+
+test('failure cards remain valid for panels without the error cue', () => {
+  const link = panelLink();
+  const failed = {observer: true, state: 'failed', seconds: 0,
+    card: '1234567812345678', cue: true};
+  link.receive('KB3 READY', 0);
+  link.frame(failed, 1);
+  assert.match(link.frame(failed, 2).trim(), / F 0 - 0 0 [0-9a-f]+ 0$/);
+  link.receive('KB3 ERROR READY', 3);
+  assert.match(link.frame(failed, 4).trim(), / F 0 - 0 0 [0-9a-f]+ 1$/);
+  link.receive('KB3 READY', 4004);
+  assert.match(link.frame(failed, 4005).trim(), / F 0 - 0 0 [0-9a-f]+ 0$/);
 });

@@ -29,12 +29,17 @@ if(import.meta.main){
  let nativePage;
  try{nativePage=readFileSync(new URL('build/kitbox-panel.html',import.meta.url))}
  catch(err){if(err.code!=='ENOENT')throw err}
- const html=readFileSync(new URL('index.html',import.meta.url),'utf8').replace('<!--native-->',nativePage?'<a href="/panel" style="color:#84dac8;display:inline-block;padding:12px 0">Open LVGL panel lab →</a>':'');
  createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('Permissions-Policy','microphone=(), camera=()');
  if(req.headers.host!==`${bind}:${port}`||(bind!=='127.0.0.1'&&!req.socket.remoteAddress.startsWith('192.168.7.'))||req.method!=='GET'){res.writeHead(403).end();return}
- if(req.url==='/')res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(html);
- else if(req.url==='/panel'&&nativePage)res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'"}).end(nativePage);
+ if(req.url==='/'||req.url==='/panel'){
+  if(!nativePage){
+   res.writeHead(503,{'Content-Type':'text/plain; charset=utf-8'})
+    .end('KitBox panel is unavailable. Build it with make panel-lab and restart the server.');
+   return;
+  }
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'"}).end(nativePage);
+ }
  else if(req.url==='/presence')res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({agent,...publicPresence(snapshot()),panel:panel()}));
  else if(req.url==='/status')res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(await check()));
  else res.writeHead(404).end();

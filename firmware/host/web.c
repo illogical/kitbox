@@ -2,6 +2,7 @@
 // build.
 #include "lvgl.h"
 #include "panel.h"
+#include "mic_esp.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,7 +42,6 @@ EXPORT("begin") uint16_t *begin(void) {
   lv_indev_t *in = lv_indev_create();
   lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(in, pointer);
-  panel_simulate();
   panel_init(emit);
   advance(90);
   advance(36);
@@ -70,9 +70,51 @@ EXPORT("touch") uint32_t touch(int x, int y) {
 }
 EXPORT("mic") int mic(void) { return panel_meter_mode(); }
 EXPORT("level") int level(void) { return panel_level(); }
-static int16_t samples[512];
+static int16_t samples[FFT_N];
+static bool block_ready, muted, capture;
+static unsigned blocks;
+static sound_cue pending_cue;
+
+bool mic_worker_init(void) { return true; }
+unsigned mic_blocks(void) { return blocks; }
+
+void mic_poll(mic_gate *gate, meter_t *view, uint32_t now) {
+  capture = gate->state == STARTING || gate->state == LOCAL;
+  if (capture && block_ready) {
+    mic_update(gate, gate->id, LOCAL, now);
+    meter_step(view, samples, FFT_N);
+    blocks++;
+  } else if (gate->state == STOPPING) {
+    mic_update(gate, gate->id, OFF, now);
+  }
+  if (capture && pending_cue != SOUND_CLICK)
+    pending_cue = SOUND_NONE;
+  if (block_ready) {
+    memset(samples, 0, sizeof samples);
+    block_ready = false;
+  }
+}
+
+void mic_play_sound(const mic_gate *gate, sound_cue cue) {
+  if (!muted && (gate->state == OFF || cue == SOUND_CLICK) && pending_cue == SOUND_NONE)
+    pending_cue = cue;
+}
+
+void mic_set_muted(bool off) {
+  muted = off;
+  if (off)
+    pending_cue = SOUND_NONE;
+}
+
 EXPORT("pcm") int16_t *pcm(void) { return samples; }
 EXPORT("signal") void signal_block(void) {
-  panel_samples(samples);
-  memset(samples, 0, sizeof samples);
+  if (capture) block_ready = true;
+  else memset(samples, 0, sizeof samples);
+}
+EXPORT("capturing") int capturing(void) { return capture; }
+EXPORT("muted") int sound_muted(void) { return muted; }
+EXPORT("soundCue") int sound_cue_take(void) {
+  sound_cue cue = pending_cue;
+  pending_cue = SOUND_NONE;
+  return cue;
 }

@@ -71,7 +71,7 @@ def stage_panel(cache=None):
         with target.open('xb') as f:
             f.write(data)
         hashes[name]=hashlib.sha256(data).hexdigest()
-    for name in ('speaker-demo.wav', 'button-click.wav', 'attention.wav'):
+    for name in ('speaker-demo.wav', 'button-click.wav', 'attention.wav', 'error.wav'):
         data=(ROOT/'sounds'/name).read_bytes()
         with (job/'work/main'/name).open('xb') as f:
             f.write(data)

@@ -1,12 +1,12 @@
 # KitBox Panel Lab 0.2 · 2026-12-14
 
-The current browser simulator runs at `/panel`. In Panel Lab 0.4, select **Replay Hermes activity** to try synthetic Hermes events. Tap the panel version to open Settings. The 0.2 walkthrough below is historical.
+The same KitBox panel is available at `/` and `/panel`. **Live** follows the paired Hermes session using the existing public activity feed. **Details** shows Webapp and USB status and recent tool results. **Replay** runs a simulated session with work, attention, reply, interruption and failure.
 
-[Try the LAN demo](http://192.168.7.40:18404/panel) · [Original preview](http://192.168.7.40:18404/) · [Checklist](TASKS.md) · [USB design](PANEL.md) · [Recovery review](RECOVERY-REVIEW.md)
+The mic starts at **MIC OFF**. Tap it to switch the spectrum to generated samples, or press M with the panel focused. Select **Enable browser sound** to hear the click, attention, reply and failure cues. Tap the version or press I with the panel focused to open Settings and mute them. Enter activates Dismiss or Back when available.
 
-**What changed:** the screen on the left is now the native C interface compiled for the browser, not a JavaScript recreation. The separate shell, timing and virtual cable are browser code. The physical unit has not been opened over serial, reset, recorded from or flashed in this iteration.
+[Open the LAN panel](http://192.168.7.40:18404/) · [USB design](PANEL.md) · [Recovery review](RECOVERY-REVIEW.md)
 
-## Morning walkthrough
+## Historical 0.2 walkthrough
 
 1. The prepared **Brief** is a deliberately written two-line handoff. Tap **Seen** inside the display. LVGL receives press and release coordinates. A matching one-time receipt appears outside the panel. Nothing is approved, sent to an agent or written to a device.
 2. Tap the wave or version label for Panel check; Back restores the last face. Keyboard: focus the glass and press I for diagnostics, Enter for Seen/Back. External controls also work without a mouse.
@@ -20,7 +20,7 @@ The matched web server process is intended to stay up through the morning, not s
 
 The simulator is part of the KitBox repository. The [HTML template](../firmware/host/panel.template.html) contains the browser UI, replay and rendering code. The [web adapter](../firmware/host/web.c) connects it to the same [LVGL panel](../firmware/main/panel.c) used on the physical KitBox.
 
-`make panel-lab` runs the [WebAssembly build](../firmware/host/webbuild.py) and [packager](../firmware/host/package.py) to generate `build/kitbox-panel.html`. Git tracks the source and build scripts. The generated HTML embeds the WebAssembly, JavaScript fallback and license notices, and is ignored with the rest of `build/`. The [KitBox server](../server.mjs) loads that bundle at startup and serves it at `/panel`.
+`make panel-lab` runs the [WebAssembly build](../firmware/host/webbuild.py) and [packager](../firmware/host/package.py) to generate `build/kitbox-panel.html`. Git tracks the source and build scripts. The generated HTML embeds the WebAssembly, JavaScript fallback and license notices, and is ignored with the rest of `build/`. The [KitBox server](../server.mjs) loads that bundle at startup and serves it at both `/` and `/panel`. Open the generated HTML directly for standalone Replay.
 
 KB2 reply-only frames extend KB1: `KB2 <8 lowercase hex> R <0–99999> <line1>|<line2>` followed by LF. Nonzero token, no control bytes. Invalid frames do not refresh freshness. Host-side explicit producer must supply a short-lived deadline (up to five minutes); never infer a brief from transcript or `summary` properties. Caller must bind any future production producer to the correct paired turn. Current serial path has no real brief producer; the fixture is opt-in on a pseudo-terminal. No arbitrary web POST. Tap is a local receipt, not a permission or acknowledgment of delivery to Hermes. Trust only a paired local cable in a future hardware test.
 

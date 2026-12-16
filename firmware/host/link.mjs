@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto';
 // An acknowledgement is a receipt, never authority to perform an action.
 export function panelLink(){
- let observerReady=-Infinity, observerFrame=false;
+ let observerReady=-Infinity, errorReady=-Infinity, observerFrame=false;
  const codes=new Map([['working','W'],['finished','R'],['failed','F'],['interrupted','I']]);
  const categories=new Map([['file','F'],['search','S'],['web','B'],['run','R'],['edit','E'],['generic','G'],['multiple','M']]);
  let last=-Infinity,token='',state='',seen=false,previous=0,card='';
@@ -13,6 +13,7 @@ export function panelLink(){
   const connected=status(now)!=='offline';
   if(line==='KB1 READY')last=now;
   else if(line==='KB3 READY'){if(now-observerReady>=4000)observerFrame=false;last=observerReady=now;}
+  else if(line==='KB3 ERROR READY')errorReady=now;
   else if(connected&&token&&state!=='U'&&line===`KB1 SEEN ${token}`)seen=true;
  },frame(p,now=Date.now(),brief=null){
   if(status(now)==='offline')return null;
@@ -24,7 +25,7 @@ export function panelLink(){
    const category=code==='W'?categories.get(p.category)??'-':'-';
    const activity=category==='M'?Math.min(128,Math.max(2,p.count|0)):0;
    const alert=card!=='0000000000000000'&&code==='W'&&p.attention;
-   const cue=observerFrame&&(alert||code==='R')&&p.cue?1:0;
+   const cue=observerFrame&&(alert||code==='R'||(code==='F'&&now-errorReady<4000))&&p.cue?1:0;
    observerFrame=true;
    return `KB3 ${code} ${seconds} ${category} ${activity} ${alert?1:0} ${card} ${cue}\n`;
   }

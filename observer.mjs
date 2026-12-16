@@ -108,7 +108,7 @@ export function observerSession(scope, clock = () => performance.now()) {
       const seconds = Math.floor((now - (turn.ended ?? turn.started)) / 1000);
       const result = {observer: true, state: turn.state, seconds};
       if (turn.ended !== undefined)
-        return {...result, card: turn.card, cue: turn.state === 'finished' && seconds * 1000 < cueWindow};
+        return {...result, card: turn.card, cue: ['finished', 'failed'].includes(turn.state) && now - turn.ended < cueWindow};
       const active = [...turn.tools.values()].filter(Boolean);
       const category = active.length > 1 ? 'multiple' : active[0];
       if (category) Object.assign(result, {category, count: active.length,

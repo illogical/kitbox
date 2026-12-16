@@ -23,9 +23,9 @@ flags=['--target=wasm32-wasip1','-nostdinc','-isystem',str(zig.parent/'lib/inclu
 key=hashlib.sha256((rev+repr(flags)+sp.check_output(['clang','--version'],text=True)).encode()).hexdigest()[:16]
 obj=out/('wasm-'+key);obj.mkdir(parents=True,exist_ok=True)
 lib=obj/'lvgl.a'
-def compile_one(src):
+def compile_one(src, extra=()):
     dst=obj/('__'.join(src.relative_to(lv).parts)+'.o' if src.is_relative_to(lv) else src.name+'.o')
-    sp.run(['clang',*flags,'-c',src,'-o',dst],check=True)
+    sp.run(['clang',*flags,*extra,'-c',src,'-o',dst],check=True)
     return dst
 if not lib.exists():
     with ThreadPoolExecutor(6) as pool:
@@ -34,5 +34,6 @@ if not lib.exists():
     (obj/'tmp.a').replace(lib)
 target=out/'panel.wasm'
 sp.run([zig,'cc','-target','wasm32-wasi','-Oz','-mexec-model=reactor','-Wl,--strip-all',
-        compile_one(here/'web.c'),compile_one(here.parent/'main/panel.c'),compile_one(here.parent/'main/meter.c'),lib,'-o',target],check=True)
+        compile_one(here/'web.c'),compile_one(here.parent/'main/panel.c', ('-DKITBOX_FAKE_PANEL',)),
+        compile_one(here.parent/'main/meter.c'),lib,'-o',target],check=True)
 print(target,target.stat().st_size,hashlib.sha256(target.read_bytes()).hexdigest())

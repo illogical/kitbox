@@ -27,7 +27,7 @@ typedef struct {
 } report;
 static QueueHandle_t commands, results;
 static atomic_uint blocks;
-enum { PLAYING_SOUND = SOUND_ATTENTION + 1 };
+enum { PLAYING_SOUND = SOUND_ERROR + 1 };
 static atomic_int sound_pending;
 static atomic_bool muted;
 static int16_t pcm[FFT_N];
