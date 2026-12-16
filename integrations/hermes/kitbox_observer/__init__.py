@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import os
 import queue
 import re
@@ -17,6 +18,7 @@ TOOL_CATEGORIES = {
     "web_extract": "web", "terminal": "run", "execute_code": "run",
     "patch": "edit", "write_file": "edit",
 }
+logger = logging.getLogger(__name__)
 
 
 def identity(value):
@@ -28,10 +30,12 @@ def digest(key, *parts):
 
 
 class Publisher:
-    def __init__(self, path, key, profile, session):
+    def __init__(self, path, key, profile, session=None, source=None):
         self.path = path
         self.key = key
-        self.scope = digest(key, "scope", profile, session)
+        self.version = 2 if source is not None else 1
+        self.scope = digest(key, "scope", profile) if source is not None else digest(key, "scope", profile, session)
+        self.source = digest(key, "source", profile, source) if source is not None else None
         self.lock = threading.Lock()
         self.pending = None
         self.stop = threading.Event()
@@ -50,7 +54,9 @@ class Publisher:
 
         def send(event):
             nonlocal sequence
-            frame = dict(v=1, scope=self.scope, epoch=epoch, seq=sequence, **event)
+            frame = dict(v=self.version, scope=self.scope, epoch=epoch, seq=sequence, **event)
+            if self.source is not None:
+                frame["source"] = self.source
             client.sendall(json.dumps(frame, separators=(",", ":")).encode("ascii") + b"\n")
             sequence += 1
 
@@ -101,12 +107,19 @@ def install(ctx, publish, key, current_profile, profile, session, features):
     # after reconnection cannot establish a fresh observation.
     starts = {}
     start_lock = threading.Lock()
+    exhausted = False
 
     def register_hook(hook, kind):
         def callback(**fields):
-            if fields.get("session_id") != session or current_profile() != profile:
+            nonlocal exhausted
+            actual_session = fields.get("session_id")
+            profile_mode = session is None
+            if (not identity(actual_session) or (not profile_mode and actual_session != session)
+                    or current_profile() != profile or exhausted):
                 return None
             event = {"kind": kind}
+            if profile_mode:
+                event["session"] = digest(key, "session", actual_session)
             if kind.startswith("prompt_"):
                 prompt = fields.get("prompt_id")
                 category = fields.get("kind")
@@ -115,18 +128,24 @@ def install(ctx, publish, key, current_profile, profile, session, features):
                     return None
                 if generation is not None and not (type(generation) is int and 0 <= generation < 2**53):
                     return None
-                event["id"] = digest(key, "prompt", str(generation), prompt)
+                parts = (actual_session, str(generation), prompt) if profile_mode else (str(generation), prompt)
+                event["id"] = digest(key, "prompt", *parts)
             else:
                 turn = fields.get("turn_id")
                 if not identity(turn):
                     return None
-                event["turn"] = digest(key, "turn", turn)
+                event["turn"] = digest(key, "turn", *((actual_session, turn) if profile_mode else (turn,)))
                 if kind == "turn_start":
                     with start_lock:
-                        if event["turn"] in starts:
+                        if event["turn"] in starts or exhausted:
+                            return None
+                        if profile_mode and len(starts) >= 4096:
+                            exhausted = True
+                            logger.warning("KitBox observer start history exhausted; restart the observer runtime")
+                            publish({"kind": "invalid"})
                             return None
                         starts[event["turn"]] = None
-                        if len(starts) > 256:
+                        if not profile_mode and len(starts) > 256:
                             del starts[next(iter(starts))]
                         publish(event)
                     return None
@@ -143,7 +162,7 @@ def install(ctx, publish, key, current_profile, profile, session, features):
                     tool = fields.get("tool_call_id")
                     if not identity(tool):
                         return None
-                    event["id"] = digest(key, "tool", tool)
+                    event["id"] = digest(key, "tool", *((actual_session, turn, tool) if profile_mode else (tool,)))
                     if kind == "tool_start":
                         name = fields.get("tool_name")
                         event["category"] = TOOL_CATEGORIES.get(name, "generic") if isinstance(name, str) else "generic"
@@ -160,6 +179,10 @@ def install(ctx, publish, key, current_profile, profile, session, features):
     if "prompts" in features:
         register_hook("on_session_prompt", "prompt_open")
         register_hook("on_session_prompt_settled", "prompt_settled")
+
+
+def install_profile(ctx, publish, key, current_profile, profile, features):
+    install(ctx, publish, key, current_profile, profile, None, features)
 
 
 def register(ctx):

@@ -57,7 +57,7 @@ trip is verified. Don't let a noisy tool feed compete with the spectrum.
    don't reshow dismissed prompts, and don't imply all prompts are resolved.
    Assert Dismiss emits no receipt or authority command and does not change
    mic state. Keep panel behavior independent of serial or Wi-Fi transport.
-3. **Live wiring:** consume the [observer snapshot](2026-12-15-hermes-observer.md)
+3. **Live wiring:** consume the [observer snapshot](2026-12-15-hermes-profile-observer.md)
    only after coverage is verified. Prove it with a private PTY or loopback
    fixture before an approved real-device run. Verify a real clarification
    produces a generic card, Dismiss hides it locally, Hermes still waits and

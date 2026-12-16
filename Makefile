@@ -5,7 +5,7 @@ test:
 	@set -e; out=$$(mktemp "$${TMPDIR:?}/gate.XXXXXXXX"); trap 'rm -f "$$out"' EXIT; $(CC) -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/host/gate_test.c -o "$$out"; "$$out"
 	@set -e; out=$$(mktemp "$${TMPDIR:?}/worker.XXXXXXXX"); trap 'rm -f "$$out"' EXIT; $(CC) -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/host/worker_test.c firmware/main/meter.c -lm -o "$$out"; "$$out"
 	@set -e; out=$$(mktemp "$${TMPDIR:?}/speaker.XXXXXXXX"); trap 'rm -f "$$out"' EXIT; $(CC) -std=c11 -Wall -Wextra -Werror -Ifirmware/main firmware/host/speaker_test.c -o "$$out"; "$$out"
-	node --test test.mjs presence.test.mjs observer.test.mjs firmware/host/link.test.mjs
+	node --test test.mjs presence.test.mjs observer.test.mjs profile-observer.test.mjs firmware/host/link.test.mjs
 	$(PYTHON) -B integrations/hermes/test_observer.py
 	$(PYTHON) -B scripts/test_sdk.py
 	$(PYTHON) -B scripts/test_layout.py

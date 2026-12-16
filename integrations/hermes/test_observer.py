@@ -5,7 +5,7 @@ import queue
 import threading
 import unittest
 
-from kitbox_observer import Publisher, install
+from kitbox_observer import Publisher, digest, install, install_profile
 
 
 class Context:
@@ -97,6 +97,46 @@ class ObserverTest(unittest.TestCase):
         self.assertEqual((event["seq"], event["epoch"], event["scope"]),
                          (1, hello["epoch"], hello["scope"]))
         self.assertEqual(event["kind"], "turn_start")
+
+    def test_profile_events_are_scoped_and_correlated(self):
+        context = Context()
+        events = []
+        install_profile(context, events.append, self.publisher.key, lambda: self.profile,
+                        self.profile, ("tools", "prompts"))
+        start = context.hooks["pre_llm_call"]
+        end = context.hooks["on_session_end"]
+        opened = context.hooks["on_session_prompt"]
+        closed = context.hooks["on_session_prompt_settled"]
+        start(session_id="first", turn_id="same", user_message="PRIVATE")
+        start(session_id="second", turn_id="same")
+        start(session_id="first", turn_id="same")
+        end(session_id="first", turn_id="same", completed=True)
+        opened(session_id="first", prompt_id="prompt", kind="clarify", params="PRIVATE")
+        closed(session_id="first", prompt_id="prompt", kind="clarify", answer="PRIVATE")
+        self.assertEqual(len(events), 5)
+        self.assertNotEqual(events[0]["session"], events[1]["session"])
+        self.assertNotEqual(events[0]["turn"], events[1]["turn"])
+        self.assertEqual(events[0]["turn"], events[2]["turn"])
+        self.assertEqual(events[3]["id"], events[4]["id"])
+        self.assertNotIn("PRIVATE", json.dumps(events))
+        self.assertNotIn("first", json.dumps(events))
+
+    def test_profile_publisher_uses_distinct_version_and_source(self):
+        publisher = Publisher("/missing/socket", self.publisher.key, self.profile, source="gateway")
+        class Wire:
+            def sendall(self, data):
+                self.hello = json.loads(data)
+
+            def recv(self, size):
+                return b"-"
+
+        wire = Wire()
+        publisher.stream(wire)
+        self.assertEqual(wire.hello["v"], 2)
+        self.assertEqual(wire.hello["scope"], digest(publisher.key, "scope", self.profile))
+        self.assertEqual(wire.hello["source"], digest(publisher.key, "source", self.profile, "gateway"))
+        self.assertEqual(wire.hello["kind"], "hello")
+        self.assertNotIn("gateway", json.dumps(wire.hello))
 
 
 if __name__ == "__main__":
