@@ -8,6 +8,9 @@ node_modules/
 !/sounds/error.wav
 *.pem
 *.key
+devices.json
+pairing/
+.kitbox-pairing/
 build/
 sdkconfig
 __pycache__/

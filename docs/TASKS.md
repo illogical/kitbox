@@ -6,7 +6,7 @@
 
 ## Next planned · safety and portability
 - [ ] Follow the [microphone shutdown plan](plans/2026-12-15-microphone-shutdown.md): establish teardown evidence, regression-test failure paths, then separately approve supervised hardware checks. A stationary counter alone does not prove DMA shutdown.
-- [ ] Follow the [Wi-Fi portability plan](plans/2026-12-15-wifi-portability.md): decide onboarding and credential storage, then separate network connectivity from an authenticated wireless bridge. No changes to the existing NVS, eFuses or device without approval.
+- [ ] Follow the [Wi-Fi portability plan](plans/2026-12-15-wifi-portability.md): offline state machine, credential guard and USB pairing, TLS-PSK bridge, then durable KitBox-owned NVS storage so the panel rejoins Wi-Fi after unplugging. Packages 1–5 are implemented and compile-verified offline (not flashed); package 6 hardware acceptance and a forget gesture remain. Decided 2026-12-16: unencrypted storage on a separate IoT SSID; encrypted storage and SoftAP onboarding deferred. No device, radio, NVS or eFuse change without separate approval.
 
 ## Next proposed · speaker feedback
 - [ ] Prove a short, original, subtle button sound on the speaker without changing microphone privacy or the existing spectrum. First review the shared I2S ownership and amplifier/codec power path; the vendor speaker helper also starts RX. Test errors, rapid taps and responsiveness without touching hardware; separately approve any firmware deployment and listening test. Start quiet and provide a way to silence feedback.
@@ -76,7 +76,8 @@
 - [ ] Follow the [KitBox feedback plan](plans/2026-12-15-kitbox-feedback.md): preserve the left mic toggle; show **Dismiss** on the right only for an active card. Add a generic attention card only for a verified open prompt. Keep decisions in Hermes; Approve/Deny is a low-priority stretch investigation.
 
 ## 3 — Wireless (later)
-- [ ] Local 2.4 GHz provisioning and separate device pairing. Authenticated WSS bridge, snapshots, heartbeat, expiry, duplicate rejection. Test moving rooms and USB power-bank idle cutoff.
+- [ ] USB-paired 2.4 GHz Wi-Fi with durable storage; authenticated TLS-PSK bridge, snapshots, heartbeat, expiry, duplicate rejection. Test moving rooms and USB power-bank idle cutoff.
+- [ ] Later: SoftAP or another way to onboard additional Wi-Fi networks without the Hermes PC.
 - [ ] Optional, low priority: revisit Bluetooth pairing only if a concrete use warrants it; the ESP32-S3 supports BLE, not Bluetooth Classic audio or LE Audio. A headset paired directly to the host for Hermes live voice may be simpler.
 - [ ] If the onboard microphone proves insufficient, evaluate a UAC 1.0 USB microphone or speakerphone on the native ESP32 USB port. First verify host-mode wiring, safe 5 V power, device compatibility, firmware support and coexistence with the UART bridge; do not assume plug-and-play.
 

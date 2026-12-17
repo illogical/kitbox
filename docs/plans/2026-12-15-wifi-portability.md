@@ -2,207 +2,202 @@
 
 **Priority:** after [microphone shutdown](2026-12-15-microphone-shutdown.md)
 has been verified or its remaining risk explicitly accepted.  
-**Status:** researched proposal; implementation, radio use, credential
-storage, pairing, dependency downloads, physical tests and deployment need
-their own approval.
+**Status:** offline work (packages 1–5) is implemented and compile-verified; see
+[Implementation status](#implementation-status). Matt approved all offline code,
+tests, docs and compile-only builds on 2026-12-16 without further prompts. Still
+needing explicit approval: any flash or serial access to the board, real Wi-Fi
+credentials, eFuse changes, dependency downloads and a real LAN listener.
 
-## Goal and milestones
+## Goal
 
-1. **Network only:** owner deliberately configures 2.4 GHz Wi-Fi and sees
-   connecting, connected and error states locally. This does **not** yet
-   replace USB or make the panel a wireless assistant.
-2. **Portable panel:** the device initiates an authenticated, TLS-validated
-   connection to its paired host; existing status and Seen behavior work
-   without the UART data cable. USB power remains necessary unless separately
-   tested with a power bank.
-3. **Durable onboarding:** credentials and per-device pairing survive reboot
-   only after Matt chooses an acceptable storage and recovery design. Until
-   then an explicitly temporary, RAM-only experiment must be labeled as such.
+Carry the panel to another room, plug it into any USB power source, and have it
+rejoin home Wi-Fi and show Hermes status and Seen with no UART data cable and
+no re-visit to the Hermes PC. USB power remains necessary unless a power bank is
+tested separately.
 
-No automatic provisioning AP on every boot, public HTTP control, exposed
-transcripts, remote mic activation, audio streaming, Bluetooth audio, or
-permission/approval actions. Preserve the existing direct USB path, visual
-spectrum, speaker and microphone-off behavior.
+Out of scope: automatic provisioning AP, public HTTP control, transcripts,
+remote mic activation, audio streaming, Bluetooth audio, permission/approval
+actions, and any change to the direct USB path, spectrum, speaker or
+microphone-off behavior.
+
+## Decisions (Matt, 2026-12-16)
+
+| Topic | Decision | Why |
+|---|---|---|
+| First onboarding | **USB pairing from the host.** A one-time host command sends Wi-Fi name and password, the host certificate pin and a device credential over the already trusted cable. No on-screen keyboard. | No typing on a 480×480 screen, no phone app, no new dependency. |
+| Later onboarding | **Tabled:** SoftAP or other onboarding to join additional networks. Revisit after the first portable milestone. | Needs a phone client or captive page. |
+| Storage | **Durable, unencrypted, KitBox-owned NVS entries.** RAM-only is only an optional labeled connectivity test, never the design: unplugging cuts power, so RAM-only forces a return to the Hermes PC for every move. | Matt accepts that a flash dump could reveal the password because the device stays in his home. |
+| Encrypted storage / eFuses | **Deferred.** Revisit only if the device leaves the house. Any fuse needs separate explicit approval. | Irreversible; flash encryption also breaks plaintext readback and restore. |
+| Transport | **TLS 1.2 with a per-device pre-shared key (TLS-PSK)** over a plain socket, using ESP-IDF `esp-tls` (mbedTLS) and Node's built-in `node:tls`, carrying the existing `KB` lines. No WebSocket component and no new packages. | Refines the earlier "certificates on both sides": the PSK gives the same mutual authentication and per-device revocation with no certificates, no clock and no openssl. |
+| Credentials in source | **Never.** See [Secret handling](#secret-handling). | |
+
+Compensating controls for stored credentials: a separate IoT or guest SSID,
+client isolation, a firewall rule limiting the panel to the bridge address and
+port, a per-device or MAC-bound PSK if the router supports it, and rotating the
+password if the device is lost.
+
+## Glossary
+
+- **eFuse:** one-time programmable bit on the chip; burned bits never reset.
+- **NVS:** the key-value flash partition at 0x9000 (0x6000 bytes).
+- **SoftAP:** the device creating its own temporary Wi-Fi network for setup.
+- **TLS-PSK:** both ends prove they hold the same random 256-bit key (plus a
+  16-hex identity naming the device), so neither needs a certificate or a clock.
+  The host keeps one key per paired device and can revoke any of them.
 
 ## Research and constraints
 
 - The [Waveshare board](https://github.com/waveshareteam/ESP32-S3-Touch-LCD-4B)
   has 2.4 GHz Wi-Fi and BLE. BLE provisioning is distinct from Bluetooth
-  speaker/headset audio. Prefer Wi-Fi SoftAP onboarding for this project;
-  BLE provisioning remains an alternative, not a promise of audio support.
-- ESP-IDF 5.5 includes `wifi_provisioning`: SoftAP plus protocomm or BLE,
-  with [Security 2](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-reference/provisioning/provisioning.html)
-  (SRP6a/AES-GCM). A unique WPA2 SoftAP password protects the transport too.
-  Phone apps and `tools/esp_prov` are provided by Espressif, but validate a
-  specific client/version's Security 2, SoftAP and recovery UX before adopting
-  it. The pinned SDK includes `tools/esp_prov`; its interactive prompts can
-  avoid passing passwords as process arguments. Never use verbose logging
-  with real secrets. SoftAP and station share a radio/channel, so provisioning
-  feedback can be interrupted as the device joins the home network.
-- **Important verified SDK behavior:** pinned ESP-IDF 5.5.5
-  `components/wifi_provisioning/src/manager.c` explicitly switches to
-  `WIFI_STORAGE_FLASH` and writes station config when credentials are
-  received, *before* connection success. Merely setting
-  `WIFI_STORAGE_RAM` beforehand does not make this manager RAM-only.
-  Its debug logger can reveal an SSID and partially masked password. Do not
-  copy examples that print credentials or assume their defaults are safe.
-- The installed layout's default NVS is at 0x9000, size 0x6000; it may contain
-  other applications' data. The most recent board evidence has flash
-  encryption and secure boot disabled. Wi-Fi credentials stored in ordinary
-  NVS must be treated as recoverable by someone with physical flash access;
-  application-layer network security does not encrypt data at rest.
-  Never erase NVS, initialize by destructive fallback, modify partitions or
-  change eFuses as an onboarding shortcut. Fail visibly on NVS errors.
-- ESP-IDF's [NVS encryption](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32s3/api-reference/storage/nvs_encryption.html)
-  can use flash encryption plus a key partition or HMAC-derived keys without
-  flash encryption, but the latter can program an irreversible eFuse and
-  neither automatically provides an in-place migration of existing NVS.
-  Both require a separate security, recovery and migration decision.
-- Current [wire format](../PANEL.md) is a trusted UART cable protocol:
-  `KB1 READY`, 750 ms frames, a 4 s expiry and `KB1 SEEN`. Its eight-hex
-  token is correlation, **not authentication**. `server.mjs` serves a
-  restricted but unauthenticated HTTP dashboard; do not expose or repurpose
-  that API as a wireless device-control endpoint.
-- The pinned SDK contains the provisioning component but not a built-in
-  `esp_websocket_client` component. Evaluate and pin the managed component
-  and lock its transitive dependencies before using it. Its
-  [documentation](https://docs.espressif.com/projects/esp-protocols/esp_websocket_client/docs/latest/)
-  says TLS verification is not required by default if no certificate is
-  provided: explicitly enable and test certificate **and hostname**
-  verification; never fall back to `ws://` or insecure TLS.
+  speaker/headset audio.
+- **Verified in the pinned ESP-IDF 5.5.5 image:** `wifi_provisioning/src/manager.c`
+  calls `esp_wifi_set_storage(WIFI_STORAGE_FLASH)` and writes station config before
+  connection success. Do not use the stock provisioning manager. Its debug logger
+  can reveal an SSID and partly masked password.
+- **Verified:** `ESP_PHY_CALIBRATION_AND_DATA_STORAGE` and `ESP_WIFI_NVS_ENABLED`
+  both default to **y**. Starting Wi-Fi therefore writes radio calibration and Wi-Fi
+  data to NVS even if the code selects RAM storage. Until package 5 is approved,
+  set both to `n` in [sdkconfig.defaults](../../firmware/sdkconfig.defaults) and
+  verify no NVS write. The firmware currently never calls `nvs_flash_init`.
+- In package 5 the Wi-Fi driver stays on RAM storage and KitBox code alone decides
+  what is persisted, in its own namespace.
+- Existing NVS may hold vendor data. Secure boot and flash encryption are
+  disabled. Never erase NVS, reformat on error, modify partitions or change
+  eFuses as a shortcut. Fail visibly on NVS errors.
+- The [wire format](../PANEL.md) is a trusted UART protocol: `KB1`–`KB4` ASCII
+  lines, heartbeat about 750 ms, 4 s expiry, `KB1 SEEN`. The 8-hex token is
+  correlation, **not authentication**. `server.mjs` serves an unauthenticated,
+  LAN-restricted dashboard; never reuse it as a device-control endpoint.
+- `link.mjs` already produces the frames and `main.c` already feeds lines to
+  `panel_input()`. Reuse them: the firmware gets a transport-neutral line source
+  (UART or TLS) and the host emits the same lines. Authentication comes from the
+  TLS channel.
+- Clocks: do not rely on SNTP. TLS-PSK needs no clock. Only forward-secret suites
+  are allowed (`ECDHE-PSK-AES128-CBC-SHA256`, which the panel's mbedTLS supports,
+  and `DHE-PSK-AES128-GCM-SHA256`); plain PSK suites are refused. Never fall back
+  to plaintext.
+- Budget: the current app is 964,608 bytes in a 5 MB slot. Measure the added flash,
+  heap and PSRAM for Wi-Fi plus mbedTLS before any hardware test.
+- Wi-Fi power save can delay frames against the 750 ms heartbeat and 4 s expiry;
+  measure and choose the mode explicitly.
 
-## Decisions to take to Matt before a real network test
+## Secret handling
 
-1. **First UX:** recommend local touch to enter temporary credentials for a
-   first, RAM-only connectivity test; alternatively use an authenticated,
-   short-lived SoftAP provisioning flow after resolving persistence. Compare
-   keyboard accessibility on the 480×480 screen against installing a
-   compatible client. No password in an agent chat, shell history, command
-   arguments, source, logs, screenshots or demo recordings.
-2. **Persistence and recovery:** recommend start RAM-only, knowingly requiring
-   re-entry after power loss. For durable use, explicitly choose between
-   accepting recoverable plaintext NVS on this device (ideally a separate
-   IoT network), or a separately reviewed encrypted-storage migration with
-   irreversible-operation and rollback implications. Do not imply the
-   RAM-only phase fulfills reboot acceptance. Scope clearing to credentials
-   owned by KitBox and confirm it does not erase vendor data.
-3. **Bridge identity/trust:** approve how the host certificate identity and a
-   unique revocable device credential are provisioned, how host relocation,
-   rotation and revocation work, and where each secret is stored. Default the
-   first supervised pairing to memory-only if persistent secrets have not
-   been approved. A QR code on the panel is visible to anyone nearby; display
-   it only on local request, temporarily, and do not log or photograph it.
-   TLS host authentication is separate from authentication of the panel.
+One rule set for every package:
 
-## A · State machine and network-only prototype, offline first
+- Credentials come only from a hidden prompt or a local read at pairing time
+  (for example NetworkManager). Never from chat, argv, environment files in the
+  repo, shell history, source, fixtures, build inputs, logs, screenshots or
+  recordings. Tests use synthetic values clearly marked fake.
+- Never print an SSID or password in firmware logs or UI errors; use coded labels.
+- Mask any entry, bound lengths, clear application-owned buffers. Do not claim
+  library-owned buffers are erased without evidence.
+- Private pairing material and NVS backups stay outside Git, build contexts and
+  HTTP. A guard test scans tracked files and fixtures for credential-shaped values.
 
-1. Read [handoff](handoffs/CURRENT.md), [spec](../SPECIFICATION.md),
-   [deployment](../DEPLOYMENT.md), `firmware/main/main.c`, `panel.c`,
-   `mic_esp.c`, `scripts/sdk.py` and tests. Check `git status -sb`; preserve
-   existing staged and unstaged work. Run `TMPDIR=/tmp make test`. Do not
-   touch a live network, USB device or paired bridge.
-2. Add a small event-driven Wi-Fi state machine with fake IDF calls and tests
-   first: disabled, awaiting local setup, connecting, IP acquired, retry,
-   disconnected and error. At boot radio remains off until the selected,
-   approved behavior is enabled. Keep LVGL and audio tasks nonblocking; marshal
-   bounded, sanitized state to the UI. Duplicate/out-of-order events, invalid
-   SSIDs, password errors, AP loss, DHCP loss, backoff caps, cancellation and
-   reconnect must not claim connected before IP acquisition.
-3. For the temporary local-entry path, set Wi-Fi storage to RAM before applying
-   station configuration, handle all IDF return codes, and verify in the
-   pinned driver that initialization/configuration cannot write or erase NVS
-   under this mode. If that cannot be established, stop. A hardware test must
-   use a separate test AP and synthetic credentials first. Do not invoke the
-   stock provisioning manager for this phase. Mask input, bound lengths, clear
-   application-owned secret buffers, avoid logging and ensure cancellation
-   shuts down Wi-Fi. Do not promise that library-owned buffers are erased
-   without evidence.
-4. Preserve boot, touch, USB KB1/KB2 behavior, local mic and sound gating.
-   Clearly show **Wi-Fi connected** separately from **Kit linked**. Add
-   focused state/driver and native LVGL tests, with no secrets in fixtures.
-   Compile twice from isolated inputs using the locked SDK, compare artifacts
-   and rehearse the stock partition layout. Update CMake and staging allowlist
-   if files/dependencies are added; never run generated flash commands.
-   Stop for review.
+## Implementation status
 
-## B · Secure durable provisioning, separately gated
+| Package | State |
+|---|---|
+| 1 Plan revision | Done. |
+| 2 State machine | Done: `wifi_sm.h` with C tests; PHY and Wi-Fi NVS options disabled in `sdkconfig.defaults`. |
+| 3 Guard and USB pairing | Done: `scripts/test_secrets.py`, `pairing.mjs`, `pair.mjs` (private registry, hidden prompt, PTY tests), `wifi_pair.h` (UART-only, 120 s window). |
+| 4 TLS-PSK bridge | Done on the host (`tls_bridge.mjs`, opt-in `KITBOX_TLS_PORT`, tests). Firmware client in `wifi_esp.c`, `kb_link.h` one-active-transport rule in `main.c`. |
+| 5 Durable storage | Implemented in `wifi_esp.c`: own `kitbox` NVS namespace, CRC-checked single blob, never erases NVS. `wifi_esp_forget()` exists but has **no UI gesture yet**. |
+| 6 Hardware acceptance | Not started; needs approval. |
+| 7 Record results | Done for offline work. |
 
-1. After a storage decision, prototype the recommended locally enabled,
-   time-limited, uniquely password-protected SoftAP and Security 2
-   provisioning. Specify how the one-time SRP username/password and
-   salt/verifier are generated or provisioned, entropy, display and
-   expiration; never bake shared credentials into the binary. Ensure setup
-   can be cancelled and re-entered locally after wrong credentials, failed
-   DHCP or a client disconnect; do not assume the stock manager's default
-   retry behavior handles these cases.
-2. Audit the chosen client and pinned manager for persistence, debug logs,
-   password arguments and NVS writes. Test wrong/absent SRP credentials, session replay,
-   expiry, unauthorized clients, interrupted provisioning, wrong Wi-Fi
-   password, device and client reboot, no network, retry/reprovision and
-   cleanup. Keep SoftAP lifetime bounded, stop it after completion and
-   release temporary provisioning resources. Never put a real credential in
-   tests, traces or build artifacts.
-3. Specify and test non-destructive NVS initialization, ownership,
-   compatibility with existing vendor data, factory reset scope, write
-   failure, power loss during write and rollback. Backups may now contain
-   secrets; keep them private and outside Git, build contexts and HTTP.
-   Do not enable HMAC/NVS encryption or touch eFuses merely to make a test
-   pass. If storage approval or recovery evidence is missing, stop at A.
+Compile check: two offline builds gave identical bytes, 1,609,664 bytes (SHA-256
+`2326a08d…8408`), up from 964,608 and well inside the 5 MB slot; no warnings in
+KitBox sources. **Not hardware-tested.** Known unverified points: the panel's
+mbedTLS handshake against the Node server (`ECDHE-PSK-AES128-CBC-SHA256`), and a
+wrong password may surface as a 4-way handshake timeout, which the firmware treats
+as a bad password and stops retrying until re-paired. Settings gets a
+"Wi-Fi: <status>" button that opens the pairing window; the layout has not been
+checked on the screen.
 
-## C · Authenticated wireless host bridge, independent review gate
+## Work packages
 
-1. Select and pin the ESP WebSocket client and a host-side implementation
-   compatible with the project's Node version. Validate licenses, source,
-   lock and offline build before adding dependencies. Make a separate opt-in
-   device endpoint rather than expanding `/presence` or giving the panel
-   access to Hermes credentials.
-2. Use device-initiated WSS with validated host CA/certificate, DNS/IP subject
-   alternative name and a reviewed time bootstrap for certificate validity.
-   A device-specific high-entropy revocable credential or client certificate
-   must authenticate the device to the host **after** server verification;
-   never send it over an unverified connection. Define first pairing,
-   out-of-band trust, time-not-set, rotation, credential revocation, rejection
-   and recovery before implementation. At-rest limitations apply to both Wi-Fi
-   and pairing secrets.
-3. Specify bounded versioned messages for a fresh snapshot, state/sequence,
-   expiry and one-time Seen receipt. Authenticate before accepting frames,
-   reject malformed, oversized, replayed and stale data, resync on gaps,
-   cap queues/backoff and clear stale UI on disconnect. Keep only the current
-   paired scope and sanitized status; no transcripts, secrets, arbitrary
-   commands, mic control or approval semantics. Explicitly define one active
-   transport and safe handover: do not merge unauthenticated USB/network
-   streams, let stale packets refresh the other, or start capture on reconnect.
-   For [profile activity](2026-12-15-hermes-profile-observer.md), the panel
-   is a consumer. Losing Wi-Fi must not reset bridge or plugin tracking.
-   Refresh from the bridge on reconnect without replaying sounds. Distinguish
-   panel Offline from a reachable bridge waiting for Hermes and from Limited
-   tracking. Dismiss stays local and is not a Seen receipt.
-4. Test with loopback fake TLS server/client: correct and incorrect hostnames,
-   untrusted/expired certificates, missing/wrong/revoked device credential,
-   duplicate frames, stale snapshots, interrupted or fragmented frames,
-   slow consumers, host restart and transport handover. Verify failure is
-   visible and never downgrades security. Preserve existing UART tests and
-   physical mic-stop behavior under Wi-Fi disconnect.
+### 1 · Plan revision (this document)
+Update [TASKS](../TASKS.md) and the [handoff](handoffs/CURRENT.md). Docs only.
 
-## D · Supervised hardware acceptance, separately approved
+### 2 · Offline Wi-Fi state machine
+1. Read the [handoff](handoffs/CURRENT.md), [spec](../SPECIFICATION.md),
+   [deployment](../DEPLOYMENT.md), `main.c`, `panel.c`, `mic_esp.c`, `scripts/sdk.py`
+   and tests. Check `git status -sb`; preserve existing work. Run
+   `TMPDIR=/tmp make test`. Touch no live network, USB device or bridge.
+2. Event-driven state machine with fake IDF calls, tests first: disabled, awaiting
+   pairing, connecting, IP acquired, retry, disconnected, error. Radio is off at
+   boot unless credentials exist and the behavior is enabled. Never claim connected
+   before IP acquisition. Cover duplicate or out-of-order events, wrong password, AP
+   loss, DHCP loss, backoff caps, cancellation and reconnect.
+3. Keep LVGL and audio nonblocking; pass bounded, sanitized state to the UI. Show
+   **Wi-Fi connected** separately from **Kit linked**. Preserve boot, touch, USB
+   KB1–KB4, mic and sound gating.
+4. Disable the PHY and Wi-Fi NVS options; update CMake and the staging allowlist;
+   compile twice from isolated inputs, compare artifacts, rehearse the stock layout.
+   Never run generated flash commands. Stop for review.
 
-Follow the full [deployment checklist](../DEPLOYMENT.md), including bridge
-ownership, temporary serial ACL after reconnect, fresh private affected-sector
-backup, app-only write, independent readback and bridge restoration. Do not
-assume previous permission or a cache path is current. No Wi-Fi credentials
-or pairing values in logs or backups shared with others.
+### 3 · Credential guard and USB pairing
+1. Add the repo guard (gitignore for private material, tracked-file scan test).
+2. Host pairing command: hidden prompt, then a bounded versioned frame over the
+   cable; the panel holds it in RAM for a labeled connectivity test. Tests on a
+   private PTY. The command is a separate tool, never an HTTP route.
+3. Generate the host certificate or key and device credential locally; store them
+   privately outside the repository; document rotation and revocation.
 
-Use a test AP and synthetic credentials before asking to join the home
-network. Confirm local opt-in, IP state, wrong-password recovery, router loss,
-reconnect, responsive UI and mic OFF behavior. For the portable milestone,
-confirm authenticated status and Seen receipt after disconnecting **only the
-UART data path while maintaining power**, only after confirming a safe,
-independent power connection for this particular board; test a known Wi-Fi outage, host
-restart, stale UI expiry, explicit reconnect and no automatic mic restart.
-Test a battery/power bank, range and idle cutoff separately if available.
-If durable storage was selected, additionally verify a cold power cycle and
-credential reset; if RAM-only, explicitly expect re-entry. Keep USB recovery
-available. Record what worked and failed in
-[TASKS](../TASKS.md), [CHANGELOG](../CHANGELOG.md),
-[DEPLOYMENT](../DEPLOYMENT.md), [SPECIFICATION](../SPECIFICATION.md) and
-[handoff](handoffs/CURRENT.md), not secrets.
+### 4 · Authenticated mTLS bridge
+1. Transport-neutral line source in firmware; `esp-tls` client with pinned host
+   certificate and client credential. Host: separate opt-in `node:tls` listener on
+   the trusted LAN address, authenticating the client before reading frames. Do not
+   expand `/presence` or give the panel Hermes credentials.
+2. Exactly one active transport with a defined safe handover. Never merge USB and
+   network streams, let stale packets refresh the other, or start capture on
+   reconnect.
+3. Bounded versioned messages: fresh snapshot on connect, sequence and expiry,
+   one-time Seen receipt. Reject malformed, oversized, replayed and stale frames;
+   resync on gaps; cap queues and backoff; clear stale UI on disconnect.
+4. For [profile activity](2026-12-15-hermes-profile-observer.md) the panel is only a
+   consumer. Losing Wi-Fi must not reset bridge or plugin tracking. Refresh on
+   reconnect without replaying sounds. Distinguish panel Offline, a reachable bridge
+   waiting for Hermes, and Limited tracking. Dismiss stays local.
+5. Loopback tests: right and wrong hostname, untrusted or expired certificate,
+   missing, wrong or revoked client credential, duplicate, stale, fragmented and
+   interrupted frames, slow consumer, host restart, transport handover. Failure is
+   visible and never downgrades. Preserve UART tests and mic-stop behavior on
+   Wi-Fi loss.
+
+### 5 · Durable storage
+- KitBox-owned keys in the existing NVS only: SSID, password, certificate pin,
+  device credential. Initialize non-destructively; never erase or touch vendor keys.
+- Boot reads stored config and joins automatically; no radio if nothing is stored.
+- A local factory-reset gesture clears only KitBox keys.
+- Test write failure, power loss mid-write (old config or none, never a corrupt
+  half), vendor-data compatibility and re-pairing. Backups of the NVS sector are
+  secrets.
+
+### 6 · Supervised hardware acceptance
+Follow the full [deployment checklist](../DEPLOYMENT.md): bridge ownership,
+temporary serial ACL, fresh private affected-sector backup, app-only write,
+independent readback, bridge restoration. Do not assume prior permission.
+
+Use a test AP and synthetic credentials first, then the home IoT SSID. Confirm
+pairing over USB, IP state, wrong-password recovery, router loss and reconnect,
+responsive UI and mic OFF. Portable milestone: after a safe independent power
+connection is confirmed for this board, unplug **only the UART data path**, then
+confirm authenticated status and Seen, a known Wi-Fi outage, host restart, stale UI
+expiry and no automatic mic restart. Then a **cold power cycle in another room with
+no Hermes PC**, confirming auto-rejoin and factory reset. Test power bank, range
+and idle cutoff separately. Keep USB recovery available.
+
+### 7 · Record results
+Update [TASKS](../TASKS.md), [CHANGELOG](../CHANGELOG.md),
+[DEPLOYMENT](../DEPLOYMENT.md), [SPECIFICATION](../SPECIFICATION.md) and the
+[handoff](handoffs/CURRENT.md). No secrets.
+
+## Later options
+
+- SoftAP or another onboarding path to join additional networks (tabled).
+- Encrypted storage (HMAC-derived NVS encryption, flash encryption, secure boot) if
+  the device leaves the house; each is irreversible or breaks the readback and
+  restore model, and needs a dedicated review.

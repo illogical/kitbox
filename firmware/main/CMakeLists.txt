@@ -1,1 +1,1 @@
-idf_component_register(SRCS "main.c" "panel.c" "meter.c" "mic_esp.c" "speaker_esp.c" INCLUDE_DIRS "." PRIV_REQUIRES esp_driver_uart EMBED_FILES "speaker-demo.wav" "button-click.wav" "attention.wav" "error.wav")
+idf_component_register(SRCS "main.c" "panel.c" "meter.c" "mic_esp.c" "speaker_esp.c" "wifi_esp.c" INCLUDE_DIRS "." PRIV_REQUIRES esp_driver_uart esp_wifi esp_netif esp_event esp-tls esp_timer esp_rom nvs_flash lwip EMBED_FILES "speaker-demo.wav" "button-click.wav" "attention.wav" "error.wav")

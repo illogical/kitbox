@@ -1,5 +1,9 @@
 # KitBox · changelog
 
+## 2026-12-16 — Wi-Fi portability, offline work (not flashed)
+
+Implemented the offline parts of the [Wi-Fi portability plan](plans/2026-12-15-wifi-portability.md): pure Wi-Fi state machine, UART-only pairing parser, one-active-transport rule, durable KitBox-owned NVS storage, a TLS-PSK firmware client, a host pairing CLI with a private device registry, an opt-in TLS-PSK bridge (`KITBOX_TLS_PORT`), a credential guard test, and a Settings "Wi-Fi" button that opens a 120 s pairing window. Design change: TLS-PSK replaces certificate pinning (no certificates or clock). Two offline builds matched: 1,609,664 bytes, SHA-256 `2326a08d4933289b5276721f2117f3c5a2bbf1f6988bdffe69606e0193b18408`. `make test` passes. No flash, serial, radio or credential use; hardware acceptance and a forget gesture remain.
+
 ## 2026-12-14 — 0.3T speaker fix installed
 
 Fixed a likely amplifier-pin initialization error exposed during the 0.3S test; a regression test models the expander's input default and output latch. Two matching offline builds passed, then app-only deployment and independent readback succeeded. The paired bridge is USB linked. Matt heard the demo cue from the Back button and confirmed the SOUND ON/OFF toggle works. See [deployment evidence](DEPLOYMENT.md).

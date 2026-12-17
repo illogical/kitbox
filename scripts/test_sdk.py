@@ -14,7 +14,7 @@ class Safety(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             work=sdk.stage_panel(Path(d))/'work'
             self.assertEqual({str(p.relative_to(work)) for p in work.rglob('*') if p.is_file()},
-                {'CMakeLists.txt','sdkconfig.defaults','main/CMakeLists.txt','main/idf_component.yml','main/main.c','main/panel.c','main/panel.h','main/meter.c','main/meter.h','main/mic_gate.h','main/mic_esp.h','main/mic_esp.c','main/speaker_esp.h','main/speaker_esp.c','main/speaker-demo.wav','main/button-click.wav','main/attention.wav','main/error.wav','partitions.csv'})
+                {'CMakeLists.txt','sdkconfig.defaults','main/CMakeLists.txt','main/idf_component.yml','main/main.c','main/panel.c','main/panel.h','main/meter.c','main/meter.h','main/mic_gate.h','main/mic_esp.h','main/mic_esp.c','main/speaker_esp.h','main/speaker_esp.c','main/wifi_esp.c','main/wifi_esp.h','main/wifi_pair.h','main/wifi_sm.h','main/kb_link.h','main/speaker-demo.wav','main/button-click.wav','main/attention.wav','main/error.wav','partitions.csv'})
     def test_source_integrity(self):
         self.assertEqual(sdk.blob(b''),'e69de29bb2d1d6434b8b29ae775ad8c2e48c5391')
         self.assertNotEqual(sdk.blob(b'changed'),sdk.blob(b''))

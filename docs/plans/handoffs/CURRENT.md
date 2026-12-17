@@ -55,6 +55,9 @@ live bridge restart, and audio checks are still open.
 
 Keep the [microphone shutdown](../2026-12-15-microphone-shutdown.md) and
 [Wi-Fi portability](../2026-12-15-wifi-portability.md) plans separate.
+Wi-Fi offline work (packages 1–5) is implemented and compile-verified but
+uncommitted and never flashed; its [implementation status](../2026-12-15-wifi-portability.md#implementation-status)
+lists what remains (hardware acceptance, a forget gesture, unverified TLS handshake).
 Do not assume a fault or frozen counter proves microphone shutdown. Preserve
 the paired bridge, microphone privacy and spectrum. [Outcome Briefs](../2026-12-14-outcome-briefs.md)
 remains a later option.

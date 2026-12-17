@@ -7,7 +7,13 @@ static bool backend;
 static bool sound_enabled = true;
 #endif
 #include "lvgl.h"
-static lv_obj_t *sound_button, *sound_label;
+static lv_obj_t *sound_button, *sound_label, *wifi_button, *wifi_label;
+static const char *(*wifi_status)(void);
+static void (*wifi_pair)(void);
+void panel_wifi(const char *(*status)(void), void (*pair)(void)) {
+  wifi_status = status;
+  wifi_pair = pair;
+}
 #if !defined(ESP_PLATFORM) && !defined(KITBOX_FAKE_PANEL)
 static bool sound_enabled = true;
 #endif
@@ -485,8 +491,28 @@ int panel_input(const char *line) {
   face(sec);
   return 1;
 }
+static void pair_wifi(lv_event_t *event) {
+  (void)event;
+  if (wifi_pair)
+    wifi_pair();
+}
 static void refresh(lv_timer_t *timer) {
   (void)timer;
+  if (wifi_status) {
+    bool visible = info;
+    if (visible == lv_obj_has_flag(wifi_button, LV_OBJ_FLAG_HIDDEN)) {
+      if (visible)
+        lv_obj_remove_flag(wifi_button, LV_OBJ_FLAG_HIDDEN);
+      else
+        lv_obj_add_flag(wifi_button, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (visible) {
+      char text[24];
+      snprintf(text, sizeof text, "Wi-Fi: %s", wifi_status());
+      if (strcmp(lv_label_get_text(wifi_label), text))
+        lv_label_set_text(wifi_label, text);
+    }
+  }
   if (lv_tick_elaps(announced) >= 1000) {
     send_line("KB1 READY");
     send_line("KB3 READY");
@@ -593,6 +619,15 @@ void panel_init(void (*emit)(const char *)) {
   lv_obj_center(sound_label);
   lv_obj_add_flag(sound_button, LV_OBJ_FLAG_HIDDEN);
   lv_obj_add_event_cb(sound_button, toggle_sound, LV_EVENT_CLICKED, NULL);
+  wifi_button = lv_button_create(screen);
+  lv_obj_set_pos(wifi_button, 28, 208);
+  lv_obj_set_size(wifi_button, 202, 48);
+  wifi_label = lv_label_create(wifi_button);
+  lv_obj_set_style_text_font(wifi_label, &lv_font_montserrat_18, 0);
+  lv_label_set_text(wifi_label, "Wi-Fi");
+  lv_obj_center(wifi_label);
+  lv_obj_add_flag(wifi_button, LV_OBJ_FLAG_HIDDEN);
+  lv_obj_add_event_cb(wifi_button, pair_wifi, LV_EVENT_CLICKED, NULL);
   title = text("", 28, 268, &lv_font_montserrat_36, 0xf0f4ef);
   detail = text("", 30, 322, &lv_font_montserrat_18, 0xbecfd5);
   mic_button = lv_button_create(screen);

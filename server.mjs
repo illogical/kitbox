@@ -1,4 +1,5 @@
 import {startPanel} from './firmware/host/serial.mjs';
+import {startTlsBridge} from './firmware/host/tls_bridge.mjs';
 import {connectObserver,publicPresence,publicProfilePresence} from './observer.mjs';
 import {connectProfileObserver} from './profile-observer.mjs';
 import {createServer} from 'node:http';
@@ -26,6 +27,12 @@ if(import.meta.main){
  }
  const snapshot=observe??(()=>({state:'disabled'}));
  const panel=startPanel(process.env.KITBOX_SERIAL,provider==='profile'?observe.panel:snapshot);
+ // Opt-in authenticated Wi-Fi transport; shares the bind rule and snapshot source.
+ if(process.env.KITBOX_TLS_PORT){
+  const tlsPort=Number(process.env.KITBOX_TLS_PORT);
+  if(!Number.isInteger(tlsPort)||tlsPort<1024||tlsPort>65535||tlsPort===18404||tlsPort===18405)throw Error('Expected a free KITBOX_TLS_PORT');
+  startTlsBridge({port:tlsPort,bind,snapshot:provider==='profile'?observe.panel:snapshot});
+ }
  const port=bind==='127.0.0.1'&&process.env.KITBOX_LINK_TEST==='1'?18405:18404;
  const simulated=port===18405&&provider==='profile'&&process.env.KITBOX_PROFILE_SIMULATION==='1';
  let nativePage;
