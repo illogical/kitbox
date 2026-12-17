@@ -20,11 +20,11 @@ git clone --filter=blob:none --depth=1 --branch v9.5.0 --sparse https://github.c
 git -C "$LVGL_DIR" sparse-checkout set src include
 bash firmware/host/build.sh
 node firmware/host/verify.mjs
-python3 -B firmware/host/roundtrip.py
+python3 -B firmware/host/observer_test.py
 make test
 ```
 
-The verifier reads the LAN status, checks separate animation frames and one LVGL pointer receipt, rejects malformed input and tests loss of link. It saves four frames as `$OUT/frames.rgb565`. The roundtrip test uses an isolated server paired via HERMES_SESSION_ID, live read-only metadata, a real pseudoterminal and the host LVGL executable. Set SHOW_SECONDS=25 to inspect the receipt on the host before timeout. Neither verifies UART wiring, panel power, actual touch or board memory use.
+The verifier reads the LAN status, checks separate animation frames and one LVGL pointer receipt, rejects malformed input and tests loss of link. It saves four frames as `$OUT/frames.rgb565`. The observer fixture uses an isolated loopback bridge, synthetic Hermes hooks, a private pseudoterminal and the host LVGL executable. Neither verifies UART wiring, panel power, actual touch or board memory use.
 
 ## Wire format
 

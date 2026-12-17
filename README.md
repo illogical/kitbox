@@ -17,30 +17,15 @@ node server.mjs
 
 Build the browser bundle with `make panel-lab` using the [Panel Lab setup](docs/PANEL-LAB-0.2.md). The server loads it at startup and serves the same panel at `/` and `/panel`. If [the preview](http://127.0.0.1:18404/) is running, reload the server after rebuilding to serve the new bundle.
 
-Choose **Live** to follow the paired Hermes session or **Replay** to try simulated activity. **Details** shows connection status and recent live tool results. The panel mic button uses generated samples in the browser. Select **Enable browser sound** to hear the device cues, and tap the panel version to find **Mute sound** in Settings.
+Choose **Live** to follow the configured Hermes observer or **Replay** to try simulated activity. **Details** shows connection and tracking status. The panel mic button uses generated samples in the browser. Select **Enable browser sound** to hear the device cues, and tap the panel version to find **Mute sound** in Settings.
 
 For another PC on the trusted home LAN, run `node server.mjs 192.168.7.40` alongside or instead of loopback, then open http://192.168.7.40:18404/ from that PC. This opt-in listener accepts only 192.168.7.x clients and serves the preview and its status feeds without authentication. Stop with Ctrl+C. Host firewall rules still apply.
 
-## Live Presence pilot (Node 26)
+## Hermes presence (Node 26)
 
-From the intended Hermes conversation terminal tool, with the LAN port free:
+Follow the [observer setup guide](integrations/hermes/README.md#enable-live-presence-on-another-hermes-agent) to connect a Hermes profile to KitBox through plugin hooks and a private local socket. With no provider configured, the preview runs diagnostics and Replay only. KitBox no longer reads Hermes' SQLite database; launchers that used SQLite must migrate to the observer.
 
-```sh
-KITBOX_SESSION="${HERMES_SESSION_ID:?requires a paired Hermes turn}" node server.mjs 192.168.7.40
-```
-
-Uses `$HERMES_HOME/state.db` read-only; no plugin, migration, transcript text, or settings changes. Without pairing, only diagnostics and demos run. One server instance follows one session; re-pair after a new session/profile or ID change. Restart after HTML edits. Stop with Ctrl+C. The LAN listener is unauthenticated: anyone on the permitted subnet can see timing, broad activity labels and host checks. Use loopback instead on untrusted networks.
-
-In **Live**, open **Details** for up to six recent tool results, newest first. The displayed times are offsets from the start of the turn. The list follows the current turn or most recent reply for up to 15 minutes. The browser view reads the same sanitized `/presence` data as the earlier dashboard.
-
-## Hermes observer pilot
-
-For the next implementation, follow the [profile observer rollout](docs/plans/2026-12-15-hermes-profile-observer.md).
-Automatic tracking across conversations and agent cron is not live yet.
-The planned **Standing by** display means no observed work to show, not proof
-that Hermes is idle.
-
-The [observer pilot](integrations/hermes/README.md) uses Hermes plugin hooks and a private local socket. Select **Replay** on the [KitBox panel](docs/PANEL-LAB-0.2.md) to try the synthetic feedback. On the panel, tap the version to open Settings and use **Mute sound** to silence its speaker. The pilot needs live hook qualification on each backend before deployment.
+**Standing by** means no observed work to show, not proof that Hermes is idle. **Tracking limited** in Details means known work is shown, but not every route or turn is necessarily observed. See the [rollout](docs/plans/2026-12-15-hermes-profile-observer.md) for qualification status.
 
 ## Physical KitBox
 

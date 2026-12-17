@@ -1,5 +1,25 @@
 # KitBox · app-only deployment record and repeat checklist
 
+## Profile observer 0.5 · 2026-12-16 · live panel confirmed
+
+Before flashing, Matt confirmed real Working to Reply ready on the installed
+0.3T firmware through the profile bridge. The board matched the recorded
+ESP32-S3 revision, 16 MiB flash, and security settings. A fresh capture
+through `0x1ec000` matched the verified 0.3T readback and stock bytes in
+the additional affected sectors. The 0.3T rollback binary matched the
+live app bytes. The saved OTA selection was erased as expected for factory
+boot. Private capture and logs are in
+`~/backups/esp32/ESP32-S3-Touch-LCD-4B/profile-kb4.WSwCsxs3/`.
+
+Wrote only the 964,608-byte 0.5 app at `0x100000`, SHA-256
+`1443281fe36430223d4e169a158e41c206eee8428f3fbb6b30a0090985eec879`.
+An independent readback matched every app byte and confirmed the pre-app
+region was unchanged. After reset the panel announced KB1, KB3 and KB4 READY.
+`kitbox-profile-device.service` now owns USB and serves the same LAN URL.
+Matt confirmed 0.5 on screen, Working to Reply ready, and Settings/Back.
+Cold power cycling, USB unplug/reconnect, restart during a live turn,
+speaker/mute, and physical microphone shutdown were not requalified.
+
 ## Speaker fix 0.3T · 2026-12-14 · physical sound confirmed
 
 The corrected candidate was independently built twice: 790336 bytes, SHA-256 `3f37d97055144d8c500abda856f11d9b902b1a54c20eb03f40f6732a4576641a`. Host tests, native LVGL touch tests and offline app-only layout rehearsal passed. After separate approval, reconnected-device identification and security matched; a fresh backup through 0x1c1000 matched the complete 0.3S post-write readback. The previously working 0.3 rollback bytes also matched their independent readback. Private evidence is in `~/backups/esp32/ESP32-S3-Touch-LCD-4B/speaker-0.3t-BvU0Ph3f/`.
@@ -30,9 +50,9 @@ App-only write at 0x100000, final erased sector ends 0x1b7fff. Independent readb
 
 ## Observer device preflight
 
-The [LAN preview](http://192.168.7.40:18404/) has shown real turn activity
-from the profile observer. It is browser-only and owns no physical serial
-port. The current live pilot observes turns only; tools and prompts are off.
+The [LAN preview](http://192.168.7.40:18404/) and physical panel have shown
+real turn activity from the profile observer. The current live pilot
+observes turns only; tools and prompts are off.
 The [current handoff](plans/handoffs/CURRENT.md) records the verified offline
 firmware candidate and the limits of the live evidence.
 
@@ -74,7 +94,7 @@ cmp "$APP" "$RUN/readback.bin"
 sha256sum "$RUN/readback.bin"
 ```
 
-4. Confirm normal boot via repeated `KB1 READY` at 115200 8N1. No concurrent readers. From repo root in the intended paired session, start only one LAN server with an approved device path and current LAN address, e.g. `KITBOX_AGENT=Kit KITBOX_SESSION="${HERMES_SESSION_ID:?}" KITBOX_SERIAL="${PORT:?}" node server.mjs 192.168.7.40` with correct `HERMES_HOME`. This is not a boot service. Verify `stty -F "$PORT" speed` reports 115200; this host needed `rawer,clocal=1,ispeed=115200,ospeed=115200` rather than `b115200` (reported `50 0`). Repeated [presence checks](http://192.168.7.40:18404/presence) should show USB linked or seen. Bridge restart was tested without reflashing. Re-identify adapter and ACL after unplug.
+4. Confirm normal boot via repeated `KB1 READY` at 115200 8N1. No concurrent readers. From the repo root, use the profile bridge environment described in the [Hermes setup guide](../integrations/hermes/README.md#enable-live-presence-on-another-hermes-agent), then start only one LAN server with the approved device path, e.g. `KITBOX_SERIAL="${PORT:?}" node server.mjs 192.168.7.40`. Verify `stty -F "$PORT" speed` reports 115200. Repeated [presence checks](http://192.168.7.40:18404/presence) should show USB linked. Re-identify the adapter and ACL after unplugging.
 5. Verify LCD orientation, version, animation, diagnostics/Back, Working → Reply, Seen → Tapped and dashboard USB receipt in the same state, plus expiry after stopping just the bridge. Record hardware vs simulated results separately. Update [checklist](TASKS.md) and [handoff](plans/handoffs/CURRENT.md). No automatic rollback from factory. On mismatch or boot failure, retain evidence, stop the bridge and review the previous app and current data for compatibility. Only restore after explicit approval; prefer the previous validated app at its verified offset over full flash restoration, which overwrites settings. Never erase or alter security settings to troubleshoot.
 
 References: [Waveshare](https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-4B) · [esptool](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/basic-commands.html) · [USB protocol](PANEL.md).

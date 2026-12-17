@@ -91,7 +91,8 @@ test('real profile Live recovers in both renderers; Replay advances its own loca
   for (const {evaluate, foreground} of pages) {
     await foreground();
     await waitFor(() => evaluate('!document.hidden'));
-    assert.match(await evaluate(mode), /Simulated Live.*Limited/);
+    assert.equal(await evaluate(mode), 'Simulated Live · Hermes connected');
+    assert.match(await evaluate('document.querySelector("#connection-status").textContent'), /Tracking limited/);
     await evaluate('document.querySelector("#replay").click()');
     assert.match(await evaluate(mode), /Simulated/);
     const idle = await evaluate(button);

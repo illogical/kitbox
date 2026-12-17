@@ -1,5 +1,4 @@
 import {startPanel} from './firmware/host/serial.mjs';
-import {connect} from './presence.mjs';
 import {connectObserver,publicPresence,publicProfilePresence} from './observer.mjs';
 import {connectProfileObserver} from './profile-observer.mjs';
 import {createServer} from 'node:http';
@@ -15,20 +14,20 @@ if(import.meta.main){
  const bind=process.argv[2]??'127.0.0.1';
  if(bind!=='127.0.0.1'&&!/^192\.168\.7\.\d{1,3}$/.test(bind))throw Error('Expected loopback or a 192.168.7.x address');
  const agent=['Kit','Developer','Planner'].includes(process.env.KITBOX_AGENT)?process.env.KITBOX_AGENT:'Kit';
- const provider=process.env.KITBOX_PRESENCE_PROVIDER??'sqlite';
- if(!['sqlite','observer','profile'].includes(provider))throw Error('Expected sqlite, observer or profile presence provider');
+ const provider=process.env.KITBOX_PRESENCE_PROVIDER??'none';
+ if(provider==='sqlite'||(provider==='none'&&process.env.KITBOX_SESSION))
+  throw Error('SQLite presence has been retired; configure the Hermes observer');
+ if(!['none','observer','profile'].includes(provider))throw Error('Expected none, observer or profile presence provider');
  if(provider==='profile'&&process.env.KITBOX_SESSION)throw Error('Profile provider cannot be paired to a session');
- const observe=provider==='observer'?connectObserver():provider==='profile'?connectProfileObserver():connect();
- if(provider!=='sqlite'){
+ const observe=provider==='observer'?connectObserver():provider==='profile'?connectProfileObserver():null;
+ if(observe){
   const stop=()=>observe.close(()=>process.exit(0));
   process.once('SIGTERM',stop);process.once('SIGINT',stop);
  }
- let presence=observe();
- const snapshot=provider!=='sqlite'?observe:()=>presence;
+ const snapshot=observe??(()=>({state:'disabled'}));
  const panel=startPanel(process.env.KITBOX_SERIAL,provider==='profile'?observe.panel:snapshot);
  const port=bind==='127.0.0.1'&&process.env.KITBOX_LINK_TEST==='1'?18405:18404;
  const simulated=port===18405&&provider==='profile'&&process.env.KITBOX_PROFILE_SIMULATION==='1';
- if(provider==='sqlite')setInterval(()=>{presence=observe()},750).unref();
  let nativePage;
  try{nativePage=readFileSync(new URL('build/kitbox-panel.html',import.meta.url))}
  catch(err){if(err.code!=='ENOENT')throw err}

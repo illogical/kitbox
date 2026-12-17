@@ -222,8 +222,7 @@ static void face(unsigned seconds) {
   }
   if (profile_panel) {
     const char *label = state == '-' ? "KIT     Offline" :
-      profile_link == 'N' ? "KIT     Disconnected" :
-      profile_tracking != 'C' ? "KIT     Limited" : "KIT     Hermes connected";
+      profile_link == 'N' ? "KIT     Disconnected" : "KIT     Hermes connected";
     lv_label_set_text(header, label);
     if (state == '-') { headline = "Offline"; note = "Reconnecting..."; }
     else if (state == 'U') {

@@ -181,8 +181,7 @@ function details(now){
  const fresh=now-lastPoll<3500;
  const profile=fresh&&Object.hasOwn(snapshot??{},'observerConnection');
  const liveLabel=!fresh?'Offline':profile?
-  (snapshot.observerConnection==='none'?'Waiting for Hermes':
-   snapshot.tracking==='current'?'Hermes connected':'Limited · Hermes connected'):
+  (snapshot.observerConnection==='none'?'Waiting for Hermes':'Hermes connected'):
   (snapshot?.state==='disabled'?'No paired session':snapshot?.agent||'Kit');
  set('#mode',mode==='replay'?(now-replayAt>=35000?'Replay complete (simulated)':'Simulated Hermes activity'):
   (snapshot?.simulated===true?'Simulated Live · ':'Live · ')+liveLabel);

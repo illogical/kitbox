@@ -40,7 +40,7 @@ Use the plugin directory [kitbox_observer](kitbox_observer/plugin.yaml) with the
 
 Use a short socket path within the platform's Unix socket limit. The bridge creates the socket with mode `0600`. One paired publisher owns a connection. Keep each concurrent paired bridge on its own socket and key. On an unclean bridge shutdown, choose a fresh socket path or remove the old socket after confirming its owner has exited.
 
-For rollback, disable `kitbox-observer` in the test profile and remove the observer environment from its launcher. Select `KITBOX_PRESENCE_PROVIDER=sqlite` on the bridge, or omit the provider setting, and pair the existing read-only adapter as documented in the [README](../../README.md#live-presence-pilot-node-26). The bridge uses exactly one provider at a time.
+For rollback, disable `kitbox-observer` in the test profile and remove the observer environment from its launcher. The bridge uses one provider at a time. Use `KITBOX_PRESENCE_PROVIDER=none` with `KITBOX_SESSION` unset for a preview without live presence. The retired SQLite provider is only available by restoring a previous release and its private launcher setup; no Hermes database changes are needed.
 
 ## Wire and panel behavior
 

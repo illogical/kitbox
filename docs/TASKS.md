@@ -69,8 +69,10 @@
 - [x] Re-run canonical `make test-lab` with the clean pinned LVGL checkout, then verify private PTY and Chromium Live/Replay against the rebuilt simulator.
 - [x] Build the observer firmware twice from fresh offline inputs, compare the outputs, and rehearse the app-only update against saved captures. No device access.
 - [x] Confirm real Hermes activity in the profile-wide LAN preview at the existing URL. Client route not recorded; full qualification remains open.
-- [ ] With device approval, test the installed firmware's coarse fallback, then rehearse recovery from a fresh capture and obtain separate app-write approval before a physical KB4 test. See [device preflight](DEPLOYMENT.md#observer-device-preflight).
-- [ ] After separate approval qualify Webapp, Discord, Desktop and agent cron; retire SQLite only after qualification and approved cutover.
+- [x] Verify the 0.3T fallback, save and verify rollback bytes, deploy 0.5 app-only, compare independent readback, and confirm KB4 boot, live panel activity, and Settings/Back. See [deployment record](DEPLOYMENT.md).
+- [ ] Verify physical USB reconnect, cold power cycle, recovery during a live bridge restart, and speaker/mute separately.
+- [x] Retire KitBox's SQLite provider and obsolete tests after the approved observer cutover; leave Hermes' database untouched.
+- [ ] Qualify Webapp, Discord, Desktop and agent cron separately. SQLite retirement is not evidence that these routes are covered.
 - [ ] Follow the [KitBox feedback plan](plans/2026-12-15-kitbox-feedback.md): preserve the left mic toggle; show **Dismiss** on the right only for an active card. Add a generic attention card only for a verified open prompt. Keep decisions in Hermes; Approve/Deny is a low-priority stretch investigation.
 
 ## 3 — Wireless (later)

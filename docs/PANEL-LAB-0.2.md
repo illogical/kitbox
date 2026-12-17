@@ -35,9 +35,9 @@ export ZIG="$OUT/wasm-tool/ziglang/zig"
 npm install --prefix "$OUT/compat" --ignore-scripts --no-audit --no-fund binaryen@123.0.0
 make test-lab
 make test
-# Under a paired Hermes turn with LAN preview up and loopback 18405 free:
+# Run with the LAN preview up as needed, and keep loopback 18405 free for the fixture:
 node firmware/host/verify.mjs
-python3 -B firmware/host/roundtrip.py
+python3 -B firmware/host/observer_test.py
 ```
 
 `make panel-lab` builds, tests and embeds the WASM. `make test-lab` also builds the Linux renderer and tests KB2 over a private pseudo-terminal. Restart the intended preview after packaging; HTML is loaded on startup. Do not set KITBOX_SERIAL for the browser lab. The network listener is still unauthenticated and restricted to 192.168.7.x; use only on a trusted LAN.

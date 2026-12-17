@@ -39,11 +39,13 @@ installation, service restart, flash or live probe is authorized by this plan.
 
 ## Starting point
 
-The [SQLite adapter](../../presence.mjs) reads one session's database metadata;
+The former SQLite adapter read one session's database metadata;
 it was a low-configuration pilot, not a Hermes-recommended integration
 contract. It infers activity from leases and messages, and a pending tool
 request is not necessarily a running tool. The bridge currently defaults to
-that adapter. Keep it only during qualification and migration, then remove it.
+that adapter at the start of this plan. KitBox removed it at the owner's
+request after the live browser and physical panel pilot. Per-route
+qualification remains open.
 
 The [existing observer pilot](../../integrations/hermes/README.md) already has a
 tracked [plugin](../../integrations/hermes/kitbox_observer/plugin.yaml), an
