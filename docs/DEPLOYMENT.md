@@ -28,6 +28,31 @@ App-only write at 0x100000, final erased sector ends 0x1b7fff. Independent readb
 - Rootless offline build per [build guide](BUILD.md). Two matching 0.2 images. SHA-256 `fd4df5b879a4799028ba201cfeccc88817abddefdc6b6c6377152fe9fc8b5090`. Private archive `~/backups/esp32/ESP32-S3-Touch-LCD-4B/install-OwuQ2CbG/` contains `kitbox_panel.bin`, `readback.bin`, `before.bin` (prefix only) and `write.log`. Keep outside Git, HTTP, AgentVault and builds.
 - Before write, read first 0x101000 bytes at 921600 and compare with original including loader, table, OTA state and factory header. Original boot log did not name the active slot. Wrote only the application at 0x100000 at 460800 using esptool 5.7.0 with original flash mode/size/frequency retained. Erased sectors 0x100000–0x1b0fff only. esptool verified the hash. Five `KB1 READY` messages after reset. Separate 921600 readback of all 723472 app bytes matched `cmp` and SHA-256. No full erase, loader, partition, OTA, Xiaozhi or eFuse operation. No claim of full post-install flash comparison.
 
+## Observer device preflight
+
+The [LAN preview](http://192.168.7.40:18404/) has shown real turn activity
+from the profile observer. It is browser-only and owns no physical serial
+port. The current live pilot observes turns only; tools and prompts are off.
+The [current handoff](plans/handoffs/CURRENT.md) records the verified offline
+firmware candidate and the limits of the live evidence.
+
+1. With approval for serial access, confirm which process will own the port.
+   Keep one profile bridge on the observer socket; do not start a competing
+   bridge against the same socket. On the installed firmware, verify coarse
+   Working and Reply ready for a real turn, then confirm stale status clears
+   on link loss. Opening the port can reset the board.
+2. Before requesting separate app-write approval, check the candidate hash,
+   board and slot, take a fresh private capture covering every affected
+   sector, and verify the previous app and rollback bytes. Follow the
+   app-only checklist below; a passed RAM rehearsal does not verify live
+   flash or establish the current boot slot.
+3. If approved and flashed, independently read back the app and confirm
+   cold boot, USB reconnect, KB4 negotiation, touch, Limited status and
+   live Working to Reply ready. Check recovery after a bridge restart
+   while a turn is running, without a duplicate cue. Check speaker/mute
+   and confirm the mic starts off. A heartbeat or stopped display counter
+   does not verify microphone DMA shutdown.
+
 ## Repeat on this board only
 
 1. Get release-specific authorization. Test the [shared UI](PANEL-LAB-0.2.md) and `make test`, review diffs, build from clean staged sources twice, compare images, locks and manifest. Verify version on screen matches release. Check the new artifact with `scripts/layout.py` against the original captures as an **offline** layout rehearsal. It does not validate the live running version or grant permission. Keep the original stock geometry. Never run a full generated flash command.

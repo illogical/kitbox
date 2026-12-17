@@ -66,7 +66,10 @@
 - [ ] Verify session changes and interruptions with live turns.
 - [x] Implement the offline [profile-wide observer](plans/2026-12-15-hermes-profile-observer.md): retain observations in plugin memory, recover the bridge by snapshot, and show verified concurrent work even under Limited coverage.
 - [x] Verify isolated Live overlap and bridge restart, Replay Dismiss in WASM and JS, and native KB4 over a private PTY. Rehearse setup/update/removal in temporary profiles.
-- [ ] Re-run the canonical `make test-lab` with the clean pinned LVGL checkout; the fresh offline panel tests linked existing LVGL archives.
+- [x] Re-run canonical `make test-lab` with the clean pinned LVGL checkout, then verify private PTY and Chromium Live/Replay against the rebuilt simulator.
+- [x] Build the observer firmware twice from fresh offline inputs, compare the outputs, and rehearse the app-only update against saved captures. No device access.
+- [x] Confirm real Hermes activity in the profile-wide LAN preview at the existing URL. Client route not recorded; full qualification remains open.
+- [ ] With device approval, test the installed firmware's coarse fallback, then rehearse recovery from a fresh capture and obtain separate app-write approval before a physical KB4 test. See [device preflight](DEPLOYMENT.md#observer-device-preflight).
 - [ ] After separate approval qualify Webapp, Discord, Desktop and agent cron; retire SQLite only after qualification and approved cutover.
 - [ ] Follow the [KitBox feedback plan](plans/2026-12-15-kitbox-feedback.md): preserve the left mic toggle; show **Dismiss** on the right only for an active card. Add a generic attention card only for a verified open prompt. Keep decisions in Hermes; Approve/Deny is a low-priority stretch investigation.
 

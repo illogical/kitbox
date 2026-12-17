@@ -1,10 +1,10 @@
 # KitBox observer pilot
 
-**The paired pilot remains the live path.** The
-[profile observer rollout](../../docs/plans/2026-12-15-hermes-profile-observer.md)
-is the implementation handoff. Profile mode has an isolated simulator and
-setup workflow; its Hermes client and scheduler coverage is not qualified
-live. Do not change the paired pilot without separate approval.
+**The KitBox LAN preview is piloting turn-only profile mode.** The
+[current handoff](../../docs/plans/handoffs/CURRENT.md) records the deployment
+state, and the [profile observer rollout](../../docs/plans/2026-12-15-hermes-profile-observer.md)
+defines the remaining qualification. The paired path remains available as a
+fallback; the sections below describe both modes.
 
 The KitBox bridge can follow one explicitly paired Hermes session using a standalone Python plugin. Start and terminal events are the base pilot. Tool captions and attention cards can be enabled independently once their hooks pass the live checks below. A client is covered when its backend runs the plugin in the paired profile and emits the same session ID. If Discord and the Webapp use distinct conversations, this pilot follows the paired one.
 
@@ -54,7 +54,7 @@ The worker drops its queue on overflow or blocked writes. The reader discards st
 
 Observer-aware panels negotiate KB3 over the existing cable. KB3 carries a compact state, elapsed seconds, optional activity category and tool count, an attention flag, a display-only card token and a fresh-cue flag. Older panels retain KB1 Working and Reply ready. Dismiss is local. The panel still listens for the corresponding Hermes settlement and shows the next eligible prompt after the current one settles. The Settings page opens from the version label. **Mute sound** silences clicks and event cues for the current run. Reply ready uses the speaker-demo cue and means the turn produced a reply. Attention uses the attention cue. A failed turn uses the descending error cue on panels that advertise support for it. Playback is skipped while the microphone is active, and muted or skipped cues are dropped. The preview's **Replay Hermes activity** control uses synthetic frames.
 
-### Experimental profile stream (offline only)
+### Experimental profile stream
 
 The bridge selects `KITBOX_PRESENCE_PROVIDER=profile`; the synthetic publisher
 uses `KITBOX_OBSERVER_MODE=profile` and a unique
@@ -165,6 +165,54 @@ inherits its intended values. The setup command provisions the single-runtime
 case; copy or adapt launcher configuration only with separate approval.
 Enable `--features tools,prompts` only on qualified paths; the default is
 turn-only. Use the private metadata probe for redacted hook-kind/timing checks.
+
+### Enable live presence on another Hermes agent
+
+1. Identify the **serving gateway and its actual profile home**, not just the
+   profile selected by an interactive shell. Back up that profile's config
+   privately. With downtime approved, stop that gateway, run `check` and
+   `install` above with the serving profile and local Hermes source checkout,
+   and confirm `status` says `ready`. No additional packages were installed
+   for the Kit pilot: setup used Hermes' existing Python environment.
+2. Make the existing gateway launcher source the generated private file and
+   then `exec` its **original** command with all original arguments. For
+   Kit's user systemd service this was a removable runtime drop-in that
+   replaced only `ExecStart` with this shell wrapper (paths shown are
+   placeholders, and the original command may differ):
+
+   ```ini
+   [Service]
+   ExecStart=
+   ExecStart=/bin/sh -ec '. /absolute/profile/.kitbox-observer/publisher.env; exec /absolute/hermes gateway run'
+   ```
+
+   The generated file is POSIX shell syntax, not a systemd `EnvironmentFile`.
+   Do not copy the shared key into the unit. Reload the user manager after
+   changing its drop-in, start the gateway, and confirm the normal Hermes
+   clients reconnect. A runtime drop-in must be reapplied after reboot;
+   decide on a persistent override separately.
+3. From the KitBox repository, launch **one** bridge for that observer
+   socket. This replaces the provider of an existing preview, not its URL.
+   The example is loopback-only; for an approved trusted LAN preview, replace
+   the last argument with the host's supported LAN address and keep the
+   existing port 18404. Do not configure USB without separate device approval.
+
+   ```sh
+   . "$PROFILE/.kitbox-observer/bridge.env"
+   unset KITBOX_SERIAL KITBOX_LINK_TEST KITBOX_PROFILE_SIMULATION
+   exec node server.mjs 127.0.0.1
+   ```
+
+   Confirm `/presence` reports `observerConnection: "all"` and
+   `tracking: "limited"`. Send a real turn through the intended client and
+   verify **Working → Reply ready**. Repeat on each supported route before
+   declaring it covered. The LAN feed is unauthenticated and exposes coarse
+   activity and timing, not message content.
+4. To roll back, stop the observer bridge and gateway, remove only the
+   observer launcher override, and run setup `remove`. Reload the user
+   manager if applicable, start the original gateway, and restore the
+   previous preview provider and launcher settings. Keep the backup private;
+   do not overwrite unrelated edits made since setup.
 
 ## Verification
 

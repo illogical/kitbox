@@ -22,6 +22,7 @@ try:
         hello=display.stdout.readline()
         assert hello==b'KB1 READY\n'
         assert display.stdout.readline()==b'KB3 READY\n'
+        assert display.stdout.readline()==b'KB4 READY\n'
         data=b''
         for _ in range(5):
             os.write(master,hello)
