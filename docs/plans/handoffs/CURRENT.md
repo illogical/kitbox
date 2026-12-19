@@ -2,6 +2,20 @@
 
 **2026-12-18 · USB presence display and planned KitBox Web.** Kit is the assistant. KitBox is the project and Waveshare. Begin with [AGENTS.md](../../../AGENTS.md) and [tasks](../../TASKS.md). Preserve staged, unstaged and untracked work.
 
+## Talk wave and dismissal · 2026-12-18
+
+Matt confirmed Talk worked after upgrading Hermes. The approved UI release uses traveling waves during work, a violet completion ripple and a static resting surface. Tap Reply ready to dismiss it in the current tab. Repeated finished snapshots stay dismissed until a different state arrives or the page reloads. The coarse feed has no reply ID. The idle microphone keeps its accessible name. Voice is simulated.
+
+Typecheck, 14 unit tests, build and six browser scenarios each in Chromium and Firefox passed. WebKit still needs host libraries. The deployed assets matched the candidate and the local backend reported an available presence feed. Recheck the installed Hermes version and APIs for the [voice proof](../2026-12-18-web-voice.md).
+
+## KitBox Web · real presence preview · 2026-12-18
+
+Matt approved the layout and asked to connect real presence before voice. Follow the [presence plan](../2026-12-18-web-presence.md). Talk now reads the existing Kit bridge once per second through the bounded server adapter and broadcasts sanitized snapshots. The UI distinguishes quiet observed activity, partial coverage, generic activity notice, completion, observer initialization and feed loss. Voice remains explicitly simulated. The preview uses the existing loopback service with its private environment configured for the bridge address and the unique Matt Moore Tailnet identity. The owner check rejects missing and mismatched identities. Tagged clients do not have a user identity.
+
+Typecheck, 14 Vitest tests, production build and six Playwright scenarios each in Chromium and Firefox passed. WebKit remains blocked by host libraries. The isolated candidate and published local backend returned real quiet presence with all observer connections, limited coverage and zero observed active turns. Tested HTTP and WebSocket at the published loopback backend using local proxy fixtures. Unauthenticated and wrong-identity requests returned 403. The tagged host's HTTPS request also returned 403. Owner-originated HTTPS use and a real busy-to-finished transition in Talk are pending Matt's confirmation. Existing bridge and Hermes gateway reported active. See [deployment history](../../DEPLOYMENT.md).
+
+Next qualify the owner's device and follow the [voice plan](../2026-12-18-web-voice.md) for the authenticated subscription-only voice proof.
+
 ## KitBox Web · new conversation prototype · 2026-12-18
 
 Matt approved publishing the redesigned simulation to [Talk](https://talk.bangus-city.ts.net). This supersedes the earlier picker flow. Each start creates a fresh fictional chat. Defer history and resume to a future list view. The dotted wave represents Hermes profile presence independently of call state. Open Simulation for synthetic delegation, interruption and setup scenarios. See the [interface plan](../2026-12-18-web-interface.md).

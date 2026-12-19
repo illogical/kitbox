@@ -5,13 +5,25 @@ export const chatSchema = z.object({ id, title: z.string().min(1).max(160), comp
 export const chatsSchema = z.array(chatSchema).max(100);
 export type Chat = z.infer<typeof chatSchema>;
 export const presenceSchema = z.object({
-  state: z.enum(['unknown', 'standing_by', 'working', 'finished', 'interrupted', 'failed']),
+  state: z.enum(['unknown', 'standing_by', 'working', 'finished', 'interrupted', 'failed', 'quiet', 'notice', 'initializing']),
   connection: z.enum(['none', 'some', 'all']),
   tracking: z.enum(['unavailable', 'limited', 'current']),
-  active: z.number().int().min(0).max(100),
+  active: z.number().int().min(0).max(4096),
+  source: z.enum(['fixture', 'hermes', 'pending']),
+  feed: z.enum(['available', 'unavailable']),
 }).strict();
+export const bridgePresenceSchema = z.object({
+  agent: z.literal('Kit'),
+  state: z.enum(['unknown', 'working', 'finished']),
+  observerConnection: z.enum(['none', 'some', 'all']),
+  tracking: z.enum(['initializing', 'limited', 'current']),
+  observedActive: z.number().int().min(0).max(4096).optional(),
+  activityStatus: z.literal('notice').optional(),
+  overflow: z.boolean().optional(),
+  simulated: z.literal(false).optional(),
+});
 export type Presence = z.infer<typeof presenceSchema>;
-export const unavailablePresence: Presence = { state: 'unknown', connection: 'none', tracking: 'unavailable', active: 0 };
+export const unavailablePresence: Presence = { state: 'unknown', connection: 'none', tracking: 'unavailable', active: 0, source: 'pending', feed: 'unavailable' };
 export const callPhaseSchema = z.enum(['listening', 'thinking', 'speaking', 'interrupted']);
 export type CallPhase = z.infer<typeof callPhaseSchema>;
 export const clientMessageSchema = z.discriminatedUnion('type', [

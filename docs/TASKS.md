@@ -32,12 +32,16 @@ Check off work only with evidence. USB presence and web voice can progress indep
 - [x] Update Hermes Webapp's public URL to the dedicated Tailscale Service and verify the HTTPS login page, unauthenticated API rejection and Host validation.
 - [ ] Verify Talk and Hermes from an authorized client after a real reboot. Package the working live adapter in its own service once the voice proof passes.
 - [ ] Configure private Tailscale HTTPS and verify owner-only access, origin checks and credential isolation.
-- [ ] Show sanitized profile presence and coverage independently of call state. Test stale data, observer loss and recovery.
+- [x] Implement [live profile presence](plans/2026-12-18-web-presence.md) independently of call state. Verify the actual bridge through HTTP and WebSocket, plus fixture loss, recovery and expiry.
+- [x] Matt confirmed Talk access and supplied a Reply ready screenshot after the Hermes upgrade.
+- [ ] Verify Working → Reply ready for each intended Hermes route separately.
 
 ## 4 · Conversation experience
 
+- [x] Animate the dotted surface during work, let the owner dismiss Reply ready locally and remove visible idle voice labels.
+
 - [x] Prototype one New conversation / End conversation button, independent dotted presence and compact simulation controls. Defer history to a future list view.
-- [ ] Review the redesigned simulation on a phone before connecting live voice and presence.
+- [x] Matt approved the redesigned simulation and requested live presence before voice. Physical phone layout qualification remains open.
 - [ ] Show permission, connecting, listening, thinking, speaking, interruption and error states. Keep approvals in Hermes.
 - [ ] Verify natural barge-in, explicit hangup, late permissions, dropped connections, backgrounding and competing calls. Release input and playback on end.
 

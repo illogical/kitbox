@@ -5,6 +5,7 @@ import type { WebSocket } from 'ws';
 import {
   clientMessageSchema, chatsSchema, chatSchema, presenceSchema, serverMessageSchema,
 } from '@kitbox/shared';
+import { pollPresence, unavailableBridge } from './presence.js';
 import type { Chat, ClientMessage, Presence, ServerMessage } from '@kitbox/shared';
 
 interface Options {
@@ -12,6 +13,7 @@ interface Options {
   backendHost?: string;
   assets?: string;
   resultDelay?: number;
+  livePresence?: { read: (signal: AbortSignal) => Promise<Presence>; owner: string };
 }
 interface Call {
   socket: WebSocket;
@@ -21,7 +23,9 @@ interface Call {
 }
 
 // Every instance is isolated, in memory, and contains fictional chats only.
-export async function createSimulation({ origin, backendHost, assets, resultDelay = 1200 }: Options) {
+export async function createSimulation({ origin, backendHost, assets, resultDelay = 1200, livePresence }: Options) {
+  if (livePresence && (!livePresence.owner.trim() || new URL(origin).protocol !== 'https:' ||
+      !backendHost?.startsWith('127.0.0.1:'))) throw new Error('Live presence requires a private HTTPS owner and loopback backend.');
   const app = Fastify({ logger: false, bodyLimit: 1024 });
   const chats: Chat[] = [
     { id: 'fixture-1', title: 'Morning planning', completedTurns: 0 },
@@ -33,14 +37,18 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   let completed = false;
   let nextChat = 3;
 
+  let realPresence = unavailableBridge;
   function presence(): Presence {
+    if (livePresence) return realPresence;
     return presenceSchema.parse({
       state: jobs.size ? 'working' : completed ? 'finished' : 'standing_by',
-      connection: 'all', tracking: 'limited', active: jobs.size,
+      connection: 'all', tracking: 'limited', active: jobs.size, source: 'fixture', feed: 'available',
     });
   }
   function send(socket: WebSocket, message: ServerMessage) {
-    if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(serverMessageSchema.parse(message)));
+    if (socket.readyState !== socket.OPEN) return;
+    if (socket.bufferedAmount > 16 * 1024) return socket.terminate();
+    socket.send(JSON.stringify(serverMessageSchema.parse(message)));
   }
   function publishPresence() {
     for (const socket of sockets) send(socket, { type: 'presence', presence: presence() });
@@ -75,13 +83,13 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
       completed = true;
       const chat = chats.find(item => item.id === call.chatId);
       if (chat) chat.completedTurns++;
-      publishPresence();
+      if (!livePresence) publishPresence();
       if (activeCall !== call) return;
       send(socket, { type: 'result', callId: call.id, requestId: message.requestId, text: 'Fixture task completed in the new chat.' });
       send(socket, { type: 'phase', callId: call.id, phase: 'speaking' });
     }, resultDelay);
     jobs.set(call.chatId, timer);
-    publishPresence();
+    if (!livePresence) publishPresence();
   }
 
   // Simulation uses an explicit preview origin and rejects cross-origin writes/upgrades.
@@ -89,6 +97,10 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   if (backendHost) allowedHosts.add(backendHost);
   app.addHook('onRequest', async (request, reply) => {
     if (!allowedHosts.has(request.headers.host ?? '')) return reply.code(403).send({ error: 'Forbidden host' });
+    if (livePresence && (request.ip !== '127.0.0.1' ||
+        request.headers['tailscale-user-login'] !== livePresence.owner)) {
+      return reply.code(403).send({ error: 'Forbidden identity' });
+    }
     if ((request.method !== 'GET' || request.url === '/events') && request.headers.origin !== origin) {
       return reply.code(403).send({ error: 'Forbidden origin' });
     }
@@ -145,7 +157,20 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
       return reply.code(404).send({ error: 'Not found' });
     });
   }
+  let stopPresence: (() => void) | undefined;
+  app.addHook('onReady', async () => {
+    if (livePresence) {
+      stopPresence = pollPresence(livePresence.read, snapshot => {
+        realPresence = snapshot;
+        publishPresence();
+      });
+    } else {
+      const interval = setInterval(publishPresence, 1000);
+      stopPresence = () => clearInterval(interval);
+    }
+  });
   app.addHook('preClose', async () => {
+    stopPresence?.();
     for (const socket of sockets) socket.terminate();
     for (const timer of jobs.values()) clearTimeout(timer);
     jobs.clear();

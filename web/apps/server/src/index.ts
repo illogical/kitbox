@@ -1,5 +1,6 @@
 import { isIPv4 } from 'node:net';
 import { fileURLToPath } from 'node:url';
+import { bridgeUrl, readPresence } from './presence.js';
 import { createSimulation } from './simulation.js';
 
 // Live mode requires the authenticated Hermes adapter and private proxy setup.
@@ -27,9 +28,16 @@ if (httpsOrigin) {
 const origin = httpsOrigin ?? `http://${host}:${lanPreview ? port : process.env.KITBOX_CLIENT_PORT ?? port}`;
 const assets = process.argv.includes('--assets')
   ? fileURLToPath(new URL('../../client/dist/', import.meta.url)) : undefined;
-const app = await createSimulation({ origin, backendHost: `${host}:${port}`, assets });
+const bridge = process.env.KITBOX_PRESENCE_BRIDGE_URL;
+const owner = process.env.KITBOX_TAILSCALE_OWNER;
+if ((bridge || owner) && (!bridge || !owner?.trim() || !httpsOrigin || lanPreview || !assets)) {
+  throw new Error('Live presence requires a bridge URL, owner login, and built loopback HTTPS preview.');
+}
+const url = bridge ? bridgeUrl(bridge) : undefined;
+const livePresence = url && owner ? { owner, read: (signal: AbortSignal) => readPresence(url, signal) } : undefined;
+const app = await createSimulation({ origin, backendHost: `${host}:${port}`, assets, livePresence });
 await app.listen({ host, port });
-console.log(`KitBox Web SIMULATION · ${origin}`);
+console.log(`KitBox Web ${livePresence ? "LIVE PRESENCE / VOICE SIMULATION" : "SIMULATION"} · ${origin}`);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => { void app.close(); });
 }

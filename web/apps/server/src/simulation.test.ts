@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSimulation } from './simulation.js';
+import type { Socket } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import type { ServerMessage } from '@kitbox/shared';
 
@@ -64,6 +65,44 @@ describe('fixture server', () => {
       { id: 'fixture-1', title: 'Morning planning', completedTurns: 1 },
       { id: 'fixture-2', title: 'Project notes', completedTurns: 0 },
     ]);
+    first.close(); second.close();
+  });
+});
+
+describe('live presence preview', () => {
+  it('gates HTTP and sockets by owner and sends shared presence independently of voice', async () => {
+    const { projectPresence } = await import('./presence.js');
+    const real = projectPresence({
+      agent: 'Kit', state: 'working', observerConnection: 'some', tracking: 'limited', observedActive: 3,
+    });
+    const owner = 'owner@example.test';
+    const origin = 'https://talk.example.ts.net';
+    const headers = { host: 'talk.example.ts.net', origin, 'tailscale-user-login': owner };
+    const socket = { remoteAddress: '127.0.0.1' } as Socket;
+    const read = vi.fn(async () => real);
+    app = await createSimulation({
+      origin, backendHost: '127.0.0.1:17117', livePresence: { owner, read }, resultDelay: 20,
+    });
+    for (const identity of [undefined, 'other@example.test']) {
+      const denied = { host: headers.host, origin, ...(identity ? { 'tailscale-user-login': identity } : {}) };
+      expect((await app.inject({ url: '/api/presence', headers: denied })).statusCode).toBe(403);
+      await expect(app.injectWS('/events', { headers: denied, socket })).rejects.toThrow();
+    }
+    expect((await app.inject({ url: '/api/presence', headers: { ...headers, host: 'foreign.test' } })).statusCode).toBe(403);
+    await expect(app.injectWS('/events', { headers: { ...headers, origin: 'https://foreign.test' }, socket })).rejects.toThrow();
+    expect((await app.inject({ url: '/api/presence', headers })).json()).toEqual(real);
+    const first = await app.injectWS('/events', { headers, socket });
+    const second = await app.injectWS('/events', { headers, socket });
+    const messages: ServerMessage[] = [];
+    first.on('message', raw => messages.push(JSON.parse(raw.toString())));
+    const send = (value: object) => first.send(JSON.stringify(value));
+    send({ type: 'start', chatId: 'fixture-1', callId: 'call', quota: false });
+    await expect.poll(() => messages.some(m => m.type === 'phase' && m.phase === 'listening')).toBe(true);
+    send({ type: 'delegate', callId: 'call', requestId: 'job' });
+    await expect.poll(() => messages.some(m => m.type === 'result')).toBe(true);
+    expect((await app.inject({ url: '/api/presence', headers })).json()).toEqual(real);
+    expect(messages.filter(m => m.type === 'presence').every(m => m.presence.state === 'working')).toBe(true);
+    expect(read).toHaveBeenCalledTimes(1);
     first.close(); second.close();
   });
 });

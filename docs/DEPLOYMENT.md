@@ -1,5 +1,13 @@
 # KitBox · app-only deployment record and repeat checklist
 
+## Talk wave refinement · 2026-12-18
+
+Matt authorized publishing the wave, local dismissal and idle label refinements. Rebuilt the web client and restarted only the Talk preview service. The unit was active. Verified the served HTML, JS and CSS against the tested build and checked the available presence feed using the local proxy fixture. Owner review of this animation on a physical client is pending.
+
+## Talk real presence preview · 2026-12-18
+
+Matt authorized the real presence release. Rebuilt the web workspace and added the verified bridge URL and owner identity to the existing private preview environment. Restarted only `kitbox-web-preview.service`. Local authenticated-proxy fixtures verified the actual bridge snapshot on HTTP and through the WebSocket, with state quiet, observer connection all, tracking limited and zero active observations. Missing/wrong identity and the tagged host's HTTPS request returned 403. Microphone and camera denial remained in effect. All three user services (Talk, Hermes and the bridge) reported active. Owner-originated HTTPS access and a real Working → Reply ready transition require client confirmation. Rollback is described in the [web README](../web/README.md).
+
 ## Talk web simulation · 2026-12-18
 
 With Matt’s release approval, rebuilt the new-conversation simulation using `pnpm build` from `web/` and restarted only `kitbox-web-preview.service` with user systemd. The service was active. Talk briefly returned 502 during startup, then served the verified assets over HTTPS. Chromium confirmed HTTP 200, microphone and camera denial, and a simulated tap to start, Listening and tap to end. Physical client review is pending. No firmware or bridge changes.

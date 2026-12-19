@@ -75,9 +75,22 @@ sudo tailscale serve --service=svc:talk --https=443 http://127.0.0.1:17117
 tailscale serve get-config --all
 ```
 
-Matt confirmed [Talk](https://talk.bangus-city.ts.net) was reachable over the tailnet before the persistent unit was installed. The enabled unit, local response and both Serve mappings were verified after installation. Full reboot and post-reboot access remain to be checked. Verify both [Hermes](https://hermes.bangus-city.ts.net) and Talk from an authorized tailnet client before retiring the original Hermes device mapping. Talk remains the explicit simulation. The authenticated live adapter and microphone integration are subsequent milestones.
+Matt confirmed [Talk](https://talk.bangus-city.ts.net) was reachable over the tailnet before the persistent unit was installed. The enabled unit, local response and both Serve mappings were verified after installation. Full reboot and post-reboot access remain to be checked. Verify both [Hermes](https://hermes.bangus-city.ts.net) and Talk from an authorized tailnet client before retiring the original Hermes device mapping. Talk now has real presence and explicit voice simulation. The authenticated Hermes conversation adapter and microphone integration are subsequent milestones.
 
 The Hermes gateway uses `webapp.public_url` in `~/.hermes/config.yaml` to validate the browser-facing hostname and origin. Set it to `https://hermes.bangus-city.ts.net` and restart `hermes-gateway.service` after changing the HTTPS name. A check of `/login?next=%2F` must return the HTML login page (HTTP 200). Checking the root redirect alone can miss a Host rejection on the login route.
+
+## Live presence preview
+
+See the [presence plan](../docs/plans/2026-12-18-web-presence.md). The existing simulation service may be explicitly configured to read actual Kit profile presence from the bridge. Add both values to its private environment after verifying the listener and owner login.
+
+```sh
+KITBOX_PRESENCE_BRIDGE_URL=http://192.168.7.40:18404/presence
+KITBOX_TAILSCALE_OWNER=<owner-login>
+```
+
+Live presence requires the exact configured Tailscale HTTPS origin, built assets and a loopback backend. The owner login must match the trusted Serve user identity on every request and upgrade. Tagged devices lack that identity. Missing or wrong identity receives 403. Keep the actual login out of Git. The host's local processes are trusted by this loopback proxy architecture. To return to the wholly fictional preview, remove both presence variables from the private environment and restart only the preview service. Unset both variables for fixture development and testing.
+
+The live poller reads the bridge once per second with a one-second deadline and a 16 KiB body limit. Every snapshot contains only the approved coarse display fields. Missing or malformed data clears presence, and the client expires missed updates after five seconds. The UI continues to label voice simulation independently. No media access is enabled.
 
 ## Hermes investigation · 2026-12-18
 
