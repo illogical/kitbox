@@ -6,11 +6,12 @@ import {mkdtempSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {CIPHERS,startTlsBridge} from './tls_bridge.mjs';
+import {inConfiguredLan} from './network.mjs';
 import {createDevice,lookupKey,pairFrames,pairingDir,revokeDevice} from './pairing.mjs';
 
 // All secrets here are synthetic and generated per run.
 const scratch=()=>mkdtempSync(join(tmpdir(),'kitbox-tls-'));
-const fake={ssid:'fk-test',psk:'not-a-real-pass',host:'192.168.7.40',port:18406};
+const fake={ssid:'fk-test',psk:'not-a-real-pass',host:'192.0.2.40',port:18406};
 
 test('registry is private, outside the repo, and revocable',()=>{
  const dir=scratch();
@@ -36,7 +37,7 @@ test('pair frames are ASCII, bounded and validated',()=>{
  assert.equal(frames.length,6);
  for(const f of frames){assert.match(f,/^KB5 [ -~]+\n$/);assert.ok(f.length<=300)}
  assert.equal(frames[0],'KB5 SSID '+Buffer.from('fk-test').toString('hex')+'\n');
- assert.equal(frames[4],'KB5 HOST 192.168.7.40 18406\n');
+ assert.equal(frames[4],'KB5 HOST 192.0.2.40 18406\n');
  for(const bad of [{ssid:''},{ssid:'x'.repeat(33)},{psk:'short'},{psk:'x'.repeat(64)},{id:'ABC'},{key:'00'},
    {host:'256.1.1.1'},{host:'1.2.3'},{host:'0.0.0.0'},{port:80},{port:70000},{port:1.5}])
   assert.throws(()=>pairFrames({...fake,id,key,...bad}));
@@ -141,5 +142,13 @@ test('a reconnect replaces the old connection; silent and oversized input is bou
 });
 
 test('listener refuses a non-LAN bind',()=>{
- assert.throws(()=>startTlsBridge({port:0,bind:'0.0.0.0',snapshot:()=>({})}),/192\.168\.7/);
+ assert.throws(()=>startTlsBridge({port:0,bind:'0.0.0.0',snapshot:()=>({})}),/KITBOX_LAN_SUBNET/);
+});
+
+test('LAN access requires an explicit private /24 and limits clients to it',()=>{
+ assert.equal(inConfiguredLan('10.42.0.4', '10.42.0.0/24'), true);
+ for(const [address,subnet] of [['10.42.1.4','10.42.0.0/24'],['10.42.0.4',''],
+  ['10.42.0.4','10.42.0.4/24'],['203.0.113.4','203.0.113.0/24'],
+  ['10.42.0.4','10.42.0.0/16'],['10.42.0.999','10.42.0.0/24']])
+  assert.equal(inConfiguredLan(address,subnet), false);
 });

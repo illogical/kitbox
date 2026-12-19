@@ -54,9 +54,9 @@ The gateway is a small, separate host process (not folded into the presence brid
 | **H3 Grok adapter** | Implement the `mic_factory` and `playout_sink_factory` seams of `GrokVoiceSession` with the panel stream. | Smallest code; an existing delegation controller. | Needs an xAI credential, and this profile is configured for GPT-Live. |
 | **H4 Chained** | Panel audio, then Hermes STT (faster-whisper or a cloud provider), a Hermes turn, then TTS audio back. | Works with what Hermes already ships; cheapest; fully local STT possible. | Higher latency; no model-level turn taking or barge-in. This is the **fallback**, not the goal. |
 
-**Recommendation:** build the engine-neutral pieces first (audio channel, firmware duplex path, gateway skeleton, echo measurements), then run a time-boxed H1 spike. If H1 passes its gate, ship it. If not, take H2 or H3 depending on which credential and effort Matt prefers, and keep H4 as the always-available fallback so the panel is useful even if live engines fail.
+**Recommendation:** build the engine-neutral pieces first (audio channel, firmware duplex path, gateway skeleton, echo measurements), then run a time-boxed H1 spike. If H1 passes its gate, ship it. If not, take H2 or H3 depending on which credential and effort the owner prefers, and keep H4 as the always-available fallback so the panel is useful even if live engines fail.
 
-## Decisions needed from Matt
+## Decisions needed from the owner
 
 1. **Which Hermes session does a panel call attach to?** A dedicated "KitBox" chat, the most recent chat, or a chosen profile. Affects memory, approvals and what "the full answer is in the chat" means.
 2. **First milestone wording:** accept "tap to talk, Kit answers, tap to interrupt" (half-duplex) as v1, with voice barge-in only after echo measurements pass?
@@ -66,7 +66,7 @@ The gateway is a small, separate host process (not folded into the presence brid
 
 ## Duplex gate
 
-True simultaneous speech is promised only if all of these pass with the speaker at the intended volume and Matt's real seat distance:
+True simultaneous speech is promised only if all of these pass with the speaker at the intended volume and the owner's real seat distance:
 
 - Measured echo return loss: play a reference phrase, record the microphone, and compute residual after cancellation. Cancel by one of: the ES7210 loopback reference channel with ESP-SR echo cancellation on the panel (hardware wiring, licence, CPU, PSRAM and the 5 MB app slot must be verified first; none is verified now), host-side cancellation with the exact playback reference (the host knows what it sent; needs timestamps), or the browser engine in H1.
 - The model does not interrupt itself on its own voice over ten test replies.
@@ -80,19 +80,19 @@ Each package ends with `make test` and an honest status. Hardware and audio step
 
 | # | Package | Gate |
 |---|---|---|
-| 0 | **Prerequisites.** Complete the microphone shutdown evidence. Prove the speaker on hardware. Record Wi-Fi stability at the target location (reconnect count over an hour) and fix or accept it. Review the shared I2S, codec and amplifier ownership. | Evidence in docs. Matt approves the audio hardware work. |
+| 0 | **Prerequisites.** Complete the microphone shutdown evidence. Prove the speaker on hardware. Record Wi-Fi stability at the target location (reconnect count over an hour) and fix or accept it. Review the shared I2S, codec and amplifier ownership. | Evidence in docs. The owner approves the audio hardware work. |
 | 1 | **Audio wire protocol, offline.** Binary frames: version, type, sequence, device timestamp, 20 ms PCM16 payload; control frames for start, stop, mute, state. Pure C and Node codecs with fuzz and loss tests, a jitter buffer model, and the rule that no heartbeat means mic closed. Secrets guard unchanged. | Tests pass. No device. |
 | 2 | **Gateway skeleton, offline.** `kitbox-voice` process with a TLS-PSK audio listener on a new port, a fake panel, a fake engine (loopback and tone), and a call state machine: idle, listening, thinking, speaking, muted, fault. Per-call cap and no idle provider session. | Tests and a simulated call pass. No provider. |
 | 3 | **Firmware duplex audio, compile only.** One I2S owner at 16 kHz, a dedicated audio task (not the main loop), ring buffers in PSRAM, TLS audio client on its own socket, local mute that closes transmit first and invalidates buffers, and the Settings/mic UI states. Build twice and compare. | Matching builds, host tests, layout rehearsal. No flash. |
-| 4 | **Hardware audio loopback (supervised).** With approval: app-only flash, then measure latency, jitter and drops over Wi-Fi with a tone and a pre-agreed phrase echoed back by the gateway. Verify mute latency, teardown (block counters stop), link loss and cold boot Off. | Matt hears it and approves each capture. |
+| 4 | **Hardware audio loopback (supervised).** With approval: app-only flash, then measure latency, jitter and drops over Wi-Fi with a tone and a pre-agreed phrase echoed back by the gateway. Verify mute latency, teardown (block counters stop), link loss and cold boot Off. | the owner hears it and approves each capture. |
 | 5 | **Duplex measurement.** Run the [Duplex gate](#duplex-gate) tests and choose the echo strategy. | Written result and a decision. |
 | 6 | **Engine spike (H1).** Time-boxed proof: one real GPT-Live call through virtual audio devices with real Hermes delegation and confirmed hang-up, with proof that a panel disconnect cannot fall back to a physical microphone. Measure end-to-end delay against a direct browser call. | Pass: continue with H1. Fail: choose H2, H3 or H4. |
-| 7 | **Integration.** Panel states, tap start/end, interrupt, per-call cap, spoken-error handling ("Can't reach Kit"), docs, rollback notes and a deployment record. Keep observer presence and the Seen receipt working. | Qualification with Matt, observed and unverified results recorded separately. |
+| 7 | **Integration.** Panel states, tap start/end, interrupt, per-call cap, spoken-error handling ("Can't reach Kit"), docs, rollback notes and a deployment record. Keep observer presence and the Seen receipt working. | Qualification with the owner, observed and unverified results recorded separately. |
 
 ## Risks
 
 - A browser engine host may be brittle; the gateway must be able to switch engines without panel changes.
-- Echo may force half-duplex permanently. Matt should treat that as a valid product, not a failure.
+- Echo may force half-duplex permanently. The owner should treat that as a valid product, not a failure.
 - Wi-Fi quality may cap audio at tolerable-but-choppy. Radio fixes (access point placement, channel) beat codec work.
 - Hermes internals (WebRTC events, tool names) change between releases; pin the version tested and keep adapters thin.
 - Anything on the microphone path is a privacy surface. The mic indicator, mute and shutdown evidence must precede any capture feature.

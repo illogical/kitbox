@@ -19,7 +19,7 @@ export LVGL_DIR="$OUT/lvgl"
 git clone --filter=blob:none --depth=1 --branch v9.5.0 --sparse https://github.com/lvgl/lvgl.git "$LVGL_DIR"
 git -C "$LVGL_DIR" sparse-checkout set src include
 bash firmware/host/build.sh
-node firmware/host/verify.mjs
+KITBOX_PRESENCE_BRIDGE_URL="http://$KITBOX_HOST_IP:18404/presence" node firmware/host/verify.mjs
 python3 -B firmware/host/observer_test.py
 make test
 ```
@@ -32,4 +32,4 @@ ASCII lines terminated by LF. Panel announces `KB1 READY` each second. Bridge re
 
 ## Next gate
 
-`make stage-panel` copies eight ESP-IDF inputs. Use the verified [offline compile recipe](RECOVERY-REVIEW.md). Review the component lock, UART assumptions, BSP defaults, generated maps, flash size, free PSRAM and boot paths. **The current table matches stock but the factory app would be replaced. The 0.1 single-app layout is obsolete.** Do not use generated flash commands. Use the [deployment checklist](DEPLOYMENT.md) for future releases; Matt accepted verified local backups. On-device acceptance: wait for Matt, show real working/ready states, tap Seen, verify browser receipt, remove link and verify offline. No microphone test in this milestone.
+`make stage-panel` copies eight ESP-IDF inputs. Use the verified [offline compile recipe](RECOVERY-REVIEW.md). Review the component lock, UART assumptions, BSP defaults, generated maps, flash size, free PSRAM and boot paths. **The current table matches stock but the factory app would be replaced. The 0.1 single-app layout is obsolete.** Do not use generated flash commands. Use the [deployment checklist](DEPLOYMENT.md) for future releases; the owner accepted verified local backups. On-device acceptance: wait for the owner, show real working/ready states, tap Seen, verify browser receipt, remove link and verify offline. No microphone test in this milestone.

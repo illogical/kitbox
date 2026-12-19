@@ -27,16 +27,16 @@ Reproduce with an existing trusted component cache and the [pinned SDK](BUILD.md
 ```sh
 python3 -B scripts/sdk.py build-panel --offline-from "$HOME/.cache/kitbox/panel-5h80g5hi"
 # Audit the final verified repeat, or substitute the printed new job:
-python3 -B scripts/layout.py "$HOME/backups/esp32/ESP32-S3-Touch-LCD-4B/20261213-212947" "$HOME/.cache/kitbox/panel-nbfemdgo/work/build"
+python3 -B scripts/layout.py "$KITBOX_BACKUP_DIR" "$KITBOX_BUILD_DIR"
 ```
 
 ## What the simulation proved
 
 The old 0.1 candidate was rejected by the checker. With 0.2 a hypothetical application-only change in a local byte array covered 177 sectors in [0x100000, 0x1b1000). The checker verified the remainder was unchanged, replaced those sectors from the source and compared the entire result to the untouched original. No combined image was written. This demonstrates bounds, not hardware restoration, current state, bootloader compatibility, runtime behavior or recovery after power loss. The first part of the original factory app would be destroyed by this change. A full generated deployment would additionally replace the loader, table and OTA metadata; do not use it.
 
-## Next decision with Matt
+## Next decision with the owner
 
 1. Identify independent, private, preferably encrypted storage. With approval, copy one complete verified original plus its recovery notes and checksum record; compare the destination to the original and recheck from the destination. Do not publish these files, including in the project repo or LAN preview.
 2. Verify the PCB revision, power source and recovery access. Obtain separate approval for serial identification and a fresh read-only capture; opening the port can reset the board. Compare current bootloader, security state, slot selection, table and changed data against the backup. Keep any newer state separately. Stop on unexplained differences.
-3. If both factory programs must remain intact, use a spare board for testing. No spare slot or verified volatile-only RGB boot path has been established here. Otherwise review a scoped factory-app replacement and exact restoration plan with Matt. Confirm whether the existing loader accepts this ESP-IDF target and flash mode. Preserve original bootloader, table, OTA selection, other app and user data. Do not assume there is automatic rollback. Obtain explicit, separate write authorization; no flash action is implemented in the helper.
-4. Only after hardware deployment: verify display power and orientation, memory headroom, touch corners, stable reboot, and wired Working → Reply → Seen → Offline with Matt present. No microphone test as part of this milestone.
+3. If both factory programs must remain intact, use a spare board for testing. No spare slot or verified volatile-only RGB boot path has been established here. Otherwise review a scoped factory-app replacement and exact restoration plan with the owner. Confirm whether the existing loader accepts this ESP-IDF target and flash mode. Preserve original bootloader, table, OTA selection, other app and user data. Do not assume there is automatic rollback. Obtain explicit, separate write authorization; no flash action is implemented in the helper.
+4. Only after hardware deployment: verify display power and orientation, memory headroom, touch corners, stable reboot, and wired Working → Reply → Seen → Offline with the owner present. No microphone test as part of this milestone.

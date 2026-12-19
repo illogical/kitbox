@@ -4,7 +4,7 @@ The Seen receipt below is the original transport proof. For the proposed
 physical UI, follow the [feedback plan](2026-12-15-kitbox-feedback.md):
 Dismiss hides the card locally and is not a rename of the Seen receipt.
 
-> **For Hermes:** Use the subagent-driven-development skill if Matt requests delegated execution. Otherwise work directly, one increment at a time. This is a plan, not authorization to change the running bridge, record audio or flash firmware.
+> **For Hermes:** Use the subagent-driven-development skill if the owner requests delegated execution. Otherwise work directly, one increment at a time. This is a plan, not authorization to change the running bridge, record audio or flash firmware.
 
 **Goal:** After a real paired reply, replace “Reply ready” with an intentionally authored two-line outcome on the physical 0.3 panel. Seen means receipt only.
 
@@ -25,7 +25,7 @@ A blocker is also useful: “Build stopped.” / “Check the USB cable.” only
 
 ## 0 · Protect the known-good baseline
 
-From repo root run `git status -sb`, `git log -2 --oneline`, `make test`. Review [handoff](handoffs/CURRENT.md), [deployment](../DEPLOYMENT.md), [spec](../SPECIFICATION.md). Confirm the starting point includes `05c9af5`. Preserve any staged work. Ask Matt to confirm mute locally if convenient: check that blocks advance while on, stop increasing for 10 seconds after MIC OFF, and stay stopped on return from diagnostics. A stopped counter is not proof of DMA shutdown. If capture appears to persist, stop and investigate before feature work. Do not request audio files.
+From repo root run `git status -sb`, `git log -2 --oneline`, `make test`. Review [handoff](handoffs/CURRENT.md), [deployment](../DEPLOYMENT.md), [spec](../SPECIFICATION.md). Confirm the starting point includes `05c9af5`. Preserve any staged work. Ask the owner to confirm mute locally if convenient: check that blocks advance while on, stop increasing for 10 seconds after MIC OFF, and stay stopped on return from diagnostics. A stopped counter is not proof of DMA shutdown. If capture appears to persist, stop and investigate before feature work. Do not request audio files.
 
 ## 1 · First deliverable: one card across a virtual cable
 
@@ -60,10 +60,10 @@ test('one turn only, no resurrection', () => {
 2. In `presence.mjs` derive a private, stable turn key from the paired session and initiating user row ID, verified across lease and final stop. Prove the real event ordering before relying on it. If correlation is ambiguous, omit the card. Never use elapsed seconds alone. Keep internal correlation separate from the public snapshot; explicitly select public fields rather than spreading private values into `/presence`. No querying message content.
 3. Test `server.mjs` with a fake provider in `test.mjs`: assert `/presence` and logs have no lines, session key, row IDs or tokens; POST still rejected. Wire the third callback in `server.mjs` behind an opt-in flag. Clear on USB disconnect even when no frame is being sent. Rerun `make test` and the PTY roundtrip. No live bridge changes yet.
 
-## 3 · One supervised physical delivery, only with Matt’s go-ahead
+## 3 · One supervised physical delivery, only with the owner’s go-ahead
 
 1. Start with a manually authored, non-sensitive status for one actual turn. No automatic transcript summary, profile, plugin or model. For delivery, test a private per-user Unix socket in `firmware/host/brief-ipc.mjs` with `firmware/host/brief-ipc.test.mjs` and `scripts/brief.mjs`. Use a private runtime directory mode 0700/socket 0600, bounded JSON over stdin, one request per connection, timeout, invalid/stale turn rejection and no payload logging. Never open an HTTP write endpoint. Bind the sender to the intended paired session and active turn, not “latest available”. Local same-user processes are trusted; propose stronger authentication before expanding.
 2. Show RED for wrong session, stale challenge, malformed and oversized requests, then implement and rerun. No text in command arguments or disk spool. With the feature off, no socket and unchanged legacy behavior. Provide a dry run on a PTY first.
 3. Confirm the new conversation is intentionally paired; a new thread does **not** automatically follow the old one. Review `server.mjs`, `firmware/host/serial.mjs` and [deployment](../DEPLOYMENT.md). Confirm ownership of the one USB bridge, explain restart and get approval. Do not reflash. Recheck actual 115200 speed and a linked heartbeat.
-4. Have Kit explicitly compose one display-safe update near the end of a turn. Only the matching completed reply may reveal it. Ask Matt to read both lines and tap Seen while the same reply is active. Check the receipt independently, then expiry and next-turn clearing. Separate queued/sent from seen; do not report delivery from a write alone. If faulty, disable the feature and restore the original bridge configuration.
-5. Update [tasks](../TASKS.md), [changelog](../CHANGELOG.md) and [handoff](handoffs/CURRENT.md) with verified versus pending behavior. Review the diff with Matt before any commit. No publishing or Hermes core edits. Future automatic summaries, multi-agent switching, voice and wireless are separate decisions.
+4. Have Kit explicitly compose one display-safe update near the end of a turn. Only the matching completed reply may reveal it. Ask the owner to read both lines and tap Seen while the same reply is active. Check the receipt independently, then expiry and next-turn clearing. Separate queued/sent from seen; do not report delivery from a write alone. If faulty, disable the feature and restore the original bridge configuration.
+5. Update [tasks](../TASKS.md), [changelog](../CHANGELOG.md) and [handoff](handoffs/CURRENT.md) with verified versus pending behavior. Review the diff with the owner before any commit. No publishing or Hermes core edits. Future automatic summaries, multi-agent switching, voice and wireless are separate decisions.

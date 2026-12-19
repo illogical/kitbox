@@ -3,7 +3,7 @@ import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {panelLink} from './link.mjs';
 const out=process.env.OUT;
-const url='http://192.168.7.40:18404/presence';
+const url=process.env.KITBOX_PRESENCE_BRIDGE_URL??'http://127.0.0.1:18404/presence';
 const p=await (await fetch(url,{signal:AbortSignal.timeout(3000)})).json();
 assert.ok(['working','finished'].includes(p.state),'requires a current or recently completed live turn');
 function run(input){

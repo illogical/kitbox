@@ -4,7 +4,7 @@ import { bridgeUrl, pollPresence, projectPresence, readPresence, unavailableBrid
 const quiet = {
   agent: 'Kit', state: 'unknown', observerConnection: 'all', tracking: 'limited', observedActive: 0,
 };
-const url = bridgeUrl('http://192.168.7.40:18404/presence');
+const url = bridgeUrl('http://127.0.0.1:18404/presence');
 
 describe('live presence projection', () => {
   it('distinguishes quiet, working, finished, notices, initializing and lost connection', () => {
@@ -29,6 +29,10 @@ describe('live presence projection', () => {
       .toEqual(projectPresence(quiet));
     expect(() => bridgeUrl('http://127.0.0.1:9120/presence')).toThrow();
     expect(() => bridgeUrl('http://example.com:18404/presence')).toThrow();
+    expect(() => bridgeUrl('http://10.42.0.4:18404/presence', '')).toThrow();
+    expect(() => bridgeUrl('http://10.42.1.4:18404/presence', '10.42.0.0/24')).toThrow();
+    expect(() => bridgeUrl('http://10.42.0.4:18404/presence', '10.42.0.4/24')).toThrow();
+    expect(bridgeUrl('http://10.42.0.4:18404/presence', '10.42.0.0/24').hostname).toBe('10.42.0.4');
   });
   it('bounds reads and fails closed on HTTP or JSON errors', async () => {
     const signal = new AbortController().signal;

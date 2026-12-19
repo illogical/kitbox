@@ -27,7 +27,7 @@ function fakePanel(device,answer){
  });
  return {lines,close:()=>child.kill()};
 }
-const frames=()=>pairFrames({ssid:'fk-test',psk:'not-a-real-pass',host:'192.168.7.40',port:18406,id:'0123456789abcdef',key:'ef'.repeat(32)});
+const frames=()=>pairFrames({ssid:'fk-test',psk:'not-a-real-pass',host:'192.0.2.40',port:18406,id:'0123456789abcdef',key:'ef'.repeat(32)});
 
 test('pairing sends the frames in order and resolves on KB5 OK',async()=>{
  const c=await cable();const p=fakePanel(c.panel,'KB5 OK');

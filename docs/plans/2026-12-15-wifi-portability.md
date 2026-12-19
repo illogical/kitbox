@@ -1,6 +1,6 @@
 # KitBox · Wi-Fi onboarding and portable bridge implementation plan
 
-**Optional · 2026-12-18.** Prefer USB. The [deployment record](../DEPLOYMENT.md) confirms pairing and TLS with USB active. Matt reported periodic disconnects in another room. Follow the [bounded diagnostic plan](2026-12-18-wifi-diagnostics.md) before further portability work. Historical approvals do not carry forward.
+**Optional · 2026-12-18.** Prefer USB. The [deployment record](../DEPLOYMENT.md) confirms pairing and TLS with USB active. The owner reported periodic disconnects in another room. Follow the [bounded diagnostic plan](2026-12-18-wifi-diagnostics.md) before further portability work. Historical approvals do not carry forward.
 
 ## Goal
 
@@ -14,13 +14,13 @@ remote mic activation, audio streaming, Bluetooth audio, permission/approval
 actions, and any change to the direct USB path, spectrum, speaker or
 microphone-off behavior.
 
-## Decisions (Matt, 2026-12-16)
+## Decisions (the owner, 2026-12-16)
 
 | Topic | Decision | Why |
 |---|---|---|
 | First onboarding | **USB pairing from the host.** A one-time host command sends Wi-Fi name and password, the host certificate pin and a device credential over the already trusted cable. No on-screen keyboard. | No typing on a 480×480 screen, no phone app, no new dependency. |
 | Later onboarding | **Tabled:** SoftAP or other onboarding to join additional networks. Revisit after the first portable milestone. | Needs a phone client or captive page. |
-| Storage | **Durable, unencrypted, KitBox-owned NVS entries.** RAM-only is only an optional labeled connectivity test, never the design: unplugging cuts power, so RAM-only forces a return to the Hermes PC for every move. | Matt accepts that a flash dump could reveal the password because the device stays in his home. |
+| Storage | **Durable, unencrypted, KitBox-owned NVS entries.** RAM-only is only an optional labeled connectivity test, never the design: unplugging cuts power, so RAM-only forces a return to the Hermes PC for every move. | the owner accepts that a flash dump could reveal the password because the device stays in his home. |
 | Encrypted storage / eFuses | **Deferred.** Revisit only if the device leaves the house. Any fuse needs separate explicit approval. | Irreversible; flash encryption also breaks plaintext readback and restore. |
 | Transport | **TLS 1.2 with a per-device pre-shared key (TLS-PSK)** over a plain socket, using ESP-IDF `esp-tls` (mbedTLS) and Node's built-in `node:tls`, carrying the existing `KB` lines. No WebSocket component and no new packages. | Refines the earlier "certificates on both sides": the PSK gives the same mutual authentication and per-device revocation with no certificates, no clock and no openssl. |
 | Credentials in source | **Never.** See [Secret handling](#secret-handling). | |

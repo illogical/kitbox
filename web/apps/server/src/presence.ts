@@ -4,11 +4,22 @@ import type { Presence } from '@kitbox/shared';
 
 export const unavailableBridge: Presence = { ...unavailablePresence, source: 'hermes' };
 
-// The existing bridge only serves loopback or its configured 192.168.7.x LAN address.
-export function bridgeUrl(value: string): URL {
+// A LAN bridge must be within the explicitly configured private /24.
+function inConfiguredLan(address: string, subnet: string | undefined): boolean {
+  if (!isIPv4(address) || !subnet?.endsWith('/24')) return false;
+  const base = subnet.slice(0, -3);
+  if (!isIPv4(base)) return false;
+  const octets = base.split('.').map(Number);
+  const [first, second, , last] = octets;
+  if (last !== 0 || !(first === 10 || (first === 172 && second! >= 16 && second! <= 31) ||
+      (first === 192 && second === 168))) return false;
+  return address.split('.').slice(0, 3).join('.') === octets.slice(0, 3).join('.');
+}
+
+export function bridgeUrl(value: string, subnet = process.env.KITBOX_LAN_SUBNET): URL {
   const url = new URL(value);
   if (url.protocol !== 'http:' || !isIPv4(url.hostname) ||
-      (url.hostname !== '127.0.0.1' && !url.hostname.startsWith('192.168.7.')) ||
+      (url.hostname !== '127.0.0.1' && !inConfiguredLan(url.hostname, subnet)) ||
       url.port !== '18404' || url.pathname !== '/presence' ||
       url.username || url.password || url.search || url.hash) {
     throw new Error('Expected the configured KitBox bridge HTTP /presence URL on port 18404.');

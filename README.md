@@ -3,10 +3,10 @@
 **Kit** is the assistant running in Hermes on the Omarchy mini PC. **KitBox** is the project and the Waveshare ESP32-S3-Touch-LCD-4B that displays Kit’s activity. The name nods to KITT from *Knight Rider* and the joy of building things from a kit.
 
 - **Physical display** · Prefer USB-C to the Hermes host for real-time presence. Wi-Fi is optional and [reliability is under investigation](docs/plans/2026-12-18-wifi-diagnostics.md).
-- **Panel Lab** · [Open the existing LAN preview](http://192.168.7.40:18404/) or [build it locally](docs/PANEL-LAB-0.2.md). It simulates the 480 × 480 panel and needs no microphone permission.
+- **Panel Lab** · Open your configured LAN preview or [build it locally](docs/PANEL-LAB-0.2.md). It simulates the 480 × 480 panel and needs no microphone permission.
 - **KitBox Web, planned** · Choose a Kit chat, start or end a [live voice conversation](docs/plans/2026-12-18-web-voice.md) and see presence in a [responsive dark interface](docs/plans/2026-12-18-web-interface.md) over private Tailscale HTTPS.
 
-## KitBox Web on Blue-Omarchy · planned
+## KitBox Web on the host · planned
 
 [Start the web implementation here](docs/plans/2026-12-18-web-stack.md). The installable React app and Fastify service will share the Hermes PC with Panel Lab. A separate systemd service will serve the app privately through Tailscale HTTPS. Your phone, tablet or computer handles the microphone, headset and speaker. No Waveshare connection is required for calls.
 
@@ -23,7 +23,7 @@ Build the browser bundle with `make panel-lab` using the [Panel Lab setup](docs/
 
 Choose **Live** to follow the configured Hermes observer or **Replay** to try simulated activity. **Details** shows connection and tracking status. The panel mic button uses generated samples in the browser. Select **Enable browser sound** to hear the device cues, and tap the panel version to find **Mute sound** in Settings.
 
-For another PC on the trusted home LAN, run `node server.mjs 192.168.7.40` alongside or instead of loopback, then open http://192.168.7.40:18404/ from that PC. This opt-in listener accepts only 192.168.7.x clients and serves the preview and its status feeds without authentication. Stop with Ctrl+C. Host firewall rules still apply.
+For another PC on a trusted LAN, put `KITBOX_LAN_SUBNET` and `KITBOX_HOST_IP` in an ignored `.env` file. Set the subnet to the private /24 containing the host, for example `10.42.0.0/24`, and the host IP to the actual local address. Load the file with `set -a; . ./.env; set +a`, then run `node server.mjs "$KITBOX_HOST_IP"` and open that address on port 18404. The unauthenticated preview accepts clients only from the configured subnet. Stop with Ctrl+C. Host firewall rules still apply. Environment files are not loaded automatically.
 
 ## Hermes presence (Node 26)
 
@@ -37,13 +37,13 @@ See [native display and USB bring-up](docs/PANEL.md), [deployment history](docs/
 
 ## Optional Wi-Fi pairing over USB
 
-Pairing and a TLS connection were observed. Matt later reported recurring drops in another room. USB remains preferred. Pair only with authorization. The panel stores credentials in unencrypted flash. Use hidden prompts and a separate IoT network that can reach the host. Keep the host key registry private.
+Pairing and a TLS connection were observed. The owner later reported recurring drops in another room. USB remains preferred. Pair only with authorization. The panel stores credentials in unencrypted flash. Use hidden prompts and a separate IoT network that can reach the host. Keep the host key registry private.
 
-1. Allow the panel through the PC firewall, limited to its address: `sudo ufw allow from <panel-ip> to 192.168.7.40 port 18406 proto tcp`.
+1. Allow the panel through the PC firewall, limited to its address: `sudo ufw allow from <panel-ip> to <host-ip> port 18406 proto tcp`, replacing the placeholders.
 2. After confirming the bridge owns the port, stop that service for pairing: `systemctl --user stop kitbox-profile-device.service`.
-3. From this directory run `node firmware/host/pair.mjs /dev/serial/by-id/usb-1a86_USB_Single_Serial_<id>-if00 192.168.7.40` and type the Wi-Fi name and password.
+3. From this directory run `node firmware/host/pair.mjs /dev/serial/by-id/usb-1a86_USB_Single_Serial_<id>-if00 "$KITBOX_HOST_IP"` and type the Wi-Fi name and password.
 4. Wait for the panel to be detected, then tap the version text, then **Wi-Fi**. When the button says **Pairing**, press Enter. The window lasts 120 seconds and lives only in RAM.
-5. After "Paired", restart the bridge with `KITBOX_TLS_PORT=18406` added to its environment. The first active transport keeps control while frames stay fresh. Use power without USB data to isolate Wi-Fi.
+5. After "Paired", restart the bridge with `KITBOX_TLS_PORT=18406` and the private `KITBOX_LAN_SUBNET` in its environment. The first active transport keeps control while frames stay fresh. Use power without USB data to isolate Wi-Fi.
 
 The Wi-Fi button reads **Online** only when the panel has an address. A wrong password shows **Bad password** until you pair again. Each pairing creates a new device key in `~/.config/kitbox/devices.json`; failed attempts are marked revoked. Details: [plan](docs/plans/2026-12-15-wifi-portability.md) and [deployment record](docs/DEPLOYMENT.md).
 

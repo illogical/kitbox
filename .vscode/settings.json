@@ -1,3 +1,3 @@
 {
-    "cmake.sourceDirectory": "/home/matt/dev/projects/kitbox/firmware"
+    "cmake.sourceDirectory": "${workspaceFolder}/firmware"
 }

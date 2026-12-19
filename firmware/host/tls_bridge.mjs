@@ -1,6 +1,7 @@
 import tls from 'node:tls';
 import {lookupKey} from './pairing.mjs';
 import {panelLink} from './link.mjs';
+import {inConfiguredLan} from './network.mjs';
 
 // Mutual authentication comes from a per-device TLS pre-shared key, so there are
 // no certificates and no clock. DHE keeps traffic secret if a key later leaks.
@@ -12,7 +13,7 @@ const MAX_LINE=48,MAX_CLIENTS=4,IDLE_MS=10000;
 // Opt-in listener, never reachable from an HTTP route. The caller supplies the
 // same snapshot and brief sources used for the USB path.
 export function startTlsBridge({port,bind,snapshot,briefFor=null,keyFor=lookupKey,tickMs=750,now=Date.now}){
- if(bind!=='127.0.0.1'&&!/^192\.168\.7\.\d{1,3}$/.test(bind))throw Error('Expected loopback or a 192.168.7.x address');
+ if(bind!=='127.0.0.1'&&!inConfiguredLan(bind))throw Error('Expected loopback or an address in KITBOX_LAN_SUBNET');
  const live=new Map();
  const server=tls.createServer({
   ciphers:CIPHERS,minVersion:'TLSv1.2',maxVersion:'TLSv1.2',

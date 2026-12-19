@@ -11,14 +11,14 @@ opt-in, speaker feedback and the paired USB bridge.
 
 Do not silently enable the microphone, record or transmit samples, start a
 browser microphone, reset the device, interrupt the bridge, install packages
-or flash firmware. Each physical test and release requires Matt's separate
-approval. If shutdown is uncertain or AUDIO FAULT appears, ask Matt to
+or flash firmware. Each physical test and release requires the owner's separate
+approval. If shutdown is uncertain or AUDIO FAULT appears, ask the owner to
 disconnect **all** power; do not claim the microphone is off or automatically
 restart it.
 
 ## Current evidence and limitations
 
-- 0.3T was independently read back; Matt heard Back and confirmed the sound
+- 0.3T was independently read back; the owner heard Back and confirmed the sound
   toggle. The microphone spectrum physically responded on 0.3, not yet
   requalified on 0.3T. A stationary block counter alone is not proof of DMA
   shutdown. The bridge heartbeat is not proof of audio state.
@@ -106,7 +106,7 @@ bridge, fresh private backup covering all affected sectors, verify rollback
 bytes, independently read back an app-only write, and restore the same
 pairing even on failure. No full flash, eFuse, partition-table or OTA writes.
 
-With Matt present and people nearby informed, use **explicit ordered taps**:
+With the owner present and people nearby informed, use **explicit ordered taps**:
 
 1. Cold boot: verify OFF and stationary block count for 10 seconds. With
    consent tap MIC OFF once, verify MIC ON and an advancing counter. Do not

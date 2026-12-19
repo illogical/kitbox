@@ -4,7 +4,7 @@
 
 ## Evidence and hypotheses
 
-[Deployment history](../DEPLOYMENT.md) records an app-only flash, readback, USB pairing, Wi-Fi join and an established TLS-PSK connection while USB was active. Matt later observed recurring disconnects in a nearby room. The interval, exact status shown, power source and failing layer are unknown. Weak signal is one hypothesis.
+[Deployment history](../DEPLOYMENT.md) records an app-only flash, readback, USB pairing, Wi-Fi join and an established TLS-PSK connection while USB was active. The owner later observed recurring disconnects in a nearby room. The interval, exact status shown, power source and failing layer are unknown. Weak signal is one hypothesis.
 
 - `firmware/main/kb_link.h` gives the first active transport a claim until four seconds of silence. Connecting USB alone does not force a handover. `panel.c` also expires displayed state after four seconds without updates and announces READY every second.
 - `firmware/host/link.mjs` stops sending frames after four seconds without READY. `tls_bridge.mjs` normally ticks every 750 ms and closes on ten seconds without input, write backpressure or revoked identity. The firmware TLS reader also closes after ten seconds without incoming bytes.

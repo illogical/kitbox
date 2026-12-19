@@ -4,7 +4,7 @@ The same KitBox panel is available at `/` and `/panel`. On the current LAN previ
 
 The mic starts at **MIC OFF**. Tap it to switch the spectrum to generated samples, or press M with the panel focused. Select **Enable browser sound** to hear the click, attention, reply and failure cues. Tap the version or press I with the panel focused to open Settings and mute them. Enter activates Dismiss or Back when available.
 
-[Open the LAN panel](http://192.168.7.40:18404/) · [USB design](PANEL.md) · [Recovery review](RECOVERY-REVIEW.md)
+Open the configured LAN panel · [USB design](PANEL.md) · [Recovery review](RECOVERY-REVIEW.md)
 
 ## Historical 0.2 walkthrough
 
@@ -36,15 +36,15 @@ npm install --prefix "$OUT/compat" --ignore-scripts --no-audit --no-fund binarye
 make test-lab
 make test
 # Run with the LAN preview up as needed, and keep loopback 18405 free for the fixture:
-node firmware/host/verify.mjs
+KITBOX_PRESENCE_BRIDGE_URL="http://$KITBOX_HOST_IP:18404/presence" node firmware/host/verify.mjs
 python3 -B firmware/host/observer_test.py
 ```
 
-`make panel-lab` builds, tests and embeds the WASM. `make test-lab` also builds the Linux renderer and tests KB2 over a private pseudo-terminal. Restart the intended preview after packaging; HTML is loaded on startup. Do not set KITBOX_SERIAL for the browser lab. The network listener is still unauthenticated and restricted to 192.168.7.x; use only on a trusted LAN.
+`make panel-lab` builds, tests and embeds the WASM. `make test-lab` also builds the Linux renderer and tests KB2 over a private pseudo-terminal. Restart the intended preview after packaging; HTML is loaded on startup. Do not set KITBOX_SERIAL for the browser lab. The network listener is still unauthenticated and restricted to the configured LAN subnet; use only on a trusted LAN.
 
 ## Verified results
 
 - WebAssembly: input rejection, pointer bounds, real LVGL event handling, duplicate suppression, animation, diagnostics and stale-state handling. WASM SHA-256 `18f82072e31966d6c4a9c00c6e143283f87afe64a28f87c36ac1628b1b0b39d8`.
 - Real paired status through a private Node instance and PTY, simulated LVGL touch, receipt back to `/presence`, then heartbeat expiry. Separate KB2 fixture went over a PTY and two taps produced one matching receipt.
 - Chromium on the LAN URL: Brief, Seen, Panel check, Back, intentional overflow rejection, valid local draft with zero network requests, Replay working → result, Unplug → offline and Live → working. Local and served HTML SHA-256 `ee6ef223387ba824c6f5a198d3eace3fe10521ebf2463074523651a34feb51c6`.
-- User-facing acceptance on Matt's other PC and actual device remain separate. See [build and layout evidence](RECOVERY-REVIEW.md).
+- User-facing acceptance on the owner's other PC and actual device remain separate. See [build and layout evidence](RECOVERY-REVIEW.md).

@@ -2,7 +2,7 @@
 
 > **For Hermes:** Use subagent-driven-development skill to implement this plan task-by-task. Use the requested Codex CLI worker for the isolated trial, not a second nested worker.
 
-**Goal:** Make a 480 × 480 panel that tells Matt when to glance back at the desktop, without mistaking connectivity for activity.
+**Goal:** Make a 480 × 480 panel that tells the owner when to glance back at the desktop, without mistaking connectivity for activity.
 
 **Architecture:** Compare the existing dot-field preview with a clock-first demo driven by synthetic events. Keep transport, hardware and real permissions outside the demo. This proposal does not replace [the checklist](../TASKS.md) or authorize the [compile milestone](handoffs/CURRENT.md).
 

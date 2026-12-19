@@ -2,24 +2,24 @@
 
 ## Talk local meter · 2026-12-18
 
-With Matt’s approval, built the conversation ripple update, enabled local metering in the private preview environment and restarted the Talk user service. The installed service was active. Verified owner rejection for a missing identity, served assets, same-origin mic policy, meter capability and available presence via the loopback proxy fixture. Browser tests used synthetic audio. Remove `KITBOX_LOCAL_METER` and restart the preview to disable microphone access.
+With the owner’s approval, built the conversation ripple update, enabled local metering in the private preview environment and restarted the Talk user service. The installed service was active. Verified owner rejection for a missing identity, served assets, same-origin mic policy, meter capability and available presence via the loopback proxy fixture. Browser tests used synthetic audio. Remove `KITBOX_LOCAL_METER` and restart the preview to disable microphone access.
 
 ## Talk wave refinement · 2026-12-18
 
-Matt authorized publishing the wave, local dismissal and idle label refinements. Rebuilt the web client and restarted only the Talk preview service. The unit was active. Verified the served HTML, JS and CSS against the tested build and checked the available presence feed using the local proxy fixture. Owner review of this animation on a physical client is pending.
+The owner authorized publishing the wave, local dismissal and idle label refinements. Rebuilt the web client and restarted only the Talk preview service. The unit was active. Verified the served HTML, JS and CSS against the tested build and checked the available presence feed using the local proxy fixture. Owner review of this animation on a physical client is pending.
 
 ## Talk real presence preview · 2026-12-18
 
-Matt authorized the real presence release. Rebuilt the web workspace and added the verified bridge URL and owner identity to the existing private preview environment. Restarted only `kitbox-web-preview.service`. Local authenticated-proxy fixtures verified the actual bridge snapshot on HTTP and through the WebSocket, with state quiet, observer connection all, tracking limited and zero active observations. Missing/wrong identity and the tagged host's HTTPS request returned 403. Microphone and camera denial remained in effect. All three user services (Talk, Hermes and the bridge) reported active. Owner-originated HTTPS access and a real Working → Reply ready transition require client confirmation. Rollback is described in the [web README](../web/README.md).
+The owner authorized the real presence release. Rebuilt the web workspace and added the verified bridge URL and owner identity to the existing private preview environment. Restarted only `kitbox-web-preview.service`. Local authenticated-proxy fixtures verified the actual bridge snapshot on HTTP and through the WebSocket, with state quiet, observer connection all, tracking limited and zero active observations. Missing/wrong identity and the tagged host's HTTPS request returned 403. Microphone and camera denial remained in effect. All three user services (Talk, Hermes and the bridge) reported active. Owner-originated HTTPS access and a real Working → Reply ready transition require client confirmation. Rollback is described in the [web README](../web/README.md).
 
 ## Talk web simulation · 2026-12-18
 
-With Matt’s release approval, rebuilt the new-conversation simulation using `pnpm build` from `web/` and restarted only `kitbox-web-preview.service` with user systemd. The service was active. Talk briefly returned 502 during startup, then served the verified assets over HTTPS. Chromium confirmed HTTP 200, microphone and camera denial, and a simulated tap to start, Listening and tap to end. Physical client review is pending. No firmware or bridge changes.
+With the owner’s release approval, rebuilt the new-conversation simulation using `pnpm build` from `web/` and restarted only `kitbox-web-preview.service` with user systemd. The service was active. Talk briefly returned 502 during startup, then served the verified assets over HTTPS. Chromium confirmed HTTP 200, microphone and camera denial, and a simulated tap to start, Listening and tap to end. Physical client review is pending. No firmware or bridge changes.
 
 ## Wi-Fi portability · 2026-12-16 · paired, TLS connection observed
 
-Pairing over USB completed with Matt typing the credentials. Observed: the
-panel joined Wi-Fi (192.168.7.42) and holds an established TLS-PSK connection to
+Pairing over USB completed with the owner typing the credentials. Observed: the
+panel joined Wi-Fi (<panel-ip>) and holds an established TLS-PSK connection to
 the bridge on 18406 while USB stays active. Two problems found and fixed:
 opening the serial port can restart the panel and close the RAM-only pairing
 window (`pair.mjs` now opens the port first and asks you to open the window
@@ -31,7 +31,7 @@ the panel's DHCP address; a router reservation is advised.
 ### Header update
 
 
-Second write the same day, with Matt's approval, replaced the first Wi-Fi image
+Second write the same day, with the owner's approval, replaced the first Wi-Fi image
 to fix the title: "Hermes connected" overlapped the version, so the header is
 now "KIT" plus a status dot (mint healthy, amber limited, pink no Hermes, gray
 offline). Two fresh offline builds matched (1,609,712 bytes, SHA-256
@@ -41,11 +41,11 @@ secure boot and encryption were re-confirmed; a fresh backup of [0, 0x290000)
 matched the previous readback and the prior prefix. The app-only write at
 0x100000 verified and the independent readback matched. The original bridge
 command was restored and `/presence` reported USB linked. Private evidence:
-`~/backups/esp32/ESP32-S3-Touch-LCD-4B/wifi-KzT2Ma6x/`. On-screen header not
-yet confirmed by Matt. The first-flash record below is otherwise still accurate
+`<private-backup-directory>/`. On-screen header not
+yet confirmed by the owner. The first-flash record below is otherwise still accurate
 (its hash is superseded).
 
-Matt authorized package 6. With only the verified project bridge stopped, the
+The owner authorized package 6. With only the verified project bridge stopped, the
 ESP32-S3, 16 MB flash and disabled secure boot and flash encryption were
 confirmed. A fresh private backup of [0, 0x290000) matched the previous 0.5
 post-write readback byte for byte over its length. Two offline builds matched
@@ -54,62 +54,62 @@ the layout rehearsal matched the stock table. An app-only write at 0x100000
 with esptool 5.7.0 verified, and an independent readback matched. The original
 bridge command was restored and `/presence` reported USB linked. NVS at 0x9000
 holds vendor data and is untouched until pairing. Private evidence:
-`~/backups/esp32/ESP32-S3-Touch-LCD-4B/wifi-XR5u9IyB/` (`before.bin` and the 0.5
+`<private-backup-directory>/` (`before.bin` and the 0.5
 rollback slot). Observed on hardware: boot and USB link only. Unverified: screen
 layout, pairing, Wi-Fi join, TLS handshake, wrong-password recovery, power cycle
 in another room. Rollback means rewriting the saved 0.5 slot, with approval.
 
 ## Profile observer 0.5 · 2026-12-16 · live panel confirmed
 
-Before flashing, Matt confirmed real Working to Reply ready on the installed
+Before flashing, the owner confirmed real Working to Reply ready on the installed
 0.3T firmware through the profile bridge. The board matched the recorded
 ESP32-S3 revision, 16 MiB flash, and security settings. A fresh capture
 through `0x1ec000` matched the verified 0.3T readback and stock bytes in
 the additional affected sectors. The 0.3T rollback binary matched the
 live app bytes. The saved OTA selection was erased as expected for factory
 boot. Private capture and logs are in
-`~/backups/esp32/ESP32-S3-Touch-LCD-4B/profile-kb4.WSwCsxs3/`.
+`<private-backup-directory>/`.
 
 Wrote only the 964,608-byte 0.5 app at `0x100000`, SHA-256
 `1443281fe36430223d4e169a158e41c206eee8428f3fbb6b30a0090985eec879`.
 An independent readback matched every app byte and confirmed the pre-app
 region was unchanged. After reset the panel announced KB1, KB3 and KB4 READY.
 `kitbox-profile-device.service` now owns USB and serves the same LAN URL.
-Matt confirmed 0.5 on screen, Working to Reply ready, and Settings/Back.
+The owner confirmed 0.5 on screen, Working to Reply ready, and Settings/Back.
 Cold power cycling, USB unplug/reconnect, restart during a live turn,
 speaker/mute, and physical microphone shutdown were not requalified.
 
 ## Speaker fix 0.3T · 2026-12-14 · physical sound confirmed
 
-The corrected candidate was independently built twice: 790336 bytes, SHA-256 `3f37d97055144d8c500abda856f11d9b902b1a54c20eb03f40f6732a4576641a`. Host tests, native LVGL touch tests and offline app-only layout rehearsal passed. After separate approval, reconnected-device identification and security matched; a fresh backup through 0x1c1000 matched the complete 0.3S post-write readback. The previously working 0.3 rollback bytes also matched their independent readback. Private evidence is in `~/backups/esp32/ESP32-S3-Touch-LCD-4B/speaker-0.3t-BvU0Ph3f/`.
+The corrected candidate was independently built twice: 790336 bytes, SHA-256 `3f37d97055144d8c500abda856f11d9b902b1a54c20eb03f40f6732a4576641a`. Host tests, native LVGL touch tests and offline app-only layout rehearsal passed. After separate approval, reconnected-device identification and security matched; a fresh backup through 0x1c1000 matched the complete 0.3S post-write readback. The previously working 0.3 rollback bytes also matched their independent readback. Private evidence is in `<private-backup-directory>/`.
 
-Only the app at 0x100000 was written, retaining flash settings. Independent readback matched all app bytes and unchanged pre-app flash. The original paired LAN bridge was restored; repeated USB-linked checks confirm heartbeat. Matt heard the demo cue after opening Panel check and tapping Back and confirmed the SOUND ON/OFF toggle works. The physical version label remains unconfirmed; microphone shutdown was not tested. No microphone recording or physical rollback was attempted.
+Only the app at 0x100000 was written, retaining flash settings. Independent readback matched all app bytes and unchanged pre-app flash. The original paired LAN bridge was restored; repeated USB-linked checks confirm heartbeat. The owner heard the demo cue after opening Panel check and tapping Back and confirmed the SOUND ON/OFF toggle works. The physical version label remains unconfirmed; microphone shutdown was not tested. No microphone recording or physical rollback was attempted.
 
 ## Speaker test 0.3S · 2026-12-14 · superseded after fault
 
-Two matching offline builds produced a 790272-byte app with SHA-256 `47078de6c17ae13b1b0efa59923ccdac2c91f4fe4b47724248def664952272c5`. After authorization, the live chip and security checks matched the board; a fresh sector-aligned backup through 0x1c1000 matched the original pre-app data, the previously verified 0.3 app, erased padding and the original newly affected sectors. Private evidence is in `~/backups/esp32/ESP32-S3-Touch-LCD-4B/speaker-0.3s-qj2y05yj/`. The prior 0.3 app is available for a separately approved rollback; no physical restore was attempted.
+Two matching offline builds produced a 790272-byte app with SHA-256 `47078de6c17ae13b1b0efa59923ccdac2c91f4fe4b47724248def664952272c5`. After authorization, the live chip and security checks matched the board; a fresh sector-aligned backup through 0x1c1000 matched the original pre-app data, the previously verified 0.3 app, erased padding and the original newly affected sectors. Private evidence is in `<private-backup-directory>/`. The prior 0.3 app is available for a separately approved rollback; no physical restore was attempted.
 
-Wrote only the app at 0x100000, retaining flash settings. An independent readback matched all 790272 app bytes and confirmed the pre-app region remained unchanged. The original paired LAN bridge was restored; repeated USB-linked checks confirm heartbeat. Matt saw 0.3S and, after touching controls, AUDIO FAULT; no sound was heard. Toggle behavior and microphone shutdown remain unverified. No microphone recording was made.
+Wrote only the app at 0x100000, retaining flash settings. An independent readback matched all 790272 app bytes and confirmed the pre-app region remained unchanged. The original paired LAN bridge was restored; repeated USB-linked checks confirm heartbeat. The owner saw 0.3S and, after touching controls, AUDIO FAULT; no sound was heard. Toggle behavior and microphone shutdown remain unverified. No microphone recording was made.
 
 Offline investigation found that 0.3S sets the amplifier pin level before setting its direction. The TCA9554 expander driver rejects setting an input pin's level; its default is input. This is a credible speaker fault cause, though the exact on-device fault path was not captured. The installed 0.3T fix preloads the output latch low before enabling output, preserving the other pins; a more realistic fake reproduces the old failure. The speaker and sound toggle were subsequently confirmed on 0.3T.
 
 ## Spectrum 0.3 · 2026-12-14 · installed, physical microphone response confirmed
 
-Two offline jobs `panel-nkhcp9ho` and `panel-5c88gycn` matched manifests, dependencies, loader, OTA initializer, table and app. Rehearsal matched stock geometry. Checked chip, 16 MiB, encryption and secure boot separately. Private directory `~/backups/esp32/ESP32-S3-Touch-LCD-4B/spectrum-8sQNjeZw/`: `before.bin` covers [0,0x1b8000), not full flash. Entire pre-app region matched stock; previous 0.2 app matched archived readback, old padding erased and additional sectors matched stock. For future updates size the prefix to include both releases rounded up to sectors. Rollback app remains `install-OwuQ2CbG/kitbox_panel.bin` (0.2). No restore attempted.
+Two offline jobs `panel-nkhcp9ho` and `panel-5c88gycn` matched manifests, dependencies, loader, OTA initializer, table and app. Rehearsal matched stock geometry. Checked chip, 16 MiB, encryption and secure boot separately. Private directory `<private-backup-directory>/`: `before.bin` covers [0,0x1b8000), not full flash. Entire pre-app region matched stock; previous 0.2 app matched archived readback, old padding erased and additional sectors matched stock. For future updates size the prefix to include both releases rounded up to sectors. Rollback app remains `<private-backup-directory>/kitbox_panel.bin` (0.2). No restore attempted.
 
-App-only write at 0x100000, final erased sector ends 0x1b7fff. Independent readback of 751056 bytes matched SHA-256 `9141cdde750687929c77862c0a9218887f3b6e11e54cb3014e24124489876f51`. First boot capture did not show READY; subsequent 115200 probe did. Reattached USB bridge, verified linked repeatedly. Never infer physical mic function from the heartbeat. Matt confirmed live microphone response and liked the visualization. Still check hum vs hiss, MIC OFF and a stationary block count for 10 seconds in version diagnostics. This is not a measured DMA shutdown test. If MIC FAULT or stuck stopping, disconnect power; no automatic restart.
+App-only write at 0x100000, final erased sector ends 0x1b7fff. Independent readback of 751056 bytes matched SHA-256 `9141cdde750687929c77862c0a9218887f3b6e11e54cb3014e24124489876f51`. First boot capture did not show READY; subsequent 115200 probe did. Reattached USB bridge, verified linked repeatedly. Never infer physical mic function from the heartbeat. The owner confirmed live microphone response and liked the visualization. Still check hum vs hiss, MIC OFF and a stationary block count for 10 seconds in version diagnostics. This is not a measured DMA shutdown test. If MIC FAULT or stuck stopping, disconnect power; no automatic restart.
 
-**First physical release: 0.2, 2026-12-14.** Matt confirmed the display matched the web preview, the wave animated, the version was visible and Seen changed to Tapped. That proves local touch; it is not by itself a browser receipt. Still check Panel check → Back, LAN receipt, cold boot, unplug and real turn transitions separately. No microphone initialized by this release.
+**First physical release: 0.2, 2026-12-14.** the owner confirmed the display matched the web preview, the wave animated, the version was visible and Seen changed to Tapped. That proves local touch; it is not by itself a browser receipt. Still check Panel check → Back, LAN receipt, cold boot, unplug and real turn transitions separately. No microphone initialized by this release.
 
 ## What actually worked
 
-- Waveshare ESP32-S3-Touch-LCD-4B, ESP32-S3 silicon v0.2, 16 MiB flash, 8 MB PSRAM; PCB revision not read. Existing WCH USB adapter, owner-approved serial access and application replacement. [Original recovery review](RECOVERY-REVIEW.md) describes the pre-install state, not today's contents. Matt accepted verified private local backups for this demo. Three matching full reads and a separate original factory partition; no physical restore trial.
-- Rootless offline build per [build guide](BUILD.md). Two matching 0.2 images. SHA-256 `fd4df5b879a4799028ba201cfeccc88817abddefdc6b6c6377152fe9fc8b5090`. Private archive `~/backups/esp32/ESP32-S3-Touch-LCD-4B/install-OwuQ2CbG/` contains `kitbox_panel.bin`, `readback.bin`, `before.bin` (prefix only) and `write.log`. Keep outside Git, HTTP, AgentVault and builds.
+- Waveshare ESP32-S3-Touch-LCD-4B, ESP32-S3 silicon v0.2, 16 MiB flash, 8 MB PSRAM; PCB revision not read. Existing WCH USB adapter, owner-approved serial access and application replacement. [Original recovery review](RECOVERY-REVIEW.md) describes the pre-install state, not today's contents. The owner accepted verified private local backups for this demo. Three matching full reads and a separate original factory partition; no physical restore trial.
+- Rootless offline build per [build guide](BUILD.md). Two matching 0.2 images. SHA-256 `fd4df5b879a4799028ba201cfeccc88817abddefdc6b6c6377152fe9fc8b5090`. Private archive `<private-backup-directory>/` contains `kitbox_panel.bin`, `readback.bin`, `before.bin` (prefix only) and `write.log`. Keep outside Git, HTTP, AgentVault and builds.
 - Before write, read first 0x101000 bytes at 921600 and compare with original including loader, table, OTA state and factory header. Original boot log did not name the active slot. Wrote only the application at 0x100000 at 460800 using esptool 5.7.0 with original flash mode/size/frequency retained. Erased sectors 0x100000–0x1b0fff only. esptool verified the hash. Five `KB1 READY` messages after reset. Separate 921600 readback of all 723472 app bytes matched `cmp` and SHA-256. No full erase, loader, partition, OTA, Xiaozhi or eFuse operation. No claim of full post-install flash comparison.
 
 ## Observer device preflight
 
-The [LAN preview](http://192.168.7.40:18404/) and physical panel have shown
+The LAN preview and physical panel have shown
 real turn activity from the profile observer. The current live pilot
 observes turns only; tools and prompts are off.
 The [current handoff](plans/handoffs/CURRENT.md) records the verified offline
@@ -153,7 +153,7 @@ cmp "$APP" "$RUN/readback.bin"
 sha256sum "$RUN/readback.bin"
 ```
 
-4. Confirm normal boot via repeated `KB1 READY` at 115200 8N1. No concurrent readers. From the repo root, use the profile bridge environment described in the [Hermes setup guide](../integrations/hermes/README.md#enable-live-presence-on-another-hermes-agent), then start only one LAN server with the approved device path, e.g. `KITBOX_SERIAL="${PORT:?}" node server.mjs 192.168.7.40`. Verify `stty -F "$PORT" speed` reports 115200. Repeated [presence checks](http://192.168.7.40:18404/presence) should show USB linked. Re-identify the adapter and ACL after unplugging.
+4. Confirm normal boot via repeated `KB1 READY` at 115200 8N1. No concurrent readers. From the repo root, use the profile bridge environment described in the [Hermes setup guide](../integrations/hermes/README.md#enable-live-presence-on-another-hermes-agent), configure `KITBOX_HOST_IP` and `KITBOX_LAN_SUBNET` privately, then start only one LAN server with the approved device path, e.g. `KITBOX_SERIAL="${PORT:?}" node server.mjs "$KITBOX_HOST_IP"`. Verify `stty -F "$PORT" speed` reports 115200. Repeated presence checks should show USB linked. Re-identify the adapter and ACL after unplugging.
 5. Verify LCD orientation, version, animation, diagnostics/Back, Working → Reply, Seen → Tapped and dashboard USB receipt in the same state, plus expiry after stopping just the bridge. Record hardware vs simulated results separately. Update [checklist](TASKS.md) and [handoff](plans/handoffs/CURRENT.md). No automatic rollback from factory. On mismatch or boot failure, retain evidence, stop the bridge and review the previous app and current data for compatibility. Only restore after explicit approval; prefer the previous validated app at its verified offset over full flash restoration, which overwrites settings. Never erase or alter security settings to troubleshoot.
 
 References: [Waveshare](https://www.waveshare.com/wiki/ESP32-S3-Touch-LCD-4B) · [esptool](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/esptool/basic-commands.html) · [USB protocol](PANEL.md).

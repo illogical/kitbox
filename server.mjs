@@ -1,5 +1,6 @@
 import {startPanel} from './firmware/host/serial.mjs';
 import {startTlsBridge} from './firmware/host/tls_bridge.mjs';
+import {inConfiguredLan} from './firmware/host/network.mjs';
 import {connectObserver,publicPresence,publicProfilePresence} from './observer.mjs';
 import {connectProfileObserver} from './profile-observer.mjs';
 import {createServer} from 'node:http';
@@ -13,7 +14,7 @@ export async function check(probe=fetch,usb=adapter()){
 }
 if(import.meta.main){
  const bind=process.argv[2]??'127.0.0.1';
- if(bind!=='127.0.0.1'&&!/^192\.168\.7\.\d{1,3}$/.test(bind))throw Error('Expected loopback or a 192.168.7.x address');
+ if(bind!=='127.0.0.1'&&!inConfiguredLan(bind))throw Error('Expected loopback or an address in KITBOX_LAN_SUBNET');
  const agent=['Kit','Developer','Planner'].includes(process.env.KITBOX_AGENT)?process.env.KITBOX_AGENT:'Kit';
  const provider=process.env.KITBOX_PRESENCE_PROVIDER??'none';
  if(provider==='sqlite'||(provider==='none'&&process.env.KITBOX_SESSION))
@@ -40,7 +41,7 @@ if(import.meta.main){
  catch(err){if(err.code!=='ENOENT')throw err}
  createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('Permissions-Policy','microphone=(), camera=()');
- if(req.headers.host!==`${bind}:${port}`||(bind!=='127.0.0.1'&&!req.socket.remoteAddress.startsWith('192.168.7.'))||req.method!=='GET'){res.writeHead(403).end();return}
+ if(req.headers.host!==`${bind}:${port}`||(bind!=='127.0.0.1'&&!inConfiguredLan(req.socket.remoteAddress))||req.method!=='GET'){res.writeHead(403).end();return}
  if(req.url==='/'||req.url==='/panel'){
   if(!nativePage){
    res.writeHead(503,{'Content-Type':'text/plain; charset=utf-8'})

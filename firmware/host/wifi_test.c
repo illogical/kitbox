@@ -68,7 +68,7 @@ static const char *PSK = "KB5 PSK 6e6f742d612d7265616c2d70617373"; // synthetic
 static const char *ID = "KB5 ID 0123456789abcdef";
 static const char *KEY =
     "KB5 KEY 00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"; // synthetic
-static const char *HOST = "KB5 HOST 192.168.7.40 18406";
+static const char *HOST = "KB5 HOST 192.0.2.40 18406";
 
 static void pair_cases(void) {
   wifi_pair p = {0};
@@ -111,7 +111,7 @@ static void pair_cases(void) {
       "KB5 SSID 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
       "KB5 PSK 6162636465666", "KB5 PSK 61626364656667",
       "KB5 ID 0123456789ABCDEF", "KB5 ID 0123456789abcde",
-      "KB5 KEY 00", "KB5 HOST 192.168.7.40", "KB5 HOST 192.168.7.40 80",
+      "KB5 KEY 00", "KB5 HOST 192.0.2.40", "KB5 HOST 192.0.2.40 80",
       "KB5 HOST 256.1.1.1 2000", "KB5 HOST 0.0.0.0 2000", "KB5 HOST 1.2.3 2000",
       "KB5 HOST 1.2.3.4 70000", "KB5 HOST 1.2.3.4 2000 ", "KB5 FOO", "KB5 ",
   };

@@ -1,5 +1,7 @@
 # KitBox · project checklist
 
+- [ ] Before public publication, sanitize Git history and author metadata, then review the exact publication snapshot and ignored artifacts. LAN deployments must receive the private `KITBOX_LAN_SUBNET` setting before restart.
+
 [Current handoff](plans/handoffs/CURRENT.md) · [Acceptance criteria](SPECIFICATION.md) · [Agent instructions](../AGENTS.md)
 
 Check off work only with evidence. USB presence and web voice can progress independently. Keep the Waveshare connected by USB for device development. The web app must also work without a panel.
@@ -13,7 +15,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ## 2 · [Web workspace and first coding session](plans/2026-12-18-web-stack.md)
 
-- [x] Agree on the web stack, installable PWA and Blue-Omarchy hosting alongside Hermes.
+- [x] Agree on the web stack, installable PWA and the host hosting alongside Hermes.
 - [x] Scaffold the strict TypeScript pnpm workspace with React/Vite, Fastify, shared Zod contracts, Vitest and Playwright. See the [web README](../web/README.md).
 - [x] Prove a simulated chat selection, delegated call and hangup with independent presence. Typecheck, Vitest, build and Chromium/Firefox scenarios passed. Commands and fixture boundaries are recorded in the [web README](../web/README.md).
 - [ ] Run the WebKit fixture scenarios on a compatible host with the required browser libraries.
@@ -28,23 +30,23 @@ Check off work only with evidence. USB presence and web voice can progress indep
 ## 3 · Private web application
 
 - [ ] Connect the authenticated HTTP and WebSocket adapters. Keep Panel Lab isolated and leave USB ownership with the existing bridge.
-- [x] Install an enabled systemd user service for the Talk simulation. Verify Matt’s lingering and Tailscale daemon boot startup, and the local backend after replacement. See the [web README](../web/README.md).
+- [x] Install an enabled systemd user service for the Talk simulation. Verify the owner’s lingering and Tailscale daemon boot startup, and the local backend after replacement. See the [web README](../web/README.md).
 - [x] Update Hermes Webapp's public URL to the dedicated Tailscale Service and verify the HTTPS login page, unauthenticated API rejection and Host validation.
 - [ ] Verify Talk and Hermes from an authorized client after a real reboot. Package the working live adapter in its own service once the voice proof passes.
 - [ ] Configure private Tailscale HTTPS and verify owner-only access, origin checks and credential isolation.
 - [x] Implement [live profile presence](plans/2026-12-18-web-presence.md) independently of call state. Verify the actual bridge through HTTP and WebSocket, plus fixture loss, recovery and expiry.
-- [x] Matt confirmed Talk access and supplied a Reply ready screenshot after the Hermes upgrade.
+- [x] The owner confirmed Talk access and supplied a Reply ready screenshot after the Hermes upgrade.
 - [ ] Verify Working → Reply ready for each intended Hermes route separately.
 
 ## 4 · Conversation experience
 
 - [x] Publish outward Start and inward End ripples plus local mic level feedback during simulated calls. Verify with generated tones and silence.
-- [ ] Check sensitivity, permission prompts and release on Matt’s phone in a real room.
+- [ ] Check sensitivity, permission prompts and release on the owner’s phone in a real room.
 
 - [x] Animate the dotted surface during work, let the owner dismiss Reply ready locally and remove visible idle voice labels.
 
 - [x] Prototype one New conversation / End conversation button, independent dotted presence and compact simulation controls. Defer history to a future list view.
-- [x] Matt approved the redesigned simulation and requested live presence before voice. Physical phone layout qualification remains open.
+- [x] The owner approved the redesigned simulation and requested live presence before voice. Physical phone layout qualification remains open.
 - [ ] Show permission, connecting, listening, thinking, speaking, interruption and error states. Keep approvals in Hermes.
 - [ ] Verify natural barge-in, explicit hangup, late permissions, dropped connections, backgrounding and competing calls. Release input and playback on end.
 
@@ -59,7 +61,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 ## Parallel · [Wi-Fi diagnostics](plans/2026-12-18-wifi-diagnostics.md)
 
 - [x] Implement USB pairing, durable credentials and TLS-PSK. Flash and independently verify the app. Observe pairing, join and TLS with USB active. See [portability evidence](plans/2026-12-15-wifi-portability.md).
-- [ ] Time-box a comparison of transport expiry, TLS events and observer health against Matt’s recurring nearby-room disconnects. Add private diagnostics only where needed.
+- [ ] Time-box a comparison of transport expiry, TLS events and observer health against the owner’s recurring nearby-room disconnects. Add private diagnostics only where needed.
 - [ ] If unresolved, assess RSSI and disconnect telemetry. Record the likely layer, evidence and a fix or decision to park. Keep USB primary.
 
 ## Deferred · hardware and expansion
@@ -73,13 +75,13 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ## Later · speaker feedback
 - [ ] Prove a short, original, subtle button sound on the speaker without changing microphone privacy or the existing spectrum. First review the shared I2S ownership and amplifier/codec power path; the vendor speaker helper also starts RX. Test errors, rapid taps and responsiveness without touching hardware; separately approve any firmware deployment and listening test. Start quiet and provide a way to silence feedback.
-- [x] Speaker test 0.3S produced AUDIO FAULT and no audible sound. Corrected 0.3T installed and independently read back; paired bridge restored and USB linked. Matt heard the demo cue on Back and confirmed SOUND ON/OFF works. Demo cue is gated to mic OFF; the temporary toggle resets to ON on reboot. Physical mic-off gating and mic stop remain unverified. See [deployment evidence](DEPLOYMENT.md).
+- [x] Speaker test 0.3S produced AUDIO FAULT and no audible sound. Corrected 0.3T installed and independently read back; paired bridge restored and USB linked. The owner heard the demo cue on Back and confirmed SOUND ON/OFF works. Demo cue is gated to mic OFF; the temporary toggle resets to ON on reboot. Physical mic-off gating and mic stop remain unverified. See [deployment evidence](DEPLOYMENT.md).
 - [ ] Compare the [button click](../sounds/button-click.wav) with the [speaker demo](../sounds/speaker-demo.wav) at low volume on the current build with approval.
 - [ ] Only if panel audio resumes, verify MIC OFF and compare private near/normal-seat recordings at the same gain and phrase. Explicit local start/stop and consent; no unattended capture, automatic upload or repository storage.
 
 ## Later · 0.4 [Outcome Briefs](plans/2026-12-14-outcome-briefs.md)
 - [ ] First review: prove one explicitly authored, expiring two-line result and one receipt on a PTY. No live bridge change.
-- [ ] Later: test private turn correlation and opt-in local producer, then separately confirm physical Seen with Matt. No firmware change expected.
+- [ ] Later: test private turn correlation and opt-in local producer, then separately confirm physical Seen with the owner. No firmware change expected.
 
 ## Later · [Audio and settings](plans/2026-12-14-audio-settings.md)
 - [ ] Explore an accessible, normally hidden volume slider for speaker feedback and alerts, including a way to silence them.
@@ -93,8 +95,8 @@ Check off work only with evidence. USB presence and web voice can progress indep
 - [x] Pin ESP-IDF image and Waveshare input blobs. Test rootless preflight and source staging.
 - [x] Establish project docs, build helper and repeatable handoff.
 - [x] Preserve the original factory demo partition separately. Verified checksum and full-image reconstruction in RAM only; physical restore untested.
-- [x] Matt accepted temporary verified local recovery on Omarchy for this demo. No off-host copy required.
-- [x] Matt confirmed display, animated wave and Seen → Tapped. Captured [deployment procedure](DEPLOYMENT.md).
+- [x] The owner accepted temporary verified local recovery on Omarchy for this demo. No off-host copy required.
+- [x] The owner confirmed display, animated wave and Seen → Tapped. Captured [deployment procedure](DEPLOYMENT.md).
 - [x] Git history established, including 0.3 checkpoint `05c9af5`.
 - [ ] Agree separately on private GitHub and Forgejo mirroring.
 
@@ -109,7 +111,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 - [x] Test two-line KB2 brief over PTY and in LVGL WebAssembly. Check duplicate taps, wide glyph rejection, heartbeat loss and mobile sizing.
 - [x] Confirm two independent offline builds match byte-for-byte, including generated application, loader, OTA initialization and table. No upload.
-- [x] Matt approved replacing the demo factory app with KitBox. Preserve loader, partition table, OTA metadata, Xiaozhi and user data. Never use the full generated deployment.
+- [x] The owner approved replacing the demo factory app with KitBox. Preserve loader, partition table, OTA metadata, Xiaozhi and user data. Never use the full generated deployment.
 - [x] Physical preflight: esptool 5.7.0 confirmed ESP32-S3 v0.2, 8 MB PSRAM, 16 MB flash, secure boot and encryption disabled. Fresh 16,777,216-byte read matched the original exactly. Hard-reset after read, no writes.
 - [x] 0.2 app-only deployment at 0x100000: 723,472 bytes verified by esptool and independent full app readback. Physical KB1 READY received; LAN bridge linked via USB.
 - [ ] Verify Panel check / Back, USB Seen receipt on LAN and working → reply transition separately.
@@ -117,7 +119,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 ### Compile and recovery review
 - [x] Compile shared LVGL screen on host and verify live-state → virtual serial → touch → browser receipt. See [Panel](PANEL.md).
 - [x] Compile the KitBox app via `make build-panel` and inspect hardware-specific build outputs.
-- [x] Confirm the image download and disk cost with Matt. Run `make pull`; verify version and architecture.
+- [x] Confirm the image download and disk cost with the owner. Run `make pull`; verify version and architecture.
 - [x] Run `make build-demo`; record target, component versions, lockfile, hashes, log and memory budget. Compare generated offsets with original layout. No serial.
 - [x] Confirm repeatability with a fresh build directory; record whether offline resolution works. [Evidence](ESP32-BUILD-2026-12-14.md)
 - [x] Design Kit’s own partition and recovery strategy. Never assume the vendor demo preserves the two applications.
@@ -126,7 +128,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 - [x] Implement native v0.2 in `firmware/`: touch navigation, Kit status, version and diagnostics; no mic or Wi-Fi initialization. Compile and review before separate flash approval.
 - [ ] Test touch corners, readability, reboot and power stability on hardware after approval.
 - [x] Single-session LAN Live pilot: verified active turn, browser disconnect/recovery and replayed completion.
-- [x] Matt confirmed real turn start and completion. Preview 03 recent activity and loss/recovery checked in browser.
+- [x] The owner confirmed real turn start and completion. Preview 03 recent activity and loss/recovery checked in browser.
 - [ ] Verify session changes and interruptions with live turns.
 - [x] Implement the offline [profile-wide observer](plans/2026-12-15-hermes-profile-observer.md): retain observations in plugin memory, recover the bridge by snapshot, and show verified concurrent work even under Limited coverage.
 - [x] Verify isolated Live overlap and bridge restart, Replay Dismiss in WASM and JS, and native KB4 over a private PTY. Rehearse setup/update/removal in temporary profiles.
@@ -140,7 +142,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ### Audio v0.3 evidence and follow-up
 - [x] Sound Lab: handle missing WebAssembly with a packaged JavaScript renderer. Verify first-frame RGB565 equality and touch with `make test-lab`.
-- [x] [Sound Lab 0.3](plans/2026-12-14-local-mic-waveform.md): shared RMS + 16-band FFT, simulated input, touch and offline tests. Matt confirmed real microphone response and approved the mirrored dotted spectrum style.
+- [x] [Sound Lab 0.3](plans/2026-12-14-local-mic-waveform.md): shared RMS + 16-band FFT, simulated input, touch and offline tests. The owner confirmed real microphone response and approved the mirrored dotted spectrum style.
 - [x] Observe same-turn lease renewal for long quiet turns; reject stale and expired activity. Deployed host bridge only.
 - [x] Simplify to automatic spectrum preview, test interrupted reads, partial starts and failed stops with fake RX, compare two builds and verify 0.3 app-only [deployment](DEPLOYMENT.md) by readback and linked USB.
 - [ ] For spoken replies, consider driving the visualizer from outgoing playback samples, not sound picked up by the microphone; show input and output states honestly.

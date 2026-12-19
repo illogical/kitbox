@@ -7,7 +7,7 @@ Panel Lab simulates the panel. KitBox Web is a separate planned application for 
 
 ## KitBox Web acceptance · planned
 
-- **Hosting.** Follow the [web architecture](plans/2026-12-18-web-stack.md). Run the production build on Blue-Omarchy independently of Panel Lab. Confirm service recovery after reboot and continued USB presence.
+- **Hosting.** Follow the [web architecture](plans/2026-12-18-web-stack.md). Run the production build on the host independently of Panel Lab. Confirm service recovery after reboot and continued USB presence.
 - **Installation.** Support normal tabs and standalone PWA launch on compatible devices. Opening or resuming the app never starts a call. Keep private responses out of persistent caches. Apply updates between calls.
 - **Access.** Serve privately over Tailscale HTTPS. Allow only the authorized owner and Kit profile. Keep provider credentials on the host. Use the ChatGPT subscription through Hermes and report refusal or exhausted quota without a paid fallback.
 - **Conversation.** Create a fresh Kit chat on each explicit start. Defer history and resume. Route recent context, requests, corrections and results only to that chat. Keep approvals in Hermes. Do not let a second device silently take over.
@@ -21,7 +21,7 @@ Panel Lab simulates the panel. KitBox Web is a separate planned application for 
 |---|---|---|
 | Host preview (current) | Loopback GET `/status` returns booleans `login` (302 to local login path) and `usb` (matching serial adapter filename). No serial open. | No host info implies unknown, not idle. Demo controls never issue approvals or capture audio. |
 | Live pilot | Optional read-only paired Hermes session metadata; `/presence` returns sanitized timing and labels only. | Live is distinct from demos and login checks. Waveform opens the six newest result labels and turn offsets only. Unknown clears history. Stale or unavailable → unknown, never assumed idle. Normal stop is not task success. |
-| Spectrum 0.3 | Physical local mic FFT or muted dotted wave. The shared browser panel at `/` and `/panel` shows generated samples when its mic toggle is on. | Real response confirmed by Matt. Stop, disconnect and fault handling need separate evidence. No audio sent to host. |
+| Spectrum 0.3 | Physical local mic FFT or muted dotted wave. The shared browser panel at `/` and `/panel` shows generated samples when its mic toggle is on. | Real response confirmed by the owner. Stop, disconnect and fault handling need separate evidence. No audio sent to host. |
 | [Panel Lab 0.2](PANEL-LAB-0.2.md) | Actual LVGL C rendered via WebAssembly. Historical walkthrough only: Brief, Replay, Live, Unplug. | Local drafts use 2 printable ASCII lines, each 1–36 characters and ≤420px. No raw chat data. Seen never authorizes anything. |
 | Native panel | Local demo states, touch controls and version information. | Boots without a network. A paired panel may rejoin Wi-Fi. Legible text plus icon, not color alone. |
 | Profile presence | [Profile observer](plans/2026-12-15-hermes-profile-observer.md) retains observed activity in plugin memory and restores the bridge by snapshot plus ordered changes. | Show verified work even when coverage is Limited. Separate bridge and observer reachability from activity. Withdraw stale sources only. Standing by never asserts idle. No old cues on reconnect. |
