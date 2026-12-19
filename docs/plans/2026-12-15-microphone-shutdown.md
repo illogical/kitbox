@@ -1,7 +1,6 @@
 # KitBox · microphone shutdown verification and hardening
 
-**Priority:** first, before additional audio or wireless work.  
-**Status:** researched plan, not an implementation or permission to access hardware.
+**Deferred · 2026-12-18.** Physical microphone power-down is optional hardware qualification. It does not block USB presence, wireless diagnostics or [browser voice](2026-12-18-web-voice.md). Preserve existing local capture controls and fault handling. No shutdown result or authorization to record is implied.
 
 ## Goal and boundaries
 

@@ -2,6 +2,10 @@
 
 [Tasks](TASKS.md) are commitments; this page is not. When an experiment earns a place, define an acceptance test and move it there.
 
+## Web ideas beyond the first call
+
+The [web interface](plans/2026-12-18-web-interface.md) starts with one conversation toggle, Kit chat selection and profile presence. On larger screens explore an optional transcript from Hermes, recent outcomes, elapsed time and an audio route check. Keep details collapsible on phones. Evaluate a separate mute button, push-to-talk, wake words and additional agents only after real use. Keep the retro experiments below focused on the Waveshare.
+
 ## Personality
 Kit is the assistant nickname. KitBox is the device. The angled white enclosure and black bezel in the product photo suggest a miniature desktop stereo. Treat the pictured UI as advertising, not evidence of firmware features. Think of the friendly voice in a late-night drive, a 90s hi-fi display and the satisfaction of assembling a kit. A warm amber scan across a segmented display could mark a **confirmed** task start. Test it against a quiet clock face at room distance. Reserve actual spectrum bars for measured input, never pretend to listen. The nickname is not a configured wake word.
 

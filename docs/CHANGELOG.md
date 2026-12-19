@@ -1,8 +1,20 @@
 # KitBox · changelog
 
-## 2026-12-16 — Wi-Fi portability, offline work (not flashed)
+## 2026-12-18 — Web implementation handoff
 
-Implemented the offline parts of the [Wi-Fi portability plan](plans/2026-12-15-wifi-portability.md): pure Wi-Fi state machine, UART-only pairing parser, one-active-transport rule, durable KitBox-owned NVS storage, a TLS-PSK firmware client, a host pairing CLI with a private device registry, an opt-in TLS-PSK bridge (`KITBOX_TLS_PORT`), a credential guard test, and a Settings "Wi-Fi" button that opens a 120 s pairing window. The header now shows only "KIT" and a status dot when healthy (mint); problems spell out a short reason ("KIT / OFFLINE", "NO HERMES", "LIMITED") instead of the long "Hermes connected" text that overlapped the version. The Panel Lab preview shows both; a flash is needed for the physical panel. Design change: TLS-PSK replaces certificate pinning (no certificates or clock). Two offline builds matched: 1,609,664 bytes, SHA-256 `2326a08d4933289b5276721f2117f3c5a2bbf1f6988bdffe69606e0193b18408`. `make test` passes. No flash, serial, radio or credential use; hardware acceptance and a forget gesture remain.
+Documented the [agreed stack](plans/2026-12-18-web-stack.md), installable PWA, simulated first milestone and independent systemd deployment on Blue-Omarchy. No application code or service changes.
+
+## 2026-12-18 — USB presence and browser voice direction
+
+Added [agent instructions](../AGENTS.md) and plans for [web voice](plans/2026-12-18-web-voice.md), [responsive design](plans/2026-12-18-web-interface.md) and [wireless diagnostics](plans/2026-12-18-wifi-diagnostics.md). Matt reported intermittent Wi-Fi drops in a nearby room. USB is preferred. Hardware voice and physical microphone shutdown testing are deferred. Documentation only.
+
+## 2026-12-16 — Wi-Fi deployment follow-up
+
+After the offline work below, both app-only writes were independently verified. The later header build supersedes the initial image. USB pairing, network join and TLS connectivity with USB active were observed. See [deployment evidence](DEPLOYMENT.md) for limits and recovery details.
+
+## 2026-12-16 — Wi-Fi portability, offline phase
+
+Implemented the offline parts of the [Wi-Fi portability plan](plans/2026-12-15-wifi-portability.md): pure Wi-Fi state machine, UART-only pairing parser, one-active-transport rule, durable KitBox-owned NVS storage, a TLS-PSK firmware client, a host pairing CLI with a private device registry, an opt-in TLS-PSK bridge (`KITBOX_TLS_PORT`), a credential guard test, and a Settings "Wi-Fi" button that opens a 120 s pairing window. The header now shows only "KIT" and a status dot when healthy (mint); problems spell out a short reason ("KIT / OFFLINE", "NO HERMES", "LIMITED") instead of the long "Hermes connected" text that overlapped the version. Physical deployment followed in the separate step above. Design change: TLS-PSK replaces certificate pinning (no certificates or clock). Two offline builds matched: 1,609,664 bytes, SHA-256 `2326a08d4933289b5276721f2117f3c5a2bbf1f6988bdffe69606e0193b18408`. `make test` passes. This offline phase excluded hardware access. Full hardware acceptance and a forget gesture remain open.
 
 ## 2026-12-14 — 0.3T speaker fix installed
 

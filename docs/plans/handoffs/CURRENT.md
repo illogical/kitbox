@@ -1,10 +1,27 @@
 # KitBox · current handoff
 
-**2026-12-16 EST · 0.5 installed on the Waveshare; Matt confirmed live Working to Reply ready and Settings/Back.** Last physically confirmed speaker release: 0.3T. Last physically confirmed microphone/spectrum release: 0.3, Git `05c9af5` on main. Matt likes the animation; preserve it. Kit = assistant; KitBox = device/project. Checkout `~/dev/projects/kitbox` on Omarchy. No old conversation required.
+**2026-12-18 · USB presence display and planned KitBox Web.** Kit is the assistant. KitBox is the project and Waveshare. Begin with [AGENTS.md](../../../AGENTS.md) and [tasks](../../TASKS.md). Preserve staged, unstaged and untracked work.
 
-## Start the next thread here
+## Next coding session · KitBox Web
 
-**Hermes profile observer: live LAN preview and 0.5 device confirmed.**
+Start with the [approved stack and implementation sequence](../2026-12-18-web-stack.md). Blue-Omarchy is the deployment target alongside Hermes and Panel Lab. There is no `web/` workspace yet. Node 26.13.1 was available at planning time. Neither pnpm nor Corepack was on the shell PATH. Check tooling before installing anything.
+
+Create the isolated pnpm workspace and prove a simulated Kit chat → call → delegated result → hangup flow. Follow the [voice plan](../2026-12-18-web-voice.md) for the live proof and the [responsive PWA plan](../2026-12-18-web-interface.md) for the full UI. Keep the existing bridge running. No hardware work is required for the web session.
+
+## Independent device work
+
+- Keep USB-C to the Hermes mini PC as the preferred setup. With device authorization, confirm the active transport, header, reconnect, cold boot and bridge recovery. Opening serial can reset the panel. Check the current service owner first.
+- Keep [Wi-Fi diagnostics](../2026-12-18-wifi-diagnostics.md) short and independent. Matt reported recurring drops in a nearby room. The underlying cause is unknown. The first active transport retains control while fresh, even if USB is subsequently attached.
+- [Physical microphone shutdown](../2026-12-15-microphone-shutdown.md) and [panel voice](../2026-12-16-live-voice.md) are deferred. Preserve the local spectrum animation and controls. Browser voice uses the client device.
+
+## Latest recorded deployment
+
+The [Wi-Fi deployment](../../DEPLOYMENT.md) supersedes the 0.5 image. Two app-only writes were verified on December 16, most recently the 1,609,712-byte header update. USB pairing, Wi-Fi join and TLS with USB active were observed. Sustained wireless-only operation and the final physical header remain unconfirmed. Keep private rollback evidence outside Git.
+
+Matt confirmed Working → Reply ready and Settings/Back on 0.5. Last confirmed speaker release was 0.3T and microphone/spectrum release was 0.3. Do not carry those results forward to later builds without testing.
+
+## Earlier observer evidence · 2026-12-16
+
 The plugin retains bounded observations and sends v3 replacement snapshots
 and ordered changes to the opt-in bridge. The continuation fixed independent
 publisher budgets and an ineffective assembly timeout, added negotiated KB4
@@ -37,9 +54,9 @@ the app-only change across 236 sectors. Before writing, the device capture
 matched the known-good 0.3T readback and erased OTA selection.
 
 Tombstones and recently seen stream epochs are bounded, not an audit log.
-The main Hermes gateway now runs the turn-only profile observer via a
-temporary systemd launcher override. The existing LAN URL is served by
-`kitbox-profile-device.service`, which also owns the USB panel. Matt confirmed that the LAN preview showed live
+At the observer pilot, the main Hermes gateway ran the turn-only profile observer via a
+temporary systemd launcher override. The LAN URL was served by
+`kitbox-profile-device.service`, which also owned the USB panel. Matt confirmed that the LAN preview showed live
 Hermes activity on December 16; a follow-up `/presence` check showed a finished
 turn with the observer connected and coverage Limited. The client route was
 not recorded, so this is not separate Webapp or Discord qualification. The
@@ -53,21 +70,12 @@ covers the verified 0.3T fallback, app-only write and independent readback,
 KB4 boot handshake, and Matt's physical 0.5 checks. Physical reconnect,
 live bridge restart, and audio checks are still open.
 
-Keep the [microphone shutdown](../2026-12-15-microphone-shutdown.md) and
-[Wi-Fi portability](../2026-12-15-wifi-portability.md) plans separate.
-Wi-Fi offline work (packages 1–5) is implemented and compile-verified but
-uncommitted and never flashed; its [implementation status](../2026-12-15-wifi-portability.md#implementation-status)
-lists what remains (hardware acceptance, a forget gesture, unverified TLS handshake).
-Do not assume a fault or frozen counter proves microphone shutdown. Preserve
-the paired bridge, microphone privacy and spectrum. [Outcome Briefs](../2026-12-14-outcome-briefs.md)
-remains a later option.
-
 ## Evidence and limits
 
 - The [Hermes observer pilot](../../../integrations/hermes/README.md) describes both providers. Qualify Webapp, Discord, Desktop and agent cron separately. Tools and prompts are off in the live pilot; script-only jobs bypass agent turns. Tap the version for Settings and **Mute sound**. Dismiss applies to the panel card only.
 
-- Waveshare ESP32-S3-Touch-LCD-4B, 480 × 480. Original dotted wave when muted; local tap for 16-band FFT, no recording, streaming or remote activation. Matt verified physical response, not calibration, stop latency, power cycling or fault recovery. Confirm mute counters before further audio work. Version opens diagnostics. Seen is a receipt, never approval.
-- [Deployment & rollback](../../DEPLOYMENT.md): two matching offline builds, app-only readback, USB linked. Local recovery copies accepted. Keep backups private. No further flash, reset, serial takeover, mic recording, Wi-Fi, installs or publishing implied. No root AGENTS.md without separate approval.
-- [LAN panel](http://192.168.7.40:18404/) · [presence](http://192.168.7.40:18404/presence). Live shows coarse profile-wide activity on the trusted LAN; Replay runs synthetic events. The updated header says **Live · Hermes connected**; coverage is still visible under **Details**. The browser change needs a preview restart, and the physical header change needs a new flash. Neither is covered by the earlier 0.5 deployment. See the [Panel Lab guide](../../PANEL-LAB-0.2.md).
+- Waveshare ESP32-S3-Touch-LCD-4B, 480 × 480. Original dotted wave when muted; local tap for 16-band FFT, no recording, streaming or remote activation. Matt verified physical response, not calibration, stop latency, power cycling or fault recovery. Version opens diagnostics. Seen is a receipt, never approval.
+- [Deployment & rollback](../../DEPLOYMENT.md): two matching offline builds, app-only readback, USB linked. Local recovery copies accepted. Keep backups private. No further flash, reset, serial takeover, mic recording, Wi-Fi, installs or publishing implied.
+- [LAN panel](http://192.168.7.40:18404/) · [presence](http://192.168.7.40:18404/presence). Live shows coarse profile-wide activity on the trusted LAN; Replay runs synthetic events. The latest firmware build includes the KIT header and status dot. Verify the actual running preview independently. See the [Panel Lab guide](../../PANEL-LAB-0.2.md).
 - The paired fallback reads one explicit session. Never silently rebind or print session identifiers. Check metadata only. `server.mjs` does not yet supply `briefFor`; KB2 parsing and receipts were exercised on a PTY, not verified as real physical summaries. Plain “Reply ready” is not proof of success.
-- Run `git status -sb`, `git log -2 --oneline`, `make test`; see [lab setup](../../PANEL-LAB-0.2.md) for `make test-lab` (old walkthrough superseded). Inspect staged and unstaged changes; preserve Matt’s edits. [Checklist](../../TASKS.md) is authoritative; [spec](../../SPECIFICATION.md), [history](../../CHANGELOG.md), [mic plan](../2026-12-14-local-mic-waveform.md) and [ideas](../../BRAINSTORM.md) for detail. Voice, wireless, Hermes profiles and routing are deferred.
+- See [acceptance criteria](../../SPECIFICATION.md), [history](../../CHANGELOG.md) and [future ideas](../../BRAINSTORM.md).

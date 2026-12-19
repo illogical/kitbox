@@ -1,12 +1,6 @@
 # KitBox · Wi-Fi onboarding and portable bridge implementation plan
 
-**Priority:** after [microphone shutdown](2026-12-15-microphone-shutdown.md)
-has been verified or its remaining risk explicitly accepted.  
-**Status:** offline work (packages 1–5) is implemented and compile-verified; see
-[Implementation status](#implementation-status). Matt approved all offline code,
-tests, docs and compile-only builds on 2026-12-16 without further prompts. Still
-needing explicit approval: any flash or serial access to the board, real Wi-Fi
-credentials, eFuse changes, dependency downloads and a real LAN listener.
+**Optional · 2026-12-18.** Prefer USB. The [deployment record](../DEPLOYMENT.md) confirms pairing and TLS with USB active. Matt reported periodic disconnects in another room. Follow the [bounded diagnostic plan](2026-12-18-wifi-diagnostics.md) before further portability work. Historical approvals do not carry forward.
 
 ## Goal
 
@@ -104,17 +98,12 @@ One rule set for every package:
 | 3 Guard and USB pairing | Done: `scripts/test_secrets.py`, `pairing.mjs`, `pair.mjs` (private registry, hidden prompt, PTY tests), `wifi_pair.h` (UART-only, 120 s window). |
 | 4 TLS-PSK bridge | Done on the host (`tls_bridge.mjs`, opt-in `KITBOX_TLS_PORT`, tests). Firmware client in `wifi_esp.c`, `kb_link.h` one-active-transport rule in `main.c`. |
 | 5 Durable storage | Implemented in `wifi_esp.c`: own `kitbox` NVS namespace, CRC-checked single blob, never erases NVS. `wifi_esp_forget()` exists but has **no UI gesture yet**. |
-| 6 Hardware acceptance | In progress. Image (1,609,712 bytes, SHA-256 `f7ff2ab8…225d`) flashed app-only and readback-verified; pairing and Wi-Fi tests pending with Matt. |
+| 6 Hardware acceptance | In progress. Image (1,609,712 bytes, SHA-256 `f7ff2ab8…225d`) flashed app-only and readback-verified; USB pairing, Wi-Fi join and TLS connectivity observed. Sustained room-to-room reliability remains open. |
 | 7 Record results | Done for offline work. |
 
 Compile check: two offline builds gave identical bytes, 1,609,664 bytes (SHA-256
 `2326a08d…8408`; the header-fix rebuild is 1,609,712 bytes, `f7ff2ab8…225d`), up from 964,608 and well inside the 5 MB slot; no warnings in
-KitBox sources. **Not hardware-tested.** Known unverified points: the panel's
-mbedTLS handshake against the Node server (`ECDHE-PSK-AES128-CBC-SHA256`), and a
-wrong password may surface as a 4-way handshake timeout, which the firmware treats
-as a bad password and stops retrying until re-paired. Settings gets a
-"Wi-Fi: <status>" button that opens the pairing window; the layout has not been
-checked on the screen.
+KitBox sources. **Remaining checks.** Verify sustained wireless-only delivery, loss and recovery, cold boot and wrong-password behavior. A four-way handshake timeout can appear as a bad password and stop retries. The final on-screen layout still needs explicit confirmation.
 
 ## Work packages
 
@@ -146,7 +135,7 @@ Update [TASKS](../TASKS.md) and the [handoff](handoffs/CURRENT.md). Docs only.
 3. Generate the host certificate or key and device credential locally; store them
    privately outside the repository; document rotation and revocation.
 
-### 4 · Authenticated mTLS bridge
+### 4 · Authenticated TLS-PSK bridge
 1. Transport-neutral line source in firmware; `esp-tls` client with pinned host
    certificate and client credential. Host: separate opt-in `node:tls` listener on
    the trusted LAN address, authenticating the client before reading frames. Do not

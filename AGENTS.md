@@ -1,0 +1,27 @@
+# Working on KitBox
+
+Kit is the assistant running in Hermes. KitBox is the project and its Waveshare ESP32-S3-Touch-LCD-4B. Prefer USB for the physical 480 × 480 presence display. The planned KitBox Web app owns live conversations on the user's phone, tablet or computer. Panel Lab remains the firmware simulator.
+
+## Start a session
+
+1. Run `git status -sb`. Inspect both `git diff` and `git diff --cached`, plus relevant untracked plans. Preserve the user's edits and staging choices.
+2. Read the [current handoff](docs/plans/handoffs/CURRENT.md), [priorities](docs/TASKS.md) and relevant [acceptance criteria](docs/SPECIFICATION.md). Follow the linked plan for the task. Prefer dated deployment evidence over old plans when they disagree. Verify live state separately.
+3. For device, serial, bridge, audio, flash or recovery work, read the [device skill](.github/skills/kitbox-device/SKILL.md) and [deployment checklist](docs/DEPLOYMENT.md). Past approvals, paths and build artifacts may be stale.
+
+## Know the boundaries
+
+- **Presence** flows from the [Hermes observer](integrations/hermes/README.md) through a private socket to the Node bridge and panel. Use sanitized snapshots. Keep profile coverage, link health, turn outcome and call state distinct. Limited coverage can show real work. Missing data never proves idle. Seen and Dismiss grant no authority.
+- **Panel** code lives in `firmware/main`, host adapters and simulator in `firmware/host`. Keep one LVGL owner and bounded queues. Preserve the dotted wave, local spectrum, touch and sound controls. Keep slow networking off the display path.
+- **KitBox Web** is planned for Blue-Omarchy alongside Hermes and Panel Lab. Start with the [agreed stack and coding handoff](docs/plans/2026-12-18-web-stack.md). Keep the strict TypeScript and pnpm workspace under `web/`. Use React and Vite for the installable client and a separate Fastify service for private access.
+- **Web voice** follows the [web voice plan](docs/plans/2026-12-18-web-voice.md). Keep chat access and microphone permission separate from the existing LAN preview in `server.mjs`. Preserve Hermes authentication and approvals. Never expose provider credentials or send conversation content through presence.
+- **Hardware** is shared. Opening serial can reset the board. Check ownership before use. Obtain applicable authorization before taking over the bridge, accessing serial, resetting, changing wireless settings, installing dependencies or capturing speech. A build request does not authorize deployment.
+- **Deployment** requires explicit release-specific approval. Follow the [build](docs/BUILD.md), [recovery](docs/RECOVERY-REVIEW.md) and deployment procedures for repeat builds, fresh private backups, app-only writes and independent readback. Never run generated full-flash commands or assume rollback.
+- Keep secrets, backups, recordings, session identifiers and private chat data out of Git and logs. Never enable unattended capture. Physical mic power-down testing is deferred. Preserve existing local stop and fault handling.
+
+## Validate and hand off
+
+- Documentation changes → `python3 -B scripts/check_docs.py` and `git diff --check`. Review new files separately.
+- Web changes → once scaffolded, run `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e` from `web/`. Use fixtures for automated tests. Report live verification separately.
+- Host, protocol or firmware changes → `TMPDIR=/tmp make test` from the repository root. Use Node.js 26 for the existing host tools.
+- Shared panel changes → also follow [Panel Lab setup](docs/PANEL-LAB-0.2.md) and run `make test-lab`. Report missing prerequisites. Use synthetic inputs and private PTYs for offline work.
+- Keep [tasks](docs/TASKS.md) and the handoff current after meaningful changes. Record releases in [deployment history](docs/DEPLOYMENT.md). Distinguish simulations, successful builds, readback and user-confirmed behavior. Leave unverified checks open.
