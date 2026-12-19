@@ -104,11 +104,11 @@ One rule set for every package:
 | 3 Guard and USB pairing | Done: `scripts/test_secrets.py`, `pairing.mjs`, `pair.mjs` (private registry, hidden prompt, PTY tests), `wifi_pair.h` (UART-only, 120 s window). |
 | 4 TLS-PSK bridge | Done on the host (`tls_bridge.mjs`, opt-in `KITBOX_TLS_PORT`, tests). Firmware client in `wifi_esp.c`, `kb_link.h` one-active-transport rule in `main.c`. |
 | 5 Durable storage | Implemented in `wifi_esp.c`: own `kitbox` NVS namespace, CRC-checked single blob, never erases NVS. `wifi_esp_forget()` exists but has **no UI gesture yet**. |
-| 6 Hardware acceptance | Not started; needs approval. |
+| 6 Hardware acceptance | In progress. Image (1,609,712 bytes, SHA-256 `f7ff2ab8…225d`) flashed app-only and readback-verified; pairing and Wi-Fi tests pending with Matt. |
 | 7 Record results | Done for offline work. |
 
 Compile check: two offline builds gave identical bytes, 1,609,664 bytes (SHA-256
-`2326a08d…8408`), up from 964,608 and well inside the 5 MB slot; no warnings in
+`2326a08d…8408`; the header-fix rebuild is 1,609,712 bytes, `f7ff2ab8…225d`), up from 964,608 and well inside the 5 MB slot; no warnings in
 KitBox sources. **Not hardware-tested.** Known unverified points: the panel's
 mbedTLS handshake against the Node server (`ECDHE-PSK-AES128-CBC-SHA256`), and a
 wrong password may surface as a 4-way handshake timeout, which the firmware treats

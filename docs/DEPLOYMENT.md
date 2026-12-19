@@ -1,5 +1,48 @@
 # KitBox · app-only deployment record and repeat checklist
 
+## Wi-Fi portability · 2026-12-16 · paired, TLS connection observed
+
+Pairing over USB completed with Matt typing the credentials. Observed: the
+panel joined Wi-Fi (192.168.7.42) and holds an established TLS-PSK connection to
+the bridge on 18406 while USB stays active. Two problems found and fixed:
+opening the serial port can restart the panel and close the RAM-only pairing
+window (`pair.mjs` now opens the port first and asks you to open the window
+afterwards), and ufw blocked 18406 (added a rule limited to the panel address).
+Still unverified: data path with the USB cable unplugged, wrong-password
+recovery, router loss, cold power cycle in another room. The rule depends on
+the panel's DHCP address; a router reservation is advised.
+
+### Header update
+
+
+Second write the same day, with Matt's approval, replaced the first Wi-Fi image
+to fix the title: "Hermes connected" overlapped the version, so the header is
+now "KIT" plus a status dot (mint healthy, amber limited, pink no Hermes, gray
+offline). Two fresh offline builds matched (1,609,712 bytes, SHA-256
+`f7ff2ab84739dbdc9b12606c42229f1580b88fc8471ad18c706b0f623752225d`); the
+layout rehearsal matched the stock table. The chip, 16 MB flash and disabled
+secure boot and encryption were re-confirmed; a fresh backup of [0, 0x290000)
+matched the previous readback and the prior prefix. The app-only write at
+0x100000 verified and the independent readback matched. The original bridge
+command was restored and `/presence` reported USB linked. Private evidence:
+`~/backups/esp32/ESP32-S3-Touch-LCD-4B/wifi-KzT2Ma6x/`. On-screen header not
+yet confirmed by Matt. The first-flash record below is otherwise still accurate
+(its hash is superseded).
+
+Matt authorized package 6. With only the verified project bridge stopped, the
+ESP32-S3, 16 MB flash and disabled secure boot and flash encryption were
+confirmed. A fresh private backup of [0, 0x290000) matched the previous 0.5
+post-write readback byte for byte over its length. Two offline builds matched
+(1,609,664 bytes, SHA-256 `2326a08d4933289b5276721f2117f3c5a2bbf1f6988bdffe69606e0193b18408`);
+the layout rehearsal matched the stock table. An app-only write at 0x100000
+with esptool 5.7.0 verified, and an independent readback matched. The original
+bridge command was restored and `/presence` reported USB linked. NVS at 0x9000
+holds vendor data and is untouched until pairing. Private evidence:
+`~/backups/esp32/ESP32-S3-Touch-LCD-4B/wifi-XR5u9IyB/` (`before.bin` and the 0.5
+rollback slot). Observed on hardware: boot and USB link only. Unverified: screen
+layout, pairing, Wi-Fi join, TLS handshake, wrong-password recovery, power cycle
+in another room. Rollback means rewriting the saved 0.5 slot, with approval.
+
 ## Profile observer 0.5 · 2026-12-16 · live panel confirmed
 
 Before flashing, Matt confirmed real Working to Reply ready on the installed

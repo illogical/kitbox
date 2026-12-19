@@ -227,9 +227,10 @@ static void face(unsigned seconds) {
     note = "Waiting for fresh activity";
   }
   if (profile_panel) {
-    const char *label = state == '-' ? "KIT     Offline" :
-      profile_link == 'N' ? "KIT     Disconnected" : "KIT     Hermes connected";
-    lv_label_set_text(header, label);
+    // Healthy is just the dot; only exceptions spell out the reason.
+    const bool healthy = state != '-' && profile_link != 'N' && profile_tracking == 'C';
+    lv_label_set_text(header, state == '-' ? "KIT / OFFLINE" : profile_link == 'N' ? "KIT / NO HERMES" :
+                              healthy ? "KIT" : "KIT / LIMITED");
     if (state == '-') { headline = "Offline"; note = "Reconnecting..."; }
     else if (state == 'U') {
       headline = profile_link == 'N' ? "Waiting for Hermes" : "Standing by";
@@ -243,6 +244,8 @@ static void face(unsigned seconds) {
       profile_tracking != 'C' ? 0xffcd91 : MINT;
     lv_obj_set_style_bg_color(link_dot, lv_color_hex(link_color), 0);
     lv_obj_set_style_text_color(header, lv_color_hex(link_color), 0);
+    lv_obj_update_layout(header);
+    lv_obj_align_to(link_dot, header, LV_ALIGN_OUT_RIGHT_MID, 12, 1);
     lv_obj_clear_flag(link_dot, LV_OBJ_FLAG_HIDDEN);
   } else lv_obj_set_style_text_color(header, lv_color_hex(tint), 0);
   lv_label_set_text(title, headline);
@@ -587,8 +590,8 @@ void panel_init(void (*emit)(const char *)) {
   link_dot = lv_obj_create(screen);
   lv_obj_remove_style_all(link_dot);
   lv_obj_remove_flag(link_dot, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_set_size(link_dot, 7, 7);
-  lv_obj_set_pos(link_dot, 80, 36);
+  lv_obj_set_size(link_dot, 12, 12);
+  lv_obj_set_pos(link_dot, 100, 32);
   lv_obj_set_style_radius(link_dot, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_opa(link_dot, LV_OPA_COVER, 0);
   identity = text("KITBOX  0.5", 325, 28, &lv_font_montserrat_18, 0xb0c5c9);

@@ -10,6 +10,10 @@
 static uint16_t frame[480][480], scratch[480 * 40];
 static lv_indev_data_t point;
 static char input[KITBOX_PANEL_LINE];
+// Simulated Wi-Fi row so the lab shows the Settings button. No radio here.
+static const char *wifi_text = "Unpaired";
+static const char *wifi_status(void) { return wifi_text; }
+static void wifi_pair(void) { wifi_text = "Pairing"; }
 EXPORT("view") int view(void) { return panel_view(); }
 static uint32_t receipt;
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *src) {
@@ -43,6 +47,7 @@ EXPORT("begin") uint16_t *begin(void) {
   lv_indev_set_type(in, LV_INDEV_TYPE_POINTER);
   lv_indev_set_read_cb(in, pointer);
   panel_init(emit);
+  panel_wifi(wifi_status, wifi_pair);
   advance(90);
   advance(36);
   return &frame[0][0];

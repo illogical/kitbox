@@ -4,7 +4,7 @@
 
 **[Open the KitBox panel](http://192.168.7.40:18404/)** · [How to try it](docs/PANEL-LAB-0.2.md) · [Recovery review](docs/RECOVERY-REVIEW.md)
 
-**Today:** a 480 × 480 browser preview and a compile-only sandbox helper. The physical panel still runs its original software. No Wi-Fi password or microphone access is needed.
+**Today:** a 480 × 480 browser preview and a compile-only sandbox helper. The physical panel runs KitBox's observer firmware and can be paired to Wi-Fi (below). The preview needs no Wi-Fi password or microphone access.
 
 ## Try it on Omarchy
 
@@ -30,6 +30,18 @@ Follow the [observer setup guide](integrations/hermes/README.md#enable-live-pres
 ## Physical KitBox
 
 [Native display and USB bring-up](docs/PANEL.md) — shared LVGL code tested on a host framebuffer. The [0.2 builds](docs/RECOVERY-REVIEW.md) match. The table matches stock, but neither app slot is free. Deployment is not approved. No SDK or physical access required for host tests.
+
+## Wi-Fi pairing (one time, over USB)
+
+The panel keeps its Wi-Fi name, password and a private key in its own flash, so after pairing it rejoins on its own wherever it is plugged in. Secrets are typed at hidden prompts and never go through files, arguments, chat or Git. Use a separate IoT or guest network that allows the panel to reach this PC.
+
+1. Allow the panel through the PC firewall, limited to its address: `sudo ufw allow from <panel-ip> to 192.168.7.40 port 18406 proto tcp`.
+2. Stop whatever owns the cable: `systemctl --user stop kitbox-profile-device.service`.
+3. From this directory run `node firmware/host/pair.mjs /dev/serial/by-id/usb-1a86_USB_Single_Serial_<id>-if00 192.168.7.40` and type the Wi-Fi name and password.
+4. Wait for the panel to be detected, then tap the version text, then **Wi-Fi**. When the button says **Pairing**, press Enter. The window lasts 120 seconds and lives only in RAM.
+5. After "Paired", restart the bridge with `KITBOX_TLS_PORT=18406` added to its environment. A panel on USB keeps using USB; unplug the data cable to use Wi-Fi.
+
+The Wi-Fi button reads **Online** only when the panel has an address. A wrong password shows **Bad password** until you pair again. Each pairing creates a new device key in `~/.config/kitbox/devices.json`; failed attempts are marked revoked. Details: [plan](docs/plans/2026-12-15-wifi-portability.md) and [deployment record](docs/DEPLOYMENT.md).
 
 ## Develop
 
