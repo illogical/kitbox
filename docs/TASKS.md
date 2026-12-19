@@ -14,8 +14,9 @@ Check off work only with evidence. USB presence and web voice can progress indep
 ## 2 · [Web workspace and first coding session](plans/2026-12-18-web-stack.md)
 
 - [x] Agree on the web stack, installable PWA and Blue-Omarchy hosting alongside Hermes.
-- [ ] Scaffold the strict TypeScript pnpm workspace with React/Vite, Fastify, shared Zod contracts, Vitest and Playwright.
-- [ ] Prove a simulated chat selection, delegated call and hangup with independent presence. Document reproducible development and test commands.
+- [x] Scaffold the strict TypeScript pnpm workspace with React/Vite, Fastify, shared Zod contracts, Vitest and Playwright. See the [web README](../web/README.md).
+- [x] Prove a simulated chat selection, delegated call and hangup with independent presence. Typecheck, Vitest, build and Chromium/Firefox scenarios passed. Commands and fixture boundaries are recorded in the [web README](../web/README.md).
+- [ ] Run the WebKit fixture scenarios on a compatible host with the required browser libraries.
 
 ### Prove [Hermes web voice](plans/2026-12-18-web-voice.md)
 

@@ -1,0 +1,26 @@
+import { isIPv4 } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { createSimulation } from './simulation.js';
+
+// Live mode requires the authenticated Hermes adapter and private proxy setup.
+if (!process.argv.includes('--simulate')) {
+  console.error('Live KitBox Web is unavailable: the authenticated Hermes adapter is pending.');
+  process.exit(1);
+}
+const port = Number(process.env.KITBOX_WEB_PORT ?? 18407);
+const lanPreview = process.argv.includes('--lan-preview');
+const host = lanPreview ? process.env.KITBOX_LAN_PREVIEW_IP ?? '' : '127.0.0.1';
+const privateAddress = isIPv4(host) && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host);
+if (lanPreview && (!privateAddress || !process.argv.includes('--assets'))) {
+  console.error('LAN preview requires built fixture assets and KITBOX_LAN_PREVIEW_IP set to a private IPv4 address.');
+  process.exit(1);
+}
+const origin = `http://${host}:${lanPreview ? port : process.env.KITBOX_CLIENT_PORT ?? port}`;
+const assets = process.argv.includes('--assets')
+  ? fileURLToPath(new URL('../../client/dist/', import.meta.url)) : undefined;
+const app = await createSimulation({ origin, backendHost: `${host}:${port}`, assets });
+await app.listen({ host, port });
+console.log(`KitBox Web SIMULATION · ${origin}`);
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => { void app.close(); });
+}

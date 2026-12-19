@@ -2,11 +2,17 @@
 
 **2026-12-18 · USB presence display and planned KitBox Web.** Kit is the assistant. KitBox is the project and Waveshare. Begin with [AGENTS.md](../../../AGENTS.md) and [tasks](../../TASKS.md). Preserve staged, unstaged and untracked work.
 
-## Next coding session · KitBox Web
+## KitBox Web · first milestone implemented
 
-Start with the [approved stack and implementation sequence](../2026-12-18-web-stack.md). Blue-Omarchy is the deployment target alongside Hermes and Panel Lab. There is no `web/` workspace yet. Node 26.13.1 was available at planning time. Neither pnpm nor Corepack was on the shell PATH. Check tooling before installing anything.
+The isolated [web workspace](../../../web/README.md) follows the [approved stack and implementation sequence](../2026-12-18-web-stack.md). Node 26.13.1 and pnpm 10.30.3 were used. pnpm was installed temporarily under `/tmp/kitbox-web-tooling`, dependencies and a single lockfile are in the workspace. Frozen offline install succeeded from the temporary package store.
 
-Create the isolated pnpm workspace and prove a simulated Kit chat → call → delegated result → hangup flow. Follow the [voice plan](../2026-12-18-web-voice.md) for the live proof and the [responsive PWA plan](../2026-12-18-web-interface.md) for the full UI. Keep the existing bridge running. No hardware work is required for the web session.
+The React/Vite and Fastify harness supports fictional chat selection and creation, synthetic permission, call start/end, delegated fixture results, interruption, subscription quota refusal and separate sanitized presence. It reserves one call at a time, disposes late grants, releases input on control loss and leaves submitted fixture work to finish after hangup. No provider or microphone access exists in simulation. Plain production startup fails closed until the live adapter is ready.
+
+From `web/`, run `pnpm install --frozen-lockfile`, `pnpm dev` (http://127.0.0.1:5173), `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e`. See the README for the explicit built simulation command. For this session the temporary pnpm bin directory was added to PATH and Playwright used `PLAYWRIGHT_BROWSERS_PATH=/tmp/kitbox-web-browsers`.
+
+Typecheck, six Vitest tests and production artifact build passed. Built fixture startup, SPA navigation, missing API 404 and fail-closed live startup were checked. The Playwright suite passed all three scenarios each in Chromium and Firefox. WebKit could not launch on Omarchy because the downloaded Ubuntu fallback build needs legacy ICU and libxml2 libraries, among other runtime dependencies. Keep WebKit pending on a compatible host. No system libraries were installed. The unchanged root `TMPDIR=/tmp make test` suite also passed, including the 42 Node host tests.
+
+The installed Hermes CLI reported `v1.0.2+1608.g07ff4c2`; checkout matches the voice research. The Hermes gateway and existing KitBox device bridge reported active/running. The bridge listened on `192.168.7.40:18404`, and port 18407 had no TCP listener when inspected. Running Hermes API authentication, profile scope, entitlement and voice delegation remain unverified. Source findings and exact route names are in the web README. Next, follow the [voice plan](../2026-12-18-web-voice.md) for an authorized live proof before the [full responsive PWA](../2026-12-18-web-interface.md). Keep the USB bridge, firmware and Panel Lab independent.
 
 ## Independent device work
 

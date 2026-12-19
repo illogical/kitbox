@@ -1,0 +1,48 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { createSimulation } from './simulation.js';
+import type { FastifyInstance } from 'fastify';
+import type { ServerMessage } from '@kitbox/shared';
+
+const origin = 'http://127.0.0.1:5173';
+const headers = { host: '127.0.0.1:5173', origin };
+let app: FastifyInstance;
+afterEach(async () => { await app?.close(); });
+
+describe('fixture server', () => {
+  it('rejects foreign host, missing origin and wrong origin', async () => {
+    app = await createSimulation({ origin });
+    expect((await app.inject({ url: '/api/chats' })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/chats', headers: { host: headers.host } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/chats', headers: { ...headers, origin: 'https://wrong.invalid' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/chats', headers })).statusCode).toBe(201);
+    await expect(app.injectWS('/events', { headers: { host: headers.host } })).rejects.toThrow();
+    await expect(app.injectWS('/events', { headers: { ...headers, origin: 'https://wrong.invalid' } })).rejects.toThrow();
+    expect((await app.inject({ url: '/api/chats', headers })).json()).toHaveLength(3);
+  });
+  it('rejects competing calls, preserves delegated work after hangup, and scopes results', async () => {
+    const simulation = await createSimulation({ origin, resultDelay: 100 });
+    app = simulation;
+    await app.ready();
+    const first = await simulation.injectWS('/events', { headers });
+    const second = await simulation.injectWS('/events', { headers });
+    const messages: ServerMessage[] = [];
+    const other: ServerMessage[] = [];
+    first.on('message', raw => messages.push(JSON.parse(raw.toString())));
+    second.on('message', raw => other.push(JSON.parse(raw.toString())));
+    const send = (socket: typeof first, value: object) => socket.send(JSON.stringify(value));
+    send(first, { type: 'start', callId: 'first', chatId: 'fixture-1', quota: false });
+    await expect.poll(() => messages.some(m => m.type === 'phase' && m.phase === 'listening')).toBe(true);
+    send(second, { type: 'start', callId: 'second', chatId: 'fixture-2', quota: false });
+    await expect.poll(() => other.some(m => m.type === 'error' && m.code === 'busy')).toBe(true);
+    send(first, { type: 'delegate', callId: 'first', requestId: 'job' });
+    send(first, { type: 'end', callId: 'first' });
+    await expect.poll(() => other.some(m => m.type === 'presence' && m.presence.state === 'finished')).toBe(true);
+    expect(messages.some(m => m.type === 'result')).toBe(false);
+    expect(other.some(m => m.type === 'result')).toBe(false);
+    expect((await app.inject({ url: '/api/chats', headers })).json()).toEqual([
+      { id: 'fixture-1', title: 'Morning planning', completedTurns: 1 },
+      { id: 'fixture-2', title: 'Project notes', completedTurns: 0 },
+    ]);
+    first.close(); second.close();
+  });
+});

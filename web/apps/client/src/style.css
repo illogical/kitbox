@@ -1,0 +1,15 @@
+@import "tailwindcss";
+@theme {
+  --color-mint: #92e5c3;
+  --color-muted: #b4c2c0;
+  --color-surface-light: #2b3536;
+}
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #181d1e; color: #f2f6f5; }
+body { margin: 0; min-width: 0; }
+.card { border: 1px solid #394849; border-radius: 16px; padding: 20px; background: #202829; min-width: 0; }
+select { border: 1px solid #536665; border-radius: 8px; background: #263233; padding: 10px; min-height: 44px; }
+select:focus-visible, button:focus-visible { outline: 2px solid #92e5c3; outline-offset: 3px; }
+.secondary { background: #344444; color: #f2f6f5; }
+.start { background: #92e5c3; color: #102a23; min-height: 60px; }
+.end { background: #f2a6a6; color: #391718; min-height: 60px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

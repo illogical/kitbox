@@ -1,0 +1,21 @@
+{
+  "name": "kitbox-web",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.30.3",
+  "engines": { "node": ">=26.13.1 <27" },
+  "scripts": {
+    "dev": "pnpm --filter @kitbox/shared build && node scripts/dev.mjs",
+    "typecheck": "pnpm -r typecheck && tsc --noEmit -p tsconfig.json",
+    "test": "pnpm --filter @kitbox/shared build && vitest run",
+    "build": "pnpm -r build",
+    "start": "node apps/server/dist/index.js",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@types/node": "^26.0.0",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.10"
+  }
+}
