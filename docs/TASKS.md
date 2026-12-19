@@ -49,6 +49,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 - [ ] Check live call audio sensitivity, interruption and release on the owner’s phone in a real room.
 
 - [x] Animate the dotted surface during work, let the owner dismiss Reply ready locally and remove visible idle voice labels.
+- [ ] Qualify the [deployed Talk refinement](DEPLOYMENT.md#talk-ui-refinement-release--2026-12-19) on Vivaldi/macOS and a phone: idle readiness, quiet listening, active presence, distinct reply/output activity and clean hangup.
 
 - [x] Prototype one New conversation / End conversation button, independent dotted presence and compact simulation controls. Defer history to a future list view.
 - [x] The owner approved the redesigned simulation and requested live presence before voice. Physical phone layout qualification remains open.
@@ -89,6 +90,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 - [ ] Later: test private turn correlation and opt-in local producer, then separately confirm physical Seen with the owner. No firmware change expected.
 
 ## Later · [Audio and settings](plans/2026-12-14-audio-settings.md)
+- [ ] Consider an opt-in Talk settings panel for sanitized call diagnostics. Keep routine milestones off the main call view.
 - [ ] Explore an accessible, normally hidden volume slider for speaker feedback and alerts, including a way to silence them.
 - [ ] As more settings emerge, consider a gear near the upper-right version number and a dedicated settings screen. Keep the version visible for now; revisit moving it later.
 

@@ -4,8 +4,7 @@ import type { Presence } from '@kitbox/shared';
 // Sample a rippling surface in perspective. Each row follows a different
 // cross-section, so crests twist and pass one another as the waves travel.
 function drawSurface(ctx: CanvasRenderingContext2D, width: number, height: number,
-  time: number, energy: number, ripple: number, toggle: number, level: number) {
-  ctx.clearRect(0, 0, width, height);
+  time: number, energy: number, ripple: number, toggle: number, level: number, opacity = 1) {
   const pitch = Math.max(5, width / 230);
   const span = Math.min(14, 7 + width / 180);
   const rows = Math.min(36, Math.round(height / 8));
@@ -14,7 +13,7 @@ function drawSurface(ctx: CanvasRenderingContext2D, width: number, height: numbe
     const step = pitch * (.78 + .31 * depth);
     const radius = Math.min(1.65, pitch * .2) * (.68 + .46 * depth);
     const light = Math.sin(depth * Math.PI);
-    ctx.globalAlpha = .06 + .47 * light ** 2 + .25 * depth ** 8;
+    ctx.globalAlpha = opacity * (.06 + .47 * light ** 2 + .25 * depth ** 8);
     ctx.beginPath();
     for (let x = width / 2 - Math.ceil(width / (2 * step)) * step; x <= width + step; x += step) {
       const u = (x / width - .5) * span;
@@ -43,12 +42,13 @@ interface WaveProps {
   state: Presence['state'];
   active: boolean;
   readLevel?: () => number;
+  readReplyLevel?: () => number | undefined;
 }
 
-export function PresenceWave({ state, active, readLevel }: WaveProps) {
+export function PresenceWave({ state, active, readLevel, readReplyLevel }: WaveProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const motion = useRef({
-    time: 0, energy: 0, level: 0, active: false, toggledAt: -Infinity,
+    time: 0, energy: 0, level: 0, replyTime: 0, replyLevel: 0, active: false, toggledAt: -Infinity,
     state, changedAt: -Infinity,
   });
   useEffect(() => {
@@ -63,6 +63,8 @@ export function PresenceWave({ state, active, readLevel }: WaveProps) {
       surface.active = active;
       surface.toggledAt = performance.now();
       surface.level = 0;
+      surface.replyLevel = 0;
+      surface.replyTime = 0;
     }
     if (surface.state !== state) {
       surface.state = state;
@@ -87,6 +89,14 @@ export function PresenceWave({ state, active, readLevel }: WaveProps) {
       surface.level += (target - surface.level) * (1 - Math.exp(-dt / tau));
       if (surface.level < .005) surface.level = 0;
       surface.time += dt * (surface.energy + surface.level * 1.8);
+      const reply = active && !reduced.matches ? readReplyLevel?.() : undefined;
+      if (reply === undefined) surface.replyLevel = 0;
+      else {
+        const replyTau = reply > surface.replyLevel ? .045 : .18;
+        surface.replyLevel += (reply - surface.replyLevel) * (1 - Math.exp(-dt / replyTau));
+        if (surface.replyLevel < .005) surface.replyLevel = 0;
+      }
+      surface.replyTime += dt * surface.replyLevel * 1.8;
 
       const age = reduced.matches ? Infinity : now - surface.toggledAt;
       const start = Math.min(1, age / 1000);
@@ -94,14 +104,24 @@ export function PresenceWave({ state, active, readLevel }: WaveProps) {
       const toggle = active ? .14 + 1.36 * start : -1.45 * (1 - stop ** 1.5);
       const replyAge = (now - surface.changedAt) / 1500;
       const ripple = !reduced.matches && state === 'finished' && replyAge < 1 ? replyAge * 1.6 : -1;
-      const still = progress === 1 && !working && surface.level === 0;
+      const still = progress === 1 && !working && surface.level === 0 && surface.replyLevel === 0;
       if (!still || !settled || dt === 0) {
-        ctx.fillStyle = getComputedStyle(node).color;
+        const colors = getComputedStyle(node);
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = colors.color;
         drawSurface(ctx, width, height, surface.time, surface.energy, ripple,
-          age < (active ? 1000 : 740) ? toggle : 2, surface.level);
+          age < (active ? 1000 : 740) ? toggle : 2, surface.level, Number(colors.getPropertyValue('--presence-opacity') || 1));
+        if (surface.replyLevel > 0) {
+          ctx.save();
+          ctx.translate(0, -height * .11);
+          ctx.fillStyle = colors.getPropertyValue('--reply-wave').trim();
+          drawSurface(ctx, width, height, surface.replyTime + 1, 0, -1, 2,
+            surface.replyLevel, Math.min(1, surface.replyLevel * 2));
+          ctx.restore();
+        }
       }
       settled = still;
-      if (!reduced.matches && (working || progress < 1 || (active && readLevel))) {
+      if (!reduced.matches && (working || progress < 1 || (active && (readLevel || readReplyLevel)))) {
         frame = requestAnimationFrame(render);
       }
     };
@@ -128,6 +148,6 @@ export function PresenceWave({ state, active, readLevel }: WaveProps) {
       reduced.removeEventListener('change', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [state, active, readLevel]);
+  }, [state, active, readLevel, readReplyLevel]);
   return <canvas ref={canvas} aria-hidden="true" />;
 }

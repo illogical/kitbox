@@ -4,6 +4,14 @@ Public-release privacy cleanup: identifying network and owner details were remov
 
 **2026-12-18 · USB presence display and planned KitBox Web.** Kit is the assistant. KitBox is the project and Waveshare. Begin with [AGENTS.md](../../../AGENTS.md) and [tasks](../../TASKS.md). Preserve staged, unstaged and untracked work.
 
+Talk now shows **Ready to talk** in connected live mode when there is no active call, call error, or profile headline. Quiet listening is unchanged. The [follow-up release](../../DEPLOYMENT.md#talk-ui-refinement-release--2026-12-19) is deployed and the served bundle was verified without starting a call.
+
+## Talk UI refinement release · 2026-12-19
+
+The Talk source removes the idle signal icon and disclosure, the quiet headline, the visible hangup caption and routine call details. Healthy quiet listening keeps the live-mic status; real Hermes activity, actionable notices and failures still surface. A separate pink reply wave follows measured remote audio while local playback is unmuted. A brief Reply generated cue covers provider-confirmed responses without measured playback; the existing first-response timeout can surface a no-audio warning. Milestones still go to the sanitized journal, and a diagnostic settings panel is deferred. See the [web README](../../../web/README.md#diagnosing-a-quiet-call).
+
+Typecheck, 32 unit tests, the production build and all 18 Chromium/Firefox fixture scenarios passed. The browser fixtures checked quiet and active presence, keyboard hangup, independent synthetic input and output, the fallback cue, reduced motion and interruption. WebKit could not launch because the host lacks its runtime libraries. The owner approved publication; only Talk restarted. The authorized loopback fixture verified the deployed bundle, live mode and available Hermes presence. See the [deployment record](../../DEPLOYMENT.md#talk-ui-refinement-release--2026-12-19). Owner verification of audio and the visual changes on Vivaldi/macOS and a phone remains open.
+
 ## Talk silent-call investigation · 2026-12-18
 
 **Update:** after the diagnostics and browser milestone reporting were released, the owner made two real calls in Vivaldi on macOS and reported that the conversation worked, felt fast and natural, and that Hermes's usual tools were reachable by voice. The sanitized journal showed, for both calls, setup in under a second, then session started, speech recognized, response generated, audio detected, and request sent and completed, with no failure category. The first call ended while a request was still waiting. The earlier silent attempt's cause was never identified; the added muted media-element hold for the remote stream is a hypothesis that may have fixed it, and the original code was not re-tested. Teardown of media after hangup and approval or steering flows are not separately verified here.

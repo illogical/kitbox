@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
-import { Mic, MicOff, Square, SlidersHorizontal, X, Signal, SignalMedium, SignalZero } from 'lucide-react';
+import { Mic, MicOff, Square, SlidersHorizontal, X } from 'lucide-react';
 import { PresenceWave } from './presence-wave';
 import { chatSchema, serverMessageSchema, unavailablePresence } from '@kitbox/shared';
 import type { ClientMessage, Presence } from '@kitbox/shared';
@@ -118,26 +118,25 @@ function useControl() {
 }
 
 const phases = { idle: 'Mic off', permission: 'Requesting permission', connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted' };
-const presenceLabels = { unknown: 'Unavailable', standing_by: 'Standing by', working: 'Working', finished: 'Reply ready', interrupted: 'Interrupted', failed: 'Failed', quiet: 'No observed activity', notice: 'Activity ended', initializing: 'Connecting to observer' };
+const presenceLabels = { unknown: 'Unavailable', standing_by: 'Standing by', working: 'Working', finished: 'Reply ready', interrupted: 'Interrupted', failed: 'Failed', quiet: '', notice: 'Activity ended', initializing: 'Connecting to observer' };
 
-function Profile({ status, onDismiss }: { status: Presence; onDismiss: () => void }) {
-  const coverage = { limited: '', unavailable: 'Coverage unavailable', current: 'Full coverage' };
+function Profile({ status, readyToTalk, onDismiss }: { status: Presence; readyToTalk: boolean; onDismiss: () => void }) {
+  const coverage = { limited: '', unavailable: 'Coverage unavailable', current: presenceLabels[status.state] ? 'Full coverage' : '' };
   const link = { all: '', some: 'Partial connection', none: 'Observer offline' };
   const detail = status.feed === 'unavailable' ? 'Presence feed unavailable' : link[status.connection];
   const coverageLabel = status.tracking === 'unavailable' && status.feed === 'unavailable' ? '' : coverage[status.tracking];
-  const Icon = status.connection === 'none' ? SignalZero : status.tracking === 'current' ? Signal : SignalMedium;
+  const headline = presenceLabels[status.state];
+  const metadata = [status.active > 0 && `${status.active} observed active`, detail, coverageLabel].filter(Boolean).join(' · ');
   return <section aria-label="Hermes presence" role="status" className="profile">
-    <h2><i />{status.source === 'fixture' ? 'Simulated presence' : 'Hermes presence'}</h2>
+    <h2 aria-hidden={!headline && !metadata}><i />{status.source === 'fixture' ? 'Simulated presence' : 'Hermes presence'}</h2>
     <p key={status.state}>
       {status.state === 'finished' ? (
         <button className="reply" aria-label="Dismiss Reply ready" title="Dismiss" onClick={onDismiss}>
           Reply ready
         </button>
-      ) : presenceLabels[status.state]}
+      ) : headline || (readyToTalk ? 'Ready to talk' : '')}
     </p>
-    <div className="meta"><Icon size={18} aria-hidden="true" />
-      {[status.active > 0 && `${status.active} observed active`, detail, coverageLabel].filter(Boolean).join(' · ')}
-    </div>
+    <div className="meta">{metadata}</div>
   </section>;
 }
 
@@ -169,15 +168,15 @@ function Conversation() {
       </button>}
     </header>
     <div className="stage">
-      <Profile status={status} onDismiss={() => setDismissed(true)} />
+      <Profile status={status} readyToTalk={live && connected && !active && !call.error} onDismiss={() => setDismissed(true)} />
       <div className="dial" data-active={active}>
-        <PresenceWave state={status.state} active={active} readLevel={useMeter ? controller.readLevel : undefined} />
-        <button className="toggle" aria-label={action} aria-describedby="phase" disabled={!active && !connected}
+        <PresenceWave state={status.state} active={active} readLevel={useMeter ? controller.readLevel : undefined}
+          readReplyLevel={live ? controller.readReplyLevel : undefined} />
+        <button className="toggle" aria-label={action} aria-describedby={active || !connected ? 'phase' : undefined} disabled={!active && !connected}
           onClick={() => active ? controller.end() : void controller.start(fixture === 'quota' ? 'grant' : fixture, fixture === 'quota', useMeter, live)}>
           <span className="face">
             {active ? <Square fill="currentColor" aria-hidden="true" /> : <Mic strokeWidth={1.8} aria-hidden="true" />}
           </span>
-          <span className="action">{active && action}</span>
         </button>
         <p role="status" id="phase" className="meta" hidden={!active && connected}>
           {call.input ? <i /> : <MicOff size={16} aria-hidden="true" />}
@@ -186,13 +185,8 @@ function Conversation() {
         </p>
         {call.error && <p role="alert">{call.error}</p>}
         {live && call.result && <p role="status">{call.result}</p>}
-        {live && (active || call.error) && <div className="call-details" aria-label="Call details" role="status">
-          <p>{call.diagnostics.connection}</p>
-          <p>{call.diagnostics.input}</p>
-          <p>{call.diagnostics.request}</p>
-          <p>{call.diagnostics.output}</p>
-        </div>}
-        {live && !active && <p className="meta">Voice and conversation context are shared with ChatGPT via Hermes.</p>}
+        {call.replyCue === 'generated' && <p role="status" className="reply-generated">Reply generated</p>}
+        {call.replyCue === 'no-audio' && <p role="alert">No reply audio reached this browser. Check your audio settings or try a new call.</p>}
       </div>
     </div>
     {!live && <dialog ref={settings} aria-labelledby="controls">

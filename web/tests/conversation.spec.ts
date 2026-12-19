@@ -106,16 +106,17 @@ test('real presence labels, independent voice control and stale snapshots', asyn
   await expect(page.getByRole('button', { name: 'Voice simulation' })).toBeVisible();
   sendPresence({ ...presence, state: 'finished', active: 0 });
   await profile.getByText('Reply ready').click();
-  await expect(profile.getByText('No observed activity')).toBeVisible();
+  await expect(page.locator('main')).toHaveAttribute('data-presence', 'quiet');
   sendPresence({ ...presence, state: 'finished', active: 0, connection: 'all' });
   await expect(profile).not.toContainText('Partial connection');
-  await expect(profile.getByText('No observed activity')).toBeVisible();
+  await expect(profile.getByText('Reply ready')).toHaveCount(0);
   sendPresence(presence);
   await expect(profile.getByText('Working')).toBeVisible();
   sendPresence({ ...presence, state: 'finished', active: 0 });
   await expect(profile.getByText('Reply ready')).toBeVisible();
   sendPresence({ ...presence, state: 'quiet', connection: 'all', active: 0 });
-  await expect(profile.getByText('No observed activity')).toBeVisible();
+  await expect(page.locator('main')).toHaveAttribute('data-presence', 'quiet');
+  await expect(profile.getByText('No observed activity')).toHaveCount(0);
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeInViewport({ ratio: 1 });
   await expect(profile.getByText('Unavailable', { exact: true })).toBeVisible({ timeout: 7000 });
@@ -186,8 +187,16 @@ test('local meter follows synthetic sound only after start and releases the trac
 test('live mode starts a WebRTC offer from the button and releases synthetic media on hangup', async ({ page }) => {
   const commands: string[] = [];
   const reports: string[] = [];
+  let sendPresence!: (state: 'quiet' | 'working' | 'finished') => void;
   await page.routeWebSocket('**/events', socket => {
     socket.send(JSON.stringify({ type: 'live-mode', enabled: true }));
+    sendPresence = state => {
+      socket.send(JSON.stringify({ type: 'heartbeat' }));
+      socket.send(JSON.stringify({ type: 'presence', presence: {
+        source: 'hermes', feed: 'available', state, connection: 'all', tracking: 'limited', active: state === 'working' ? 1 : 0,
+      } }));
+    };
+    sendPresence('quiet');
     socket.onMessage(data => {
       const command = JSON.parse(String(data));
       if (command.type === 'live-report') { reports.push(command.event); return; }
@@ -203,8 +212,18 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
     });
   });
   await page.reload();
-  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
-  await expect(page.getByText('Voice and conversation context are shared with ChatGPT via Hermes.')).toBeVisible();
+  const start = page.getByRole('button', { name: 'New conversation' });
+  const stop = page.getByRole('button', { name: 'End conversation' });
+  const ready = page.getByText('Ready to talk', { exact: true });
+  await expect(start).toBeEnabled();
+  await expect(ready).toBeVisible();
+  sendPresence('finished');
+  await expect(page.getByRole('button', { name: 'Dismiss Reply ready' })).toBeVisible();
+  await expect(ready).toHaveCount(0);
+  await expect(page.locator('svg.lucide-signal-medium')).toHaveCount(0);
+  await expect(page.getByText('Voice and conversation context are shared with ChatGPT via Hermes.')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dismiss Reply ready' }).click();
+  await expect(ready).toBeVisible();
   expect(commands).toEqual([]);
   await page.evaluate(() => {
     const state = { requests: 0, closed: false, track: undefined as MediaStreamTrack | undefined,
@@ -249,24 +268,68 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
       return peer;
     } });
   });
-  await page.getByRole('button', { name: 'New conversation' }).click();
+  await start.focus();
+  await start.press('Enter');
   await expect(page.getByText('Listening · Live mic')).toBeVisible();
-  await expect(page.getByText('Voice session started.')).toBeVisible();
-  await expect(page.getByText('No speech recognized yet.')).toBeVisible();
-  await expect(page.getByText('Output track connected; sound not yet detected.')).toBeVisible();
+  await expect(ready).toHaveCount(0);
+  await expect(page.getByText('End conversation', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('No observed activity')).toHaveCount(0);
+  await expect(page.getByText(/Voice session started|No speech recognized|Output track connected/)).toHaveCount(0);
+  await expect(page.getByText('Reply generated')).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  const quietPosition = await stop.boundingBox();
+  sendPresence('working');
+  await expect(page.getByText('Working', { exact: true })).toBeVisible();
+  expect(await stop.boundingBox()).toEqual(quietPosition);
+  await expect(page.getByText('Listening · Live mic')).toBeVisible();
+  sendPresence('finished');
+  await page.getByRole('button', { name: 'Dismiss Reply ready' }).click();
+  await expect(page.locator('main')).toHaveAttribute('data-presence', 'quiet');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(stop).toBeInViewport({ ratio: 1 });
   await page.evaluate(() => {
     const state = Reflect.get(window, 'liveFixture');
     state.emit({ type: 'input_transcript.added', item: { text: 'fixture speech' } });
     state.emit({ type: 'delegation.created', item: { type: 'delegation', target: 'client', id: 'fixture-task' } });
   });
-  await expect(page.getByText('Provider recognized speech.')).toBeVisible();
-  await expect(page.getByText('Hermes completed the request.')).toBeVisible();
+  await expect.poll(() => reports).toContain('request_completed');
+  await expect(page.getByText(/Provider recognized speech|Hermes completed the request/)).toHaveCount(0);
+  const layers = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    let input = false;
+    let output = false;
+    for (let i = 0; i < pixels.length && !(input && output); i += 4) {
+      if (pixels[i + 3]! < 40) continue;
+      input ||= pixels[i + 1]! - pixels[i]! > 45;
+      output ||= pixels[i]! - pixels[i + 1]! > 20 && pixels[i + 2]! - pixels[i + 1]! > 20;
+    }
+    return { input, output };
+  });
+  await expect.poll(layers).toEqual({ input: true, output: false });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.evaluate(() => Reflect.get(window, 'liveFixture').emit({ type: 'output_transcript.added', item: { text: 'fixture response' } }));
+  await expect(page.getByText('Reply generated')).toBeVisible();
+  await expect(page.getByText('Reply generated')).toHaveCSS('animation-name', 'none');
+  await expect(page.getByText('Reply generated')).toHaveCount(0, { timeout: 3000 });
+  await expect(page.getByRole('alert')).toContainText('No reply audio reached this browser', { timeout: 7000 });
+  sendPresence('quiet');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect.poll(layers).toEqual({ input: true, output: false });
   await page.evaluate(() => { Reflect.get(window, 'liveFixture').gain.gain.value = .2; });
-  await expect(page.getByText('Audio detected in browser; audible playback not confirmed.')).toBeVisible();
+  await expect(page.getByText('Speaking · Live mic')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect.poll(layers).toEqual({ input: true, output: true });
   expect(commands).toEqual(['live-start', 'live-delegate']);
-  expect(reports).toEqual(expect.arrayContaining(['session_started', 'speech_recognized', 'output_track', 'audio_detected', 'request_sent', 'request_completed']));
-  await page.getByRole('button', { name: 'End conversation' }).click();
+  expect(reports).toEqual(expect.arrayContaining(['session_started', 'speech_recognized', 'output_track', 'audio_detected', 'request_sent', 'request_completed', 'no_audio_after_response']));
+  await page.evaluate(() => Reflect.get(window, 'liveFixture').emit({ type: 'input_transcript.added', item: { text: 'fixture interruption' } }));
+  await expect(page.getByText('Interrupted · Live mic')).toBeVisible();
+  await expect.poll(layers).toEqual({ input: true, output: false });
+  await stop.focus();
+  await stop.press('Enter');
   await expect.poll(() => commands).toEqual(['live-start', 'live-delegate', 'end']);
+  await expect(ready).toBeVisible();
+  await expect.poll(layers).toEqual({ input: true, output: false });
   expect(await page.evaluate(() => {
     const state = Reflect.get(window, 'liveFixture');
     return { closed: state.closed, requests: state.requests, track: state.track.readyState };

@@ -1,5 +1,13 @@
 # KitBox · app-only deployment record and repeat checklist
 
+## Talk UI refinement release · 2026-12-19
+
+Follow-up: published `live-5c8c7b55428ce198`, which restores **Ready to talk** when idle without changing quiet listening. Typecheck, 32 unit tests, the build and 18 Chromium/Firefox scenarios passed. Backed up the private preview environment, retained `live-d29f8199cf6f862d` for rollback and restarted only Talk. The loopback check verified the headline in the served bundle, owner gating, live mode and available Hermes presence. No call was started.
+
+Published private client snapshot `live-d29f8199cf6f862d` with the owner's approval. Backed up the private preview environment, changed only `KITBOX_WEB_ASSETS_DIR`, and restarted only Talk. The previous `live-34f77d45e77ca924` snapshot remains available; to roll back, select its `client` directory in the private preview environment and restart Talk.
+
+The authorized loopback fixture verified the deployed HTML, JavaScript and CSS bytes and content types, missing-asset 404, live mode and available Hermes presence. A request without the owner identity returned 403. Talk and the Hermes gateway reported active. No call was started; owner review of actual playback, UI and hangup remains open.
+
 ## Talk call diagnostics release · 2026-12-18
 
 Follow-up release the same day: the owner approved publishing automatic browser milestone reporting (`live-report`, logged as `client` events), a no-sound-after-response detector and a muted media-element hold for the remote stream. Typecheck, 32 Vitest tests, the build and 18 Chromium/Firefox scenarios passed. Published snapshot `live-34f77d45e77ca924`, retained `live-290092d462150fa3` for rollback, and restarted only Talk, which is active. The served bundle and rebuilt server contain the reporting code. No private env backup was made at the owner's direction. The owner then made two real calls and confirmed that voice was audible, fast and natural and that Hermes tools worked by conversation. The journal showed `audio_detected`, `request_sent` and `request_completed` with no failure.

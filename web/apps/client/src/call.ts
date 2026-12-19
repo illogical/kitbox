@@ -1,5 +1,5 @@
 import { LiveVoiceSession } from './live-voice';
-import type { VoiceDiagnostic } from './live-voice';
+import type { ReplyCue, VoiceDiagnostic } from './live-voice';
 import { openMeter } from './level';
 import { createStore } from 'zustand/vanilla';
 import type { CallPhase, ClientMessage, ServerMessage } from '@kitbox/shared';
@@ -11,9 +11,10 @@ interface CallState {
   input: boolean;
   result: string;
   error: string;
+  replyCue: ReplyCue;
   diagnostics: Record<VoiceDiagnostic, string>;
 }
-const initial: CallState = { phase: 'idle', input: false, result: '', error: '', diagnostics: {
+const initial: CallState = { phase: 'idle', input: false, result: '', error: '', replyCue: 'none', diagnostics: {
   connection: 'Preparing microphone.', input: 'No speech recognized yet.',
   request: 'No request sent to Hermes.', output: 'No output track yet.',
 } };
@@ -53,6 +54,7 @@ export class CallController {
   ) {}
 
   readonly readLevel = () => this.input?.readLevel?.() ?? 0;
+  readonly readReplyLevel = () => this.live?.readReplyLevel();
 
   async start(fixture: PermissionFixture, quota = false, localMeter = false, live = false) {
     if (this.callId) return;
@@ -90,7 +92,7 @@ export class CallController {
           if (this.callId === callId) this.state.setState(state => ({
             diagnostics: state.diagnostics[field] === value ? state.diagnostics : { ...state.diagnostics, [field]: value },
           }));
-        });
+        }, replyCue => { if (this.callId === callId) this.state.setState({ replyCue }); });
         await this.live.start(lifetime.signal);
       } catch { if (this.callId === callId) this.end('Could not connect GPT-Live. Try again.'); }
       return;

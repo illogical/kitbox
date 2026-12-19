@@ -1,4 +1,5 @@
 import type { CallPhase, ClientMessage, LiveReport, ServerMessage } from '@kitbox/shared';
+import { speechLevel } from './level';
 
 type LiveMessage = Extract<ServerMessage, { type: 'live-answer' | 'live-result' | 'live-notice' }>;
 type CallMedia = { stream: MediaStream; context: AudioContext };
@@ -34,6 +35,8 @@ export function taskIntent(text: string): 'cancel' | 'steer' | 'end' | 'request'
   return 'request';
 }
 
+export type ReplyCue = 'none' | 'generated' | 'no-audio';
+
 export class LiveVoiceSession {
   private readonly peer = new RTCPeerConnection();
   private readonly events = this.peer.createDataChannel('oai-events');
@@ -53,12 +56,17 @@ export class LiveVoiceSession {
   private remote?: MediaStreamAudioSourceNode;
   private output?: GainNode;
   private remoteAnalyser?: AnalyserNode;
+  private replyLevel = 0;
+  private replyCueTimer?: ReturnType<typeof setTimeout>;
+  private replyCueUsed = false;
+  private replyCue: ReplyCue = 'none';
   private silencedUntil = 0;
   private probe?: ReturnType<typeof setInterval>;
   private speaking = false;
   private queued: { text: string; id?: string }[] = [];
   private quietFrames = 0;
   private heardAudio = false;
+  private measuredOutput = false;
   private sink?: HTMLAudioElement;
   private silentCheck?: ReturnType<typeof setTimeout>;
   private readonly reported = new Set<LiveReport>();
@@ -68,7 +76,8 @@ export class LiveVoiceSession {
     private readonly phase: (phase: CallPhase) => void,
     private readonly onLost: (error: string) => void,
     private readonly notify: (text: string) => void,
-    private readonly diagnostic: (field: VoiceDiagnostic, value: string) => void = () => {}) {
+    private readonly diagnostic: (field: VoiceDiagnostic, value: string) => void = () => {},
+    private readonly onReplyCue: (cue: ReplyCue) => void = () => {}) {
     this.peer.addEventListener('track', event => {
       if (this.closed) { event.track.stop(); return; }
       try {
@@ -79,6 +88,7 @@ export class LiveVoiceSession {
         this.remoteAnalyser?.disconnect();
         this.output?.disconnect();
         clearInterval(this.probe);
+        this.replyLevel = 0;
         const analyser = media.context.createAnalyser();
         analyser.fftSize = 512;
         const stream = new MediaStream([event.track]);
@@ -112,6 +122,12 @@ export class LiveVoiceSession {
           if (loud) this.lastVoiceAt = Date.now();
           this.quietFrames = loud ? 0 : this.quietFrames + 1;
           if (this.output && (this.quietFrames >= 4 || Date.now() >= this.silencedUntil)) this.output.gain.value = 1;
+          this.replyLevel = speechLevel(samples);
+          if (this.readReplyLevel()) {
+            this.measuredOutput = true;
+            this.replyCueUsed = true;
+            this.setReplyCue('none');
+          }
           const speaking = loud || (this.speaking && this.quietFrames < 4);
           if (speaking !== this.speaking) {
             this.speaking = speaking;
@@ -133,6 +149,18 @@ export class LiveVoiceSession {
     this.events.addEventListener('close', () => { if (!this.closed) this.lost('Voice connection closed. Start again.'); });
     this.events.addEventListener('error', () => { if (!this.closed) this.lost('Voice connection failed. Start again.'); });
     this.events.addEventListener('message', event => this.receiveProvider(String(event.data)));
+  }
+
+  readReplyLevel() {
+    if (this.closed || !this.output || this.output.gain.value === 0 || this.media.context.state !== 'running') return;
+    return this.replyLevel;
+  }
+
+  private setReplyCue(cue: ReplyCue) {
+    if (this.replyCue === cue) return;
+    clearTimeout(this.replyCueTimer);
+    this.replyCue = cue;
+    this.onReplyCue(cue);
   }
 
   private lost(error: string) {
@@ -191,6 +219,7 @@ export class LiveVoiceSession {
         Date.now() - this.lastVoiceAt < 700 || Date.now() - this.readingSince < 2500) return;
     const item = this.queued.shift()!;
     this.readingSince = Date.now();
+    this.replyCueUsed = false;
     for (const frame of commentaryFrames(item.text, item.id)) this.wire(frame);
   }
   private append(speaker: Fragment['speaker'], text: string) {
@@ -259,7 +288,11 @@ export class LiveVoiceSession {
         if (typeof item?.text !== 'string' || !item.text.trim()) return;
         this.report('speech_recognized');
         this.diagnostic('input', 'Provider recognized speech.');
-        if (!this.utterance) this.unclaimed = undefined;
+        if (!this.utterance) {
+          this.unclaimed = undefined;
+          this.replyCueUsed = false;
+        }
+        this.setReplyCue('none');
         this.append('user', item.text.slice(0, 12000));
         this.utterance = (this.utterance + item.text).slice(0, 12000);
         if (this.speaking) {
@@ -274,6 +307,11 @@ export class LiveVoiceSession {
         break;
       case 'output_transcript.added':
         if (typeof item?.text === 'string') {
+          if (item.text.trim() && this.replyCue === 'none' && !this.replyCueUsed && !this.readReplyLevel() && Date.now() >= this.silencedUntil) {
+            this.replyCueUsed = true;
+            this.setReplyCue('generated');
+            this.replyCueTimer = setTimeout(() => this.setReplyCue('none'), 1800);
+          }
           if (!this.heardAudio) this.diagnostic('output', 'Provider generated a response; sound not yet detected.');
           if (!this.reported.has('response_generated')) {
             this.report('response_generated');
@@ -282,6 +320,7 @@ export class LiveVoiceSession {
               if (this.closed || this.heardAudio) return;
               this.report('no_audio_after_response');
               this.diagnostic('output', 'Provider responded but no sound reached the browser.');
+              if (!this.measuredOutput) this.setReplyCue('no-audio');
             }, 6000);
           }
           this.lastVoiceAt = Date.now();
@@ -301,6 +340,7 @@ export class LiveVoiceSession {
       case 'error': {
         const error = event.error as Record<string, unknown> | undefined;
         if (error?.code === 'context_injection_incomplete') {
+          if (this.replyCue === 'generated') this.setReplyCue('none');
           this.report('provider_error');
           this.notify('The voice provider reported an incomplete context update. A response may be missing.');
         } else this.lost('GPT-Live reported a voice error. Start again.');
@@ -358,6 +398,7 @@ export class LiveVoiceSession {
     } catch { /* The peer may have already disconnected. */ }
     clearTimeout(this.settle);
     clearTimeout(this.silentCheck);
+    clearTimeout(this.replyCueTimer);
     clearInterval(this.probe);
     this.remote?.disconnect();
     this.remoteAnalyser?.disconnect();
