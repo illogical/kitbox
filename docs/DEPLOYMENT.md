@@ -1,5 +1,19 @@
 # KitBox · app-only deployment record and repeat checklist
 
+For approved Talk client updates on the existing live host, use the [scripted release workflow](../web/README.md#tailscale-preview-service). It does not deploy firmware, install server changes, or restart Hermes.
+
+## Talk cohesive status release · 2026-12-19
+
+Published `live-0d3f407bf11e2634` with the owner's approval. Setup and call phases use the Ready headline style; Working retains the call phase beneath it. The setup rings rotate in opposite directions, Reply ready no longer needs dismissal, and call notices clear the button. Typecheck, 32 unit tests, four deploy-script tests, the build and nine Chromium fixture scenarios passed; Firefox and WebKit were not run for this candidate. The release script backed up the private preview environment, retained `live-ecb43ad9dc3a58f8` for rollback, and restarted only Talk. It verified the owner gate, served assets, live mode and available Hermes presence without starting a call. Owner review of the live UI remains open.
+
+## Talk transition release · 2026-12-19
+
+Published `live-ecb43ad9dc3a58f8` with the owner's approval. The client adds setup and status-text transitions and moves call status above the button. The release script backed up the private preview environment, retained `live-f19020d403547ca6` for rollback, and restarted only Talk. It verified the owner gate, served assets, live mode and available Hermes presence; no call was started. Typecheck, unit tests, build and nine Chromium fixture scenarios passed; Firefox and WebKit were not run for this candidate. The owner has not yet verified the animation on the live site.
+
+## Talk readiness and wave colors release · 2026-12-19
+
+Published and verified `live-f19020d403547ca6` with `pnpm deploy:talk --apply`. The client adds the **Hermes presence / Ready** heading, a cancellable setup animation, and gray idle, turquoise microphone, and reddish-orange reply waves. The script backed up the private preview environment, retained `live-5c8c7b55428ce198` for rollback, and restarted only Talk. The owner gate, served bundle, live mode and available Hermes presence passed verification. No call was started; owner review remains open.
+
 ## Talk UI refinement release · 2026-12-19
 
 Follow-up: published `live-5c8c7b55428ce198`, which restores **Ready to talk** when idle without changing quiet listening. Typecheck, 32 unit tests, the build and 18 Chromium/Firefox scenarios passed. Backed up the private preview environment, retained `live-d29f8199cf6f862d` for rollback and restarted only Talk. The loopback check verified the headline in the served bundle, owner gating, live mode and available Hermes presence. No call was started.

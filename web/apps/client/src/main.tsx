@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
-import { Mic, MicOff, Square, SlidersHorizontal, X } from 'lucide-react';
+import { Mic, Square, SlidersHorizontal, X } from 'lucide-react';
 import { PresenceWave } from './presence-wave';
 import { chatSchema, serverMessageSchema, unavailablePresence } from '@kitbox/shared';
 import type { ClientMessage, Presence } from '@kitbox/shared';
@@ -117,26 +117,34 @@ function useControl() {
   return { controller, connected, meter, live };
 }
 
-const phases = { idle: 'Mic off', permission: 'Requesting permission', connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted' };
-const presenceLabels = { unknown: 'Unavailable', standing_by: 'Standing by', working: 'Working', finished: 'Reply ready', interrupted: 'Interrupted', failed: 'Failed', quiet: '', notice: 'Activity ended', initializing: 'Connecting to observer' };
+const phases = { idle: '', permission: 'Allow mic', connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted' };
+const presenceLabels = { unknown: 'Unavailable', standing_by: 'Standing by', working: 'Working', finished: '', interrupted: 'Interrupted', failed: 'Failed', quiet: '', notice: 'Activity ended', initializing: 'Connecting to observer' };
 
-function Profile({ status, readyToTalk, onDismiss }: { status: Presence; readyToTalk: boolean; onDismiss: () => void }) {
-  const coverage = { limited: '', unavailable: 'Coverage unavailable', current: presenceLabels[status.state] ? 'Full coverage' : '' };
+function Profile({ status, callLabel, setup, micNote, replyGenerated }: {
+  status: Presence; callLabel: string; setup: boolean; micNote: string; replyGenerated: boolean;
+}) {
+  const presenceLabel = presenceLabels[status.state];
+  const coverage = { limited: '', unavailable: 'Coverage unavailable', current: presenceLabel ? 'Full coverage' : '' };
   const link = { all: '', some: 'Partial connection', none: 'Observer offline' };
   const detail = status.feed === 'unavailable' ? 'Presence feed unavailable' : link[status.connection];
   const coverageLabel = status.tracking === 'unavailable' && status.feed === 'unavailable' ? '' : coverage[status.tracking];
-  const headline = presenceLabels[status.state];
-  const metadata = [status.active > 0 && `${status.active} observed active`, detail, coverageLabel].filter(Boolean).join(' · ');
+  const showWorking = !setup && status.state === 'working';
+  const callIsHeadline = !!callLabel && !showWorking;
+  const headline = callIsHeadline ? callLabel : presenceLabel || (status.source === 'fixture' ? 'Standing by' : 'Ready');
+  const phaseDetail = [!callIsHeadline && callLabel, micNote].filter(Boolean).join(' · ');
+  const secondaryPresence = callIsHeadline && presenceLabel !== 'Standing by' && presenceLabel !== headline ? presenceLabel : '';
+  const metadata = [status.active > (callLabel ? 1 : 0) && `${status.active} observed active`, detail, coverageLabel].filter(Boolean).join(' · ');
   return <section aria-label="Hermes presence" role="status" className="profile">
-    <h2 aria-hidden={!headline && !metadata}><i />{status.source === 'fixture' ? 'Simulated presence' : 'Hermes presence'}</h2>
-    <p key={status.state}>
-      {status.state === 'finished' ? (
-        <button className="reply" aria-label="Dismiss Reply ready" title="Dismiss" onClick={onDismiss}>
-          Reply ready
-        </button>
-      ) : headline || (readyToTalk ? 'Ready to talk' : '')}
+    <h2><i aria-hidden="true" />{status.source === 'fixture' ? 'Simulated presence' : 'Hermes presence'}</h2>
+    <p className="headline" id={callIsHeadline ? 'phase' : undefined} data-long={headline === presenceLabels.initializing || undefined}>
+      <span key={headline}>{headline}</span>
     </p>
-    <div className="meta">{metadata}</div>
+    <div className="meta">
+      {phaseDetail && <span id={callIsHeadline ? undefined : 'phase'}>{phaseDetail}</span>}
+      {replyGenerated && <span className="reply-generated">Reply generated</span>}
+      {secondaryPresence && <span>{secondaryPresence}</span>}
+      {metadata && <span>{metadata}</span>}
+    </div>
   </section>;
 }
 
@@ -145,18 +153,11 @@ function Conversation() {
   const call = useStore(controller.state);
   const [fixture, setFixture] = useState<PermissionFixture | 'quota'>('grant');
   const settings = useRef<HTMLDialogElement>(null);
-  const { data: snapshot } = useQuery({ queryKey: ['presence'], enabled: false, initialData: unavailablePresence, queryFn: async (): Promise<Presence> => unavailablePresence });
-  const [dismissed, setDismissed] = useState(false);
-  useEffect(() => {
-    if (snapshot.state !== 'finished') setDismissed(false);
-  }, [snapshot.state]);
-  // Acknowledge this continuous reply locally, including repeated socket snapshots.
-  const status: Presence = dismissed && snapshot.state === 'finished'
-    ? { ...snapshot, state: snapshot.source === 'fixture' ? 'standing_by' : 'quiet' }
-    : snapshot;
+  const { data: status } = useQuery({ queryKey: ['presence'], enabled: false, initialData: unavailablePresence, queryFn: async (): Promise<Presence> => unavailablePresence });
   const active = call.phase !== 'idle';
+  const starting = call.phase === 'permission' || call.phase === 'connecting';
   const useMeter = live || meter && fixture === 'grant';
-  const action = active ? 'End conversation' : 'New conversation';
+  const action = starting ? 'Cancel setup' : active ? 'End conversation' : 'New conversation';
 
   return <main data-presence={status.state}>
     <header>
@@ -168,25 +169,26 @@ function Conversation() {
       </button>}
     </header>
     <div className="stage">
-      <Profile status={status} readyToTalk={live && connected && !active && !call.error} onDismiss={() => setDismissed(true)} />
-      <div className="dial" data-active={active}>
-        <PresenceWave state={status.state} active={active} readLevel={useMeter ? controller.readLevel : undefined}
+      <Profile status={status} setup={starting || !connected}
+        callLabel={connected ? phases[call.phase] : 'Reconnecting'}
+        micNote={useMeter && active && !starting && call.input ? (live ? 'Live mic' : 'Local mic') : ''}
+        replyGenerated={call.replyCue === 'generated'} />
+      <div className="dial" data-mode={starting ? 'starting' : active ? 'active' : 'idle'}>
+        <PresenceWave state={status.state} active={active && !starting} readLevel={useMeter ? controller.readLevel : undefined}
           readReplyLevel={live ? controller.readReplyLevel : undefined} />
         <button className="toggle" aria-label={action} aria-describedby={active || !connected ? 'phase' : undefined} disabled={!active && !connected}
           onClick={() => active ? controller.end() : void controller.start(fixture === 'quota' ? 'grant' : fixture, fixture === 'quota', useMeter, live)}>
           <span className="face">
-            {active ? <Square fill="currentColor" aria-hidden="true" /> : <Mic strokeWidth={1.8} aria-hidden="true" />}
+            <Mic className="start-icon" strokeWidth={1.8} aria-hidden="true" />
+            <span className="setup-ring" aria-hidden="true" />
+            <Square className="stop-icon" fill="currentColor" aria-hidden="true" />
           </span>
         </button>
-        <p role="status" id="phase" className="meta" hidden={!active && connected}>
-          {call.input ? <i /> : <MicOff size={16} aria-hidden="true" />}
-          {connected ? phases[call.phase] : 'Reconnecting'}
-          {useMeter && call.input && (live ? ' · Live mic' : ' · Local mic')}
-        </p>
-        {call.error && <p role="alert">{call.error}</p>}
-        {live && call.result && <p role="status">{call.result}</p>}
-        {call.replyCue === 'generated' && <p role="status" className="reply-generated">Reply generated</p>}
-        {call.replyCue === 'no-audio' && <p role="alert">No reply audio reached this browser. Check your audio settings or try a new call.</p>}
+        {(call.error || (live && call.result) || call.replyCue === 'no-audio') && <div className="call-notices">
+          {call.error && <p role="alert">{call.error}</p>}
+          {live && call.result && <p role="status">{call.result}</p>}
+          {call.replyCue === 'no-audio' && <p role="alert">No reply audio reached this browser. Check your audio settings or try a new call.</p>}
+        </div>}
       </div>
     </div>
     {!live && <dialog ref={settings} aria-labelledby="controls">

@@ -7,9 +7,10 @@
   "scripts": {
     "dev": "pnpm --filter @kitbox/shared build && node scripts/dev.mjs",
     "typecheck": "pnpm -r typecheck && tsc --noEmit -p tsconfig.json",
-    "test": "pnpm --filter @kitbox/shared build && vitest run",
+    "test": "pnpm --filter @kitbox/shared build && vitest run && node --test scripts/deploy-talk.test.mjs",
     "build": "pnpm -r build",
     "start": "node apps/server/dist/index.js",
+    "deploy:talk": "node scripts/deploy-talk.mjs",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

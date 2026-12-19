@@ -4,7 +4,7 @@ Public-release privacy cleanup: identifying network and owner details were remov
 
 **2026-12-18 · USB presence display and planned KitBox Web.** Kit is the assistant. KitBox is the project and Waveshare. Begin with [AGENTS.md](../../../AGENTS.md) and [tasks](../../TASKS.md). Preserve staged, unstaged and untracked work.
 
-Talk now shows **Ready to talk** in connected live mode when there is no active call, call error, or profile headline. Quiet listening is unchanged. The [follow-up release](../../DEPLOYMENT.md#talk-ui-refinement-release--2026-12-19) is deployed and the served bundle was verified without starting a call.
+The [currently deployed build](../../DEPLOYMENT.md#talk-cohesive-status-release--2026-12-19) gives setup and call phases the Ready headline style, keeps a secondary call line when the profile is Working, and no longer prompts for Reply ready dismissal. The scripted release verified the client and live presence without starting a call; owner review remains open.
 
 ## Talk UI refinement release · 2026-12-19
 

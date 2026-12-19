@@ -50,6 +50,8 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 - [x] Animate the dotted surface during work, let the owner dismiss Reply ready locally and remove visible idle voice labels.
 - [ ] Qualify the [deployed Talk refinement](DEPLOYMENT.md#talk-ui-refinement-release--2026-12-19) on Vivaldi/macOS and a phone: idle readiness, quiet listening, active presence, distinct reply/output activity and clean hangup.
+- [ ] Review the [deployed Ready heading, setup loading ring and updated wave colors](DEPLOYMENT.md#talk-readiness-and-wave-colors-release--2026-12-19) on the live Talk page.
+- [ ] Review the [deployed unified Talk headline, counter-rotating setup rings and notice spacing](DEPLOYMENT.md#talk-cohesive-status-release--2026-12-19) on the live Talk page.
 
 - [x] Prototype one New conversation / End conversation button, independent dotted presence and compact simulation controls. Defer history to a future list view.
 - [x] The owner approved the redesigned simulation and requested live presence before voice. Physical phone layout qualification remains open.
