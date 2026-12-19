@@ -19,6 +19,17 @@ describe('fixture server', () => {
     await expect(app.injectWS('/events', { headers: { ...headers, origin: 'https://wrong.invalid' } })).rejects.toThrow();
     expect((await app.inject({ url: '/api/chats', headers })).json()).toHaveLength(3);
   });
+  it('accepts the configured HTTPS proxy origin and rejects a different origin', async () => {
+    const httpsOrigin = 'https://talk.example.ts.net';
+    const proxyHeaders = { host: 'talk.example.ts.net', origin: httpsOrigin };
+    app = await createSimulation({ origin: httpsOrigin, backendHost: '127.0.0.1:17117' });
+    expect((await app.inject({ url: '/api/chats', headers: proxyHeaders })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'POST', url: '/api/chats', headers: proxyHeaders })).statusCode).toBe(201);
+    expect((await app.inject({ method: 'POST', url: '/api/chats', headers: { ...proxyHeaders, origin } })).statusCode).toBe(403);
+    await expect(app.injectWS('/events', { headers: { ...proxyHeaders, origin } })).rejects.toThrow();
+    const socket = await app.injectWS('/events', { headers: proxyHeaders });
+    socket.close();
+  });
   it('rejects competing calls, preserves delegated work after hangup, and scopes results', async () => {
     const simulation = await createSimulation({ origin, resultDelay: 100 });
     app = simulation;

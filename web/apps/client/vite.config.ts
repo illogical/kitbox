@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwind from '@tailwindcss/vite';
 
-const backend = `http://127.0.0.1:${process.env.KITBOX_WEB_PORT ?? '18407'}`;
+const backend = `http://127.0.0.1:${process.env.KITBOX_WEB_PORT ?? '17117'}`;
 export default defineConfig({
   plugins: [react(), tailwind()],
   server: {

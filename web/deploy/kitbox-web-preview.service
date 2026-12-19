@@ -1,0 +1,15 @@
+[Unit]
+Description=Talk web conversation simulation
+
+[Service]
+Type=simple
+WorkingDirectory=%h/dev/projects/kitbox/web
+Environment=KITBOX_WEB_PORT=17117
+EnvironmentFile=%h/.config/kitbox-web/preview.env
+ExecStartPre=/usr/bin/test -r apps/client/dist/index.html
+ExecStart=/usr/bin/node apps/server/dist/index.js --simulate --assets
+Restart=on-failure
+RestartSec=3s
+
+[Install]
+WantedBy=default.target

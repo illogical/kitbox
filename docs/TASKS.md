@@ -28,7 +28,9 @@ Check off work only with evidence. USB presence and web voice can progress indep
 ## 3 · Private web application
 
 - [ ] Connect the authenticated HTTP and WebSocket adapters. Keep Panel Lab isolated and leave USB ownership with the existing bridge.
-- [ ] Package the built client and Fastify server as a separate systemd user service on Blue-Omarchy. Document startup, reboot verification and rollback.
+- [x] Install an enabled systemd user service for the Talk simulation. Verify Matt’s lingering and Tailscale daemon boot startup, and the local backend after replacement. See the [web README](../web/README.md).
+- [x] Update Hermes Webapp's public URL to the dedicated Tailscale Service and verify the HTTPS login page, unauthenticated API rejection and Host validation.
+- [ ] Verify Talk and Hermes from an authorized client after a real reboot. Package the working live adapter in its own service once the voice proof passes.
 - [ ] Configure private Tailscale HTTPS and verify owner-only access, origin checks and credential isolation.
 - [ ] Show sanitized profile presence and coverage independently of call state. Test stale data, observer loss and recovery.
 

@@ -1,6 +1,6 @@
 # KitBox Web · first coding milestone
 
-An isolated conversation harness for Kit on Blue-Omarchy. Development uses fictional chats and synthetic permission, input, delegation and speech events. It binds to loopback and has no Hermes or media-provider adapter. The existing Panel Lab and USB bridge run independently.
+An isolated conversation harness for Kit on Blue-Omarchy. Development uses fictional chats and synthetic permission, input, delegation and speech events. It binds to loopback by default and has no Hermes or media-provider adapter. The existing Panel Lab and USB bridge run independently.
 
 ## Development
 
@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open `http://127.0.0.1:5173`. Vite proxies `/api` and `/events` to Fastify on `127.0.0.1:18407`. Set `KITBOX_CLIENT_PORT` and `KITBOX_WEB_PORT` to override the two ports. Use the exact loopback origin. The simulation checks Host and write/socket Origin and rejects browser microphone permissions. No real microphone API is called. Fictional chat data and call reservations exist only in memory.
+Open `http://127.0.0.1:5173`. Vite proxies `/api` and `/events` to Fastify on `127.0.0.1:17117`. Set `KITBOX_CLIENT_PORT` and `KITBOX_WEB_PORT` to override the two ports. Use the exact loopback origin. The simulation checks Host and write/socket Origin and rejects browser microphone permissions. No real microphone API is called. Fictional chat data and call reservations exist only in memory.
 
 Choose a chat or create one, start a conversation, delegate the fixture task, interrupt the synthetic speaking state and end. Profile presence shows the separate observer activity, including work continuing after hangup. The fixture controls also exercise denied or delayed permission and subscription quota refusal. Closing the control connection releases the reservation and synthetic input. Reconnecting refreshes the view and requires a new Start action.
 
@@ -34,7 +34,50 @@ pnpm build
 pnpm start --simulate --assets
 ```
 
-Open `http://127.0.0.1:18407`. Running `pnpm start` alone exits with a failure until the live authenticated Hermes adapter exists. The PWA manifest, offline behavior, private HTTPS service and physical device qualification belong to subsequent milestones.
+Open `http://127.0.0.1:17117`. Running `pnpm start` alone exits with a failure until the live authenticated Hermes adapter exists. The PWA manifest, offline behavior, private HTTPS service and physical device qualification belong to subsequent milestones.
+
+## Temporary LAN preview
+
+The built simulation can be served on a specific private IPv4 address. On Blue-Omarchy, from `web/`:
+
+```sh
+pnpm build
+KITBOX_LAN_PREVIEW_IP=192.168.7.40 pnpm start --simulate --assets --lan-preview
+```
+
+Open [the LAN preview](http://192.168.7.40:17117/) from another machine on the trusted LAN. Use Ctrl+C to stop a foreground preview. The explicit LAN option requires built fixture assets, a private IPv4 address and simulation mode. Vite development stays on loopback. The HTTP preview has no live Hermes data or microphone access. Matt chose to keep the firewall closed and move to Tailscale Services.
+
+## Tailscale preview service
+
+Blue-Omarchy runs the enabled systemd user unit `kitbox-web-preview.service` with the built Talk simulation on `127.0.0.1:17117`. The exact HTTPS origin is in `~/.config/kitbox-web/preview.env`. No LAN firewall rule is required. The unit runs independently of Vite, the desktop session, Hermes and Panel Lab. It restarts after a process failure. Matt’s systemd user manager has lingering enabled and `tailscaled.service` is enabled at boot.
+
+The [service definition](deploy/kitbox-web-preview.service) is installed at `~/.config/systemd/user/kitbox-web-preview.service`. To recreate the configuration on Blue-Omarchy from `web/`:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm build
+install -d ~/.config/systemd/user ~/.config/kitbox-web
+install -m 0644 deploy/kitbox-web-preview.service ~/.config/systemd/user/kitbox-web-preview.service
+printf '%s\n' 'KITBOX_HTTPS_PREVIEW_ORIGIN=https://talk.bangus-city.ts.net' > ~/.config/kitbox-web/preview.env
+chmod 0600 ~/.config/kitbox-web/preview.env
+systemctl --user daemon-reload
+systemctl --user enable --now kitbox-web-preview.service
+loginctl show-user matt -p Linger
+```
+
+If lingering is disabled, `loginctl enable-linger matt` enables boot startup (local authorization may be required). Restart after a new build with `systemctl --user restart kitbox-web-preview.service`. Check with `systemctl --user status kitbox-web-preview.service` and `journalctl --user -u kitbox-web-preview.service`. To stop the preview and disable its startup, use `systemctl --user disable --now kitbox-web-preview.service`.
+
+Matt defined and attached `hermes` and `talk` as Tailscale Services with HTTPS endpoints on 443 and added their auto-approvers for `tag:hermes`. These are the attachment commands if the mappings ever need recreating:
+
+```sh
+sudo tailscale serve --service=svc:hermes --https=443 http://127.0.0.1:9120
+sudo tailscale serve --service=svc:talk --https=443 http://127.0.0.1:17117
+tailscale serve get-config --all
+```
+
+Matt confirmed [Talk](https://talk.bangus-city.ts.net) was reachable over the tailnet before the persistent unit was installed. The enabled unit, local response and both Serve mappings were verified after installation. Full reboot and post-reboot access remain to be checked. Verify both [Hermes](https://hermes.bangus-city.ts.net) and Talk from an authorized tailnet client before retiring the original Hermes device mapping. Talk remains the explicit simulation. The authenticated live adapter and microphone integration are subsequent milestones.
+
+The Hermes gateway uses `webapp.public_url` in `~/.hermes/config.yaml` to validate the browser-facing hostname and origin. Set it to `https://hermes.bangus-city.ts.net` and restart `hermes-gateway.service` after changing the HTTPS name. A check of `/login?next=%2F` must return the HTML login page (HTTP 200). Checking the root redirect alone can miss a Host rejection on the login route.
 
 ## Hermes investigation · 2026-12-18
 
