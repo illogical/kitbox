@@ -66,4 +66,18 @@ describe('simulated call lifecycle', () => {
     expect(dispose).toHaveBeenCalledOnce();
     expect(controller.state.getState()).toMatchObject({ phase: 'idle', input: false, error: expect.stringContaining('quota') });
   });
+  it('retains the last call milestones on failure and ignores progress from another call', async () => {
+    const { controller } = setup(async () => ({ dispose() {} }));
+    await controller.start('grant');
+    controller.receive({ type: 'live-progress', callId: 'other', stage: 'negotiating' });
+    expect(controller.state.getState().diagnostics.connection).toBe('Preparing microphone.');
+    controller.receive({ type: 'live-progress', callId: '1', stage: 'creating_chat' });
+    controller.receive({ type: 'live-progress', callId: '1', stage: 'request_accepted' });
+    controller.receive({ type: 'error', callId: '1', code: 'hermes_unavailable' });
+    expect(controller.state.getState()).toMatchObject({
+      phase: 'idle',
+      error: expect.stringContaining('Hermes'),
+      diagnostics: { connection: 'Creating a new Hermes chat.', request: 'Hermes accepted the request.' },
+    });
+  });
 });

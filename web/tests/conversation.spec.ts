@@ -185,14 +185,21 @@ test('local meter follows synthetic sound only after start and releases the trac
 
 test('live mode starts a WebRTC offer from the button and releases synthetic media on hangup', async ({ page }) => {
   const commands: string[] = [];
+  const reports: string[] = [];
   await page.routeWebSocket('**/events', socket => {
     socket.send(JSON.stringify({ type: 'live-mode', enabled: true }));
     socket.onMessage(data => {
       const command = JSON.parse(String(data));
+      if (command.type === 'live-report') { reports.push(command.event); return; }
       commands.push(command.type);
-      if (command.type === 'live-start') socket.send(JSON.stringify({
-        type: 'live-answer', callId: command.callId, sdp: 'v=0\r\nfixture-answer\r\n', greeting: '',
-      }));
+      if (command.type === 'live-start') {
+        socket.send(JSON.stringify({ type: 'live-progress', callId: command.callId, stage: 'negotiating' }));
+        socket.send(JSON.stringify({ type: 'live-answer', callId: command.callId, sdp: 'v=0\r\nfixture-answer\r\n', greeting: '' }));
+      }
+      if (command.type === 'live-delegate') {
+        socket.send(JSON.stringify({ type: 'live-progress', callId: command.callId, stage: 'request_accepted' }));
+        socket.send(JSON.stringify({ type: 'live-result', callId: command.callId, requestId: command.requestId, text: 'Fixture reply' }));
+      }
     });
   });
   await page.reload();
@@ -200,7 +207,8 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   await expect(page.getByText('Voice and conversation context are shared with ChatGPT via Hermes.')).toBeVisible();
   expect(commands).toEqual([]);
   await page.evaluate(() => {
-    const state = { requests: 0, closed: false, track: undefined as MediaStreamTrack | undefined };
+    const state = { requests: 0, closed: false, track: undefined as MediaStreamTrack | undefined,
+      emit: (_payload: object) => {}, gain: undefined as GainNode | undefined };
     Reflect.set(window, 'liveFixture', state);
     Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: async () => {
       state.requests++;
@@ -214,8 +222,9 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
       return output.stream;
     } });
     const channel = Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0, send() {}, close() {} });
+    state.emit = payload => channel.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(payload) }));
     Object.defineProperty(window, 'RTCPeerConnection', { configurable: true, value: function () {
-      return Object.assign(new EventTarget(), {
+      const peer = Object.assign(new EventTarget(), {
         createDataChannel: () => channel,
         addTrack() {},
         createOffer: async () => ({ type: 'offer', sdp: 'v=0\r\nfixture-offer\r\n' }),
@@ -223,18 +232,41 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
         localDescription: { type: 'offer', sdp: 'v=0\r\nfixture-offer\r\n' },
         iceGatheringState: 'complete',
         setRemoteDescription: async () => {
-          channel.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'session.started' }) }));
+          state.emit({ type: 'session.started' });
+          const context = new AudioContext();
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+          const destination = context.createMediaStreamDestination();
+          gain.gain.value = 0;
+          oscillator.connect(gain).connect(destination);
+          oscillator.start();
+          state.gain = gain;
+          peer.dispatchEvent(Object.assign(new Event('track'), { track: destination.stream.getAudioTracks()[0] }));
         },
         getReceivers: () => [],
         close: () => { state.closed = true; },
       });
+      return peer;
     } });
   });
   await page.getByRole('button', { name: 'New conversation' }).click();
   await expect(page.getByText('Listening · Live mic')).toBeVisible();
-  expect(commands).toEqual(['live-start']);
+  await expect(page.getByText('Voice session started.')).toBeVisible();
+  await expect(page.getByText('No speech recognized yet.')).toBeVisible();
+  await expect(page.getByText('Output track connected; sound not yet detected.')).toBeVisible();
+  await page.evaluate(() => {
+    const state = Reflect.get(window, 'liveFixture');
+    state.emit({ type: 'input_transcript.added', item: { text: 'fixture speech' } });
+    state.emit({ type: 'delegation.created', item: { type: 'delegation', target: 'client', id: 'fixture-task' } });
+  });
+  await expect(page.getByText('Provider recognized speech.')).toBeVisible();
+  await expect(page.getByText('Hermes completed the request.')).toBeVisible();
+  await page.evaluate(() => { Reflect.get(window, 'liveFixture').gain.gain.value = .2; });
+  await expect(page.getByText('Audio detected in browser; audible playback not confirmed.')).toBeVisible();
+  expect(commands).toEqual(['live-start', 'live-delegate']);
+  expect(reports).toEqual(expect.arrayContaining(['session_started', 'speech_recognized', 'output_track', 'audio_detected', 'request_sent', 'request_completed']));
   await page.getByRole('button', { name: 'End conversation' }).click();
-  await expect.poll(() => commands).toEqual(['live-start', 'end']);
+  await expect.poll(() => commands).toEqual(['live-start', 'live-delegate', 'end']);
   expect(await page.evaluate(() => {
     const state = Reflect.get(window, 'liveFixture');
     return { closed: state.closed, requests: state.requests, track: state.track.readyState };

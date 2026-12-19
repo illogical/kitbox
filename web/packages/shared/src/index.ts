@@ -26,16 +26,23 @@ export type Presence = z.infer<typeof presenceSchema>;
 export const unavailablePresence: Presence = { state: 'unknown', connection: 'none', tracking: 'unavailable', active: 0, source: 'pending', feed: 'unavailable' };
 export const callPhaseSchema = z.enum(['listening', 'thinking', 'speaking', 'interrupted']);
 export type CallPhase = z.infer<typeof callPhaseSchema>;
+// Coarse browser-side milestones for the server log. They never carry content.
+export const liveReportSchema = z.enum(['peer_connected', 'channel_open', 'session_started', 'speech_recognized',
+  'output_track', 'response_generated', 'audio_detected', 'no_audio_after_response', 'request_sent', 'request_completed',
+  'provider_error', 'playback_unavailable', 'lost']);
+export type LiveReport = z.infer<typeof liveReportSchema>;
 export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('start'), callId: id, chatId: id, quota: z.boolean() }).strict(),
   z.object({ type: z.literal('end'), callId: id }).strict(),
   z.object({ type: z.literal('delegate'), callId: id, requestId: id }).strict(),
   z.object({ type: z.literal('interrupt'), callId: id }).strict(),
-  z.object({ type: z.literal('live-start'), callId: id, sdp: z.string().min(1).max(262144) }).strict(),
+  z.object({ type: z.literal('live-start'), callId: id, sdp: z.string().min(1).max(262144),
+    progress: z.literal(true).optional() }).strict(),
   z.object({ type: z.literal('live-delegate'), callId: id, requestId: id, text: z.string().min(1).max(12000),
     context: z.string().max(12000) }).strict(),
   z.object({ type: z.literal('live-steer'), callId: id, requestId: id, text: z.string().min(1).max(12000) }).strict(),
   z.object({ type: z.literal('live-cancel'), callId: id, requestId: id }).strict(),
+  z.object({ type: z.literal('live-report'), callId: id, event: liveReportSchema }).strict(),
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 export const errorCodeSchema = z.enum(['busy', 'chat_unavailable', 'quota', 'invalid_request', 'hermes_unavailable', 'subscription_unavailable', 'voice_unavailable']);
@@ -43,6 +50,8 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('meter'), enabled: z.boolean() }).strict(),
   z.object({ type: z.literal('live-mode'), enabled: z.literal(true) }).strict(),
   z.object({ type: z.literal('heartbeat') }).strict(),
+  z.object({ type: z.literal('live-progress'), callId: id,
+    stage: z.enum(['connecting_hermes', 'creating_chat', 'negotiating', 'request_accepted']) }).strict(),
   z.object({ type: z.literal('live-answer'), callId: id, sdp: z.string().min(1).max(262144), greeting: z.string().max(4000) }).strict(),
   z.object({ type: z.literal('live-result'), callId: id, requestId: id, text: z.string().max(16000) }).strict(),
   z.object({ type: z.literal('live-notice'), callId: id, requestId: id, notice: z.enum(['approval', 'clarification', 'resolved', 'steered', 'steer_failed', 'cancelled', 'failed']) }).strict(),

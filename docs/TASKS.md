@@ -22,6 +22,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ### Prove [Hermes web voice](plans/2026-12-18-web-voice.md)
 
+- [x] Release and verify the new content-free call diagnostics. Released 2026-12-18; two owner calls succeeded and the journal showed every milestone through request completion. The cause of the earlier silent call remains unproven. The owner reported a silent Vivaldi/macOS call; a local microphone animation and quiet profile presence do not establish which voice stage failed.
 - [x] Compare the local GPT-Live configuration and source with upstream guidance and review the PiDog recorder and backend.
 - [x] Verify the running Hermes subscription-only status and authenticated canonical connection to Kit's profile.
 - [ ] Verify authenticated creation of a fresh chat for Kit during a real call.

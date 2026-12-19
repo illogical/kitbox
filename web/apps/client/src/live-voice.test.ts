@@ -36,6 +36,7 @@ it('settles transcript fragments and late delegations, speaks the matching resul
     send: (raw: string) => wire.push(JSON.parse(raw)),
     close: vi.fn(),
   });
+
   const peer = Object.assign(new EventTarget(), {
     createDataChannel: () => channel, createOffer: async () => ({ type: 'offer', sdp: 'v=0\r\n' }),
     localDescription: { type: 'offer', sdp: 'v=0\r\n' }, iceGatheringState: 'complete',
@@ -50,7 +51,7 @@ it('settles transcript fragments and late delegations, speaks the matching resul
     'call', message => { sent.push(message); return true; }, phase, lost, vi.fn());
   try {
     await voice.start(new AbortController().signal);
-    expect(sent[0]).toEqual({ type: 'live-start', callId: 'call', sdp: 'v=0\r\n' });
+    expect(sent[0]).toEqual({ type: 'live-start', callId: 'call', sdp: 'v=0\r\n', progress: true });
     await voice.receive({ type: 'live-answer', callId: 'call', sdp: 'v=0\r\nanswer', greeting: '' });
     event({ type: 'session.started' });
     expect(phase).toHaveBeenLastCalledWith('listening');
@@ -81,5 +82,88 @@ it('settles transcript fragments and late delegations, speaks the matching resul
     voice.close();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  }
+});
+
+it('distinguishes recognized input and response text from audio detected on the output track', async () => {
+  vi.useFakeTimers();
+  let level = 0;
+  const channel = Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0, send: vi.fn(), close: vi.fn() });
+  const peer = Object.assign(new EventTarget(), {
+    createDataChannel: () => channel, getReceivers: () => [], close: vi.fn(),
+  });
+  const track = Object.assign(new EventTarget(), { stop: vi.fn() });
+  const source = { connect: vi.fn(), disconnect: vi.fn() };
+  const output = { connect: vi.fn(), disconnect: vi.fn(), gain: { value: 1 } };
+  const analyser = { fftSize: 0, connect: vi.fn(), disconnect: vi.fn(),
+    getFloatTimeDomainData: (samples: Float32Array) => samples.fill(level) };
+  const context = { state: 'running', destination: {}, createAnalyser: () => analyser,
+    createMediaStreamSource: () => source, createGain: () => output };
+  vi.stubGlobal('RTCPeerConnection', function () { return peer; });
+  vi.stubGlobal('MediaStream', function () { return {}; });
+  const diagnostic = vi.fn();
+  const lost = vi.fn();
+  const notify = vi.fn();
+  const send = vi.fn((_message: ClientMessage) => true);
+  const voice = new LiveVoiceSession({ stream: {} as MediaStream, context: context as unknown as AudioContext },
+    'call', send, vi.fn(), lost, notify, diagnostic);
+  const reports = () => send.mock.calls.map(([message]) => message).filter(message => message.type === 'live-report').map(message => message.event);
+  const event = (payload: object) => channel.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(payload) }));
+  try {
+    event({ type: 'session.started' });
+    event({ type: 'input_transcript.added', item: { text: 'fixture' } });
+    event({ type: 'output_transcript.added', item: { text: 'fixture response' } });
+    expect(diagnostic).toHaveBeenCalledWith('input', 'Provider recognized speech.');
+    expect(diagnostic).toHaveBeenCalledWith('output', 'Provider generated a response; sound not yet detected.');
+    expect(diagnostic).not.toHaveBeenCalledWith('output', expect.stringContaining('Audio detected'));
+    peer.dispatchEvent(Object.assign(new Event('track'), { track }));
+    expect(source.connect).toHaveBeenCalledWith(analyser);
+    expect(analyser.connect).toHaveBeenCalledWith(output);
+    expect(output.connect).toHaveBeenCalledWith(context.destination);
+    expect(diagnostic).toHaveBeenCalledWith('output', 'Output track connected; sound not yet detected.');
+    await vi.advanceTimersByTimeAsync(200);
+    expect(diagnostic).not.toHaveBeenCalledWith('output', expect.stringContaining('Audio detected'));
+    level = 0.1;
+    await vi.advanceTimersByTimeAsync(100);
+    expect(diagnostic).toHaveBeenCalledWith('output', 'Audio detected in browser; audible playback not confirmed.');
+    expect(reports()).toEqual(['session_started', 'speech_recognized', 'response_generated', 'output_track', 'audio_detected']);
+    expect(JSON.stringify(send.mock.calls)).not.toContain('fixture');
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(reports()).not.toContain('no_audio_after_response');
+    event({ type: 'error', error: { code: 'context_injection_incomplete' } });
+    expect(notify).toHaveBeenCalledWith('The voice provider reported an incomplete context update. A response may be missing.');
+    track.dispatchEvent(new Event('ended'));
+    expect(lost).toHaveBeenCalledWith('Voice playback track ended. Start again.');
+    context.createAnalyser = () => { throw new Error('private browser error'); };
+    peer.dispatchEvent(Object.assign(new Event('track'), { track }));
+    expect(lost).toHaveBeenCalledWith('Could not start audio playback. Check your browser audio settings and try again.');
+  } finally {
+    voice.close();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+  expect(source.disconnect).toHaveBeenCalled();
+  expect(output.disconnect).toHaveBeenCalled();
+});
+
+it('reports when the provider responds but no sound reaches the browser', async () => {
+  vi.useFakeTimers();
+  const channel = Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0, send: vi.fn(), close: vi.fn() });
+  const peer = Object.assign(new EventTarget(), { createDataChannel: () => channel, getReceivers: () => [], close: vi.fn() });
+  vi.stubGlobal('RTCPeerConnection', function () { return peer; });
+  const diagnostic = vi.fn();
+  const send = vi.fn((_message: ClientMessage) => true);
+  const voice = new LiveVoiceSession({ stream: {} as MediaStream, context: {} as AudioContext },
+    'call', send, vi.fn(), vi.fn(), vi.fn(), diagnostic);
+  try {
+    channel.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'output_transcript.added', item: { text: 'private reply' } }) }));
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(send).toHaveBeenCalledWith({ type: 'live-report', callId: 'call', event: 'no_audio_after_response' });
+    expect(diagnostic).toHaveBeenCalledWith('output', 'Provider responded but no sound reached the browser.');
+    expect(JSON.stringify(send.mock.calls)).not.toContain('private');
+  } finally {
+    voice.close();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   }
 });

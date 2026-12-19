@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import type { ClientMessage, ServerMessage } from '@kitbox/shared';
+import type { ClientMessage, LiveReport, ServerMessage } from '@kitbox/shared';
 import { VoiceError } from './hermes.js';
-import type { HermesGateway, HermesVoice } from './hermes.js';
+import type { HermesGateway, HermesVoice, VoiceErrorCode } from './hermes.js';
 
 type Frame = Record<string, unknown>;
 interface Turn {
@@ -22,23 +22,47 @@ interface Call {
   turn?: Turn;
   requests: Set<string>;
   ready: boolean;
+  progress: boolean;
+  stage: VoiceStage;
+  startedAt: number;
+  logCount: number;
 }
 
-export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, message: ServerMessage) => void) {
+type VoiceStage = 'connecting_hermes' | 'creating_chat' | 'negotiating' | 'ready' | 'submitting' | 'waiting_result' | 'controlling';
+export type VoiceLog = { component: 'voice'; event: 'started' | 'progress' | 'settled' | 'failed' | 'ended' | 'client';
+  stage: VoiceStage; elapsed_ms: number; category?: VoiceErrorCode; client_event?: LiveReport };
+
+export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, message: ServerMessage) => void,
+  log: (event: VoiceLog) => void) {
   let active: Call | undefined;
+  function record(call: Call, event: VoiceLog['event'], category?: VoiceErrorCode, clientEvent?: LiveReport) {
+    if (event !== 'failed' && event !== 'ended' && call.logCount >= 40) return;
+    call.logCount++;
+    log({ component: 'voice', event, stage: call.stage,
+      elapsed_ms: Math.max(0, Math.round(performance.now() - call.startedAt)),
+      ...(category ? { category } : {}), ...(clientEvent ? { client_event: clientEvent } : {}) });
+  }
+  function progress(call: Call, stage: 'connecting_hermes' | 'creating_chat' | 'negotiating' | 'request_accepted') {
+    if (stage !== 'request_accepted') call.stage = stage;
+    record(call, 'progress');
+    if (call.progress) emit(call, { type: 'live-progress', callId: call.id, stage });
+  }
   function emit(call: Call, message: ServerMessage) {
     if (active === call) send(call.socket, message);
   }
   function release(socket: WebSocket) {
     if (active?.socket !== socket) return;
     const call = active;
+    record(call, 'ended');
     active = undefined;
     call.lifetime.abort();
     call.gateway?.close();
   }
   function fail(call: Call, error: unknown) {
     if (active !== call) return;
-    emit(call, { type: 'error', callId: call.id, code: error instanceof VoiceError ? error.code : 'hermes_unavailable' });
+    const category = error instanceof VoiceError ? error.code : 'hermes_unavailable';
+    record(call, 'failed', category);
+    emit(call, { type: 'error', callId: call.id, code: category });
     release(call.socket);
   }
   function notice(call: Call, turn: Turn, value: Extract<ServerMessage, { type: 'live-notice' }>['notice']) {
@@ -74,6 +98,8 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       case 'clarify.settled': notice(call, turn, 'resolved'); break;
       case 'message.complete': {
         call.turn = undefined;
+        call.stage = 'ready';
+        record(call, 'settled');
         if (payload.outcome === 'cancelled' || payload.status === 'interrupted') return notice(call, turn, 'cancelled');
         if (payload.outcome !== 'completed' && payload.status !== 'complete') return notice(call, turn, 'failed');
         const text = typeof payload.text === 'string' ? payload.text : '';
@@ -85,9 +111,11 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
   async function start(call: Call, sdp: string) {
     try {
       const signal = call.lifetime.signal;
+      progress(call, 'connecting_hermes');
       const gateway = await hermes.connect(signal, frame => event(call, frame), () => fail(call, new VoiceError('hermes_unavailable')));
       if (active !== call) return gateway.close();
       call.gateway = gateway;
+      progress(call, 'creating_chat');
       const session = await gateway.request('session.create', { request_id: randomUUID(), source: 'gui' });
       if (active !== call) return;
       if (typeof session.session_id !== 'string' || !session.session_id || session.running !== false ||
@@ -95,9 +123,12 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
         throw new Error('Fresh Hermes session unavailable');
       }
       call.sessionId = session.session_id;
+      progress(call, 'negotiating');
       const answer = await hermes.negotiate(sdp, signal);
       if (active !== call) return;
       call.ready = true;
+      call.stage = 'ready';
+      record(call, 'progress');
       emit(call, { type: 'live-answer', callId: call.id, ...answer });
     } catch (error) { fail(call, error); }
   }
@@ -115,6 +146,8 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       }
       turn.admissionId = receipt.admission_id;
       if (typeof receipt.execution_generation === 'number') turn.generation = receipt.execution_generation;
+      call.stage = 'waiting_result';
+      progress(call, 'request_accepted');
       for (const early of turn.early) event(call, early);
       turn.early = [];
       if (call.turn === turn && turn.pendingControl) {
@@ -142,6 +175,7 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       return;
     }
     turn.controlling = true;
+    call.stage = 'controlling';
     try {
       if (message.type === 'live-cancel') {
         // The authority cancels this exact admission, even if it is still queued.
@@ -152,20 +186,26 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
         if (call.turn === turn) notice(call, turn, response.status === 'queued' ? 'steered' : 'steer_failed');
       } else notice(call, turn, 'steer_failed');
     } catch (error) { fail(call, error); }
-    finally { turn.controlling = false; }
+    finally {
+      turn.controlling = false;
+      if (active === call && call.turn === turn) call.stage = 'waiting_result';
+    }
   }
   function command(socket: WebSocket, message: ClientMessage) {
     if (message.type === 'live-start') {
       if (active) return send(socket, { type: 'error', callId: message.callId, code: 'busy' });
       if (!message.sdp.startsWith('v=0')) return send(socket, { type: 'error', callId: message.callId, code: 'invalid_request' });
-      const call: Call = { socket, id: message.callId, lifetime: new AbortController(), requests: new Set(), ready: false };
+      const call: Call = { socket, id: message.callId, lifetime: new AbortController(), requests: new Set(), ready: false,
+        progress: message.progress === true, stage: 'connecting_hermes', startedAt: performance.now(), logCount: 0 };
       active = call;
+      record(call, 'started');
       void start(call, message.sdp);
       return;
     }
     const call = active;
     if (!call || call.socket !== socket || call.id !== message.callId) return;
     if (message.type === 'end') return release(socket);
+    if (message.type === 'live-report') return record(call, 'client', undefined, message.event);
     if (!call.ready) return;
     if (message.type === 'live-delegate') {
       if (call.requests.has(message.requestId)) return;
@@ -178,6 +218,7 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       }
       const turn: Turn = { requestId: message.requestId, early: [], controlling: false };
       call.turn = turn;
+      call.stage = 'submitting';
       void delegate(call, turn, message.text, message.context);
     } else if ((message.type === 'live-steer' || message.type === 'live-cancel') && call.turn?.requestId === message.requestId) {
       void control(call, call.turn, message);

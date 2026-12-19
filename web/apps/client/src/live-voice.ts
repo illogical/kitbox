@@ -1,8 +1,9 @@
-import type { CallPhase, ClientMessage, ServerMessage } from '@kitbox/shared';
+import type { CallPhase, ClientMessage, LiveReport, ServerMessage } from '@kitbox/shared';
 
 type LiveMessage = Extract<ServerMessage, { type: 'live-answer' | 'live-result' | 'live-notice' }>;
 type CallMedia = { stream: MediaStream; context: AudioContext };
 type Fragment = { speaker: 'user' | 'assistant'; text: string };
+export type VoiceDiagnostic = 'connection' | 'input' | 'request' | 'output';
 
 // The subscription WebRTC session speaks Hermes' GPT-Live frameless_bidi dialect.
 // It limits each context append to 500 UTF-8 bytes.
@@ -57,51 +58,95 @@ export class LiveVoiceSession {
   private speaking = false;
   private queued: { text: string; id?: string }[] = [];
   private quietFrames = 0;
+  private heardAudio = false;
+  private sink?: HTMLAudioElement;
+  private silentCheck?: ReturnType<typeof setTimeout>;
+  private readonly reported = new Set<LiveReport>();
 
   constructor(private readonly media: CallMedia, private readonly callId: string,
     private readonly send: (message: ClientMessage) => boolean,
     private readonly phase: (phase: CallPhase) => void,
-    private readonly lost: (error: string) => void,
-    private readonly notify: (text: string) => void) {
+    private readonly onLost: (error: string) => void,
+    private readonly notify: (text: string) => void,
+    private readonly diagnostic: (field: VoiceDiagnostic, value: string) => void = () => {}) {
     this.peer.addEventListener('track', event => {
       if (this.closed) { event.track.stop(); return; }
-      event.track.addEventListener('ended', () => {
-        if (!this.closed) this.lost('Voice playback track ended. Start again.');
-      }, { once: true });
-      this.remote?.disconnect();
-      this.remoteAnalyser?.disconnect();
-      this.output?.disconnect();
-      clearInterval(this.probe);
-      const analyser = media.context.createAnalyser();
-      analyser.fftSize = 512;
-      this.remote = media.context.createMediaStreamSource(new MediaStream([event.track]));
-      this.remote.connect(analyser);
-      this.remoteAnalyser = analyser;
-      this.output = media.context.createGain();
-      analyser.connect(this.output);
-      this.output.connect(media.context.destination);
-      const samples = new Float32Array(analyser.fftSize);
-      this.probe = setInterval(() => {
-        if (media.context.state !== 'running') return this.lost('Audio playback stopped. Start again.');
-        analyser.getFloatTimeDomainData(samples);
-        const loud = samples.some(sample => Math.abs(sample) > 0.035);
-        if (loud) this.lastVoiceAt = Date.now();
-        this.quietFrames = loud ? 0 : this.quietFrames + 1;
-        if (this.output && (this.quietFrames >= 4 || Date.now() >= this.silencedUntil)) this.output.gain.value = 1;
-        const speaking = loud || (this.speaking && this.quietFrames < 4);
-        if (speaking !== this.speaking) {
-          this.speaking = speaking;
-          if (this.started) this.phase(speaking ? 'speaking' : this.activeId ? 'thinking' : 'listening');
+      try {
+        event.track.addEventListener('ended', () => {
+          if (!this.closed) this.lost('Voice playback track ended. Start again.');
+        }, { once: true });
+        this.remote?.disconnect();
+        this.remoteAnalyser?.disconnect();
+        this.output?.disconnect();
+        clearInterval(this.probe);
+        const analyser = media.context.createAnalyser();
+        analyser.fftSize = 512;
+        const stream = new MediaStream([event.track]);
+        // Chromium delivers silence from a remote WebRTC stream to Web Audio unless a media element also holds it.
+        this.sink?.pause();
+        if (typeof Audio === 'function') {
+          this.sink = new Audio();
+          this.sink.srcObject = stream;
+          this.sink.muted = true;
+          void this.sink.play().catch(() => {});
         }
-        if (!speaking && this.quietFrames >= 7) this.flushSpeech();
-      }, 100);
+        this.remote = media.context.createMediaStreamSource(stream);
+        this.remote.connect(analyser);
+        this.remoteAnalyser = analyser;
+        this.output = media.context.createGain();
+        analyser.connect(this.output);
+        this.output.connect(media.context.destination);
+        this.report('output_track');
+        this.diagnostic('output', 'Output track connected; sound not yet detected.');
+        const samples = new Float32Array(analyser.fftSize);
+        this.probe = setInterval(() => {
+          if (media.context.state !== 'running') return this.lost('Audio playback stopped. Start again.');
+          analyser.getFloatTimeDomainData(samples);
+          const loud = samples.some(sample => Math.abs(sample) > 0.035);
+          if (loud && !this.heardAudio) {
+            this.heardAudio = true;
+            clearTimeout(this.silentCheck);
+            this.report('audio_detected');
+            this.diagnostic('output', 'Audio detected in browser; audible playback not confirmed.');
+          }
+          if (loud) this.lastVoiceAt = Date.now();
+          this.quietFrames = loud ? 0 : this.quietFrames + 1;
+          if (this.output && (this.quietFrames >= 4 || Date.now() >= this.silencedUntil)) this.output.gain.value = 1;
+          const speaking = loud || (this.speaking && this.quietFrames < 4);
+          if (speaking !== this.speaking) {
+            this.speaking = speaking;
+            if (this.started) this.phase(speaking ? 'speaking' : this.activeId ? 'thinking' : 'listening');
+          }
+          if (!speaking && this.quietFrames >= 7) this.flushSpeech();
+        }, 100);
+      } catch {
+        this.report('playback_unavailable');
+        this.lost('Could not start audio playback. Check your browser audio settings and try again.');
+      }
     });
     this.peer.addEventListener('connectionstatechange', () => {
-      if (!this.closed && ['failed', 'disconnected', 'closed'].includes(this.peer.connectionState)) this.lost('Voice connection lost. Start again.');
+      if (this.closed) return;
+      if (this.peer.connectionState === 'connected') this.report('peer_connected');
+      if (['failed', 'disconnected', 'closed'].includes(this.peer.connectionState)) this.lost('Voice connection lost. Start again.');
     });
+    this.events.addEventListener('open', () => this.report('channel_open'));
     this.events.addEventListener('close', () => { if (!this.closed) this.lost('Voice connection closed. Start again.'); });
     this.events.addEventListener('error', () => { if (!this.closed) this.lost('Voice connection failed. Start again.'); });
     this.events.addEventListener('message', event => this.receiveProvider(String(event.data)));
+  }
+
+  private lost(error: string) {
+    if (error) this.report('lost');
+    this.onLost(error);
+  }
+  // Each milestone is sent once per call, except request progress.
+  private report(event: LiveReport) {
+    if (this.closed) return;
+    if (event !== 'request_sent' && event !== 'request_completed') {
+      if (this.reported.has(event)) return;
+      this.reported.add(event);
+    }
+    this.send({ type: 'live-report', callId: this.callId, event });
   }
 
   async start(signal: AbortSignal) {
@@ -124,11 +169,12 @@ export class LiveVoiceSession {
     }
     signal.throwIfAborted();
     const sdp = this.peer.localDescription?.sdp;
-    if (!sdp || !this.send({ type: 'live-start', callId: this.callId, sdp })) throw new Error('Voice setup failed');
+    if (!sdp || !this.send({ type: 'live-start', callId: this.callId, sdp, progress: true })) throw new Error('Voice setup failed');
   }
 
   private wire(value: object) {
-    if (this.closed || this.events.readyState !== 'open') return;
+    if (this.closed) return;
+    if (this.events.readyState !== 'open') return this.lost('Voice connection is not ready. Start again.');
     if (this.events.bufferedAmount > 64 * 1024) return this.lost('Voice connection stalled. Start again.');
     try { this.events.send(JSON.stringify(value)); }
     catch { if (!this.closed) this.lost('Voice connection lost. Start again.'); }
@@ -188,6 +234,8 @@ export class LiveVoiceSession {
     this.activeId = requestId;
     const context = this.fragments.map(fragment => `${fragment.speaker === 'user' ? 'User' : 'Voice'}: ${fragment.text}`).join('\n').slice(-12000);
     this.phase('thinking');
+    this.report('request_sent');
+    this.diagnostic('request', 'Sending request to Hermes.');
     if (!this.send({ type: 'live-delegate', callId: this.callId, requestId, text, context })) this.lost('Control connection lost.');
   }
 
@@ -201,12 +249,16 @@ export class LiveVoiceSession {
       case 'session.started':
         if (!this.started) {
           this.started = true;
+          this.report('session_started');
+          this.diagnostic('connection', 'Voice session started.');
           this.phase('listening');
           this.speak(this.greeting);
         }
         break;
       case 'input_transcript.added':
         if (typeof item?.text !== 'string' || !item.text.trim()) return;
+        this.report('speech_recognized');
+        this.diagnostic('input', 'Provider recognized speech.');
         if (!this.utterance) this.unclaimed = undefined;
         this.append('user', item.text.slice(0, 12000));
         this.utterance = (this.utterance + item.text).slice(0, 12000);
@@ -222,6 +274,16 @@ export class LiveVoiceSession {
         break;
       case 'output_transcript.added':
         if (typeof item?.text === 'string') {
+          if (!this.heardAudio) this.diagnostic('output', 'Provider generated a response; sound not yet detected.');
+          if (!this.reported.has('response_generated')) {
+            this.report('response_generated');
+            // A reply with no browser-side sound after this delay points at playback, not recognition.
+            this.silentCheck = setTimeout(() => {
+              if (this.closed || this.heardAudio) return;
+              this.report('no_audio_after_response');
+              this.diagnostic('output', 'Provider responded but no sound reached the browser.');
+            }, 6000);
+          }
           this.lastVoiceAt = Date.now();
           this.append('assistant', item.text.slice(0, 12000));
         }
@@ -238,7 +300,10 @@ export class LiveVoiceSession {
       }
       case 'error': {
         const error = event.error as Record<string, unknown> | undefined;
-        if (error?.code !== 'context_injection_incomplete') this.lost('GPT-Live reported a voice error. Start again.');
+        if (error?.code === 'context_injection_incomplete') {
+          this.report('provider_error');
+          this.notify('The voice provider reported an incomplete context update. A response may be missing.');
+        } else this.lost('GPT-Live reported a voice error. Start again.');
         break;
       }
       case 'session.closed': this.lost('GPT-Live session ended. Start again.'); break;
@@ -257,6 +322,8 @@ export class LiveVoiceSession {
     if (message.requestId !== this.activeId) return;
     if (message.type === 'live-result') {
       this.activeId = undefined;
+      this.report('request_completed');
+      this.diagnostic('request', 'Hermes completed the request.');
       this.notify('');
       this.speak(message.text, message.requestId);
       if (!this.speaking) this.phase('listening');
@@ -272,6 +339,8 @@ export class LiveVoiceSession {
       steer_failed: 'Kit could not apply that correction to its running task.',
     };
     const note = notes[message.notice];
+    if (message.notice === 'approval' || message.notice === 'clarification') this.diagnostic('request', 'Action needed in Hermes Web.');
+    if (message.notice === 'failed' || message.notice === 'cancelled') this.diagnostic('request', 'Hermes request ended without a reply.');
     this.notify(note);
     if (message.notice === 'cancelled' || message.notice === 'failed') {
       this.activeId = undefined;
@@ -288,10 +357,12 @@ export class LiveVoiceSession {
       if (this.events.readyState === 'open') this.events.send(JSON.stringify({ type: 'session.close' }));
     } catch { /* The peer may have already disconnected. */ }
     clearTimeout(this.settle);
+    clearTimeout(this.silentCheck);
     clearInterval(this.probe);
     this.remote?.disconnect();
     this.remoteAnalyser?.disconnect();
     this.output?.disconnect();
+    if (this.sink) { this.sink.pause(); this.sink.srcObject = null; }
     for (const receiver of this.peer.getReceivers()) receiver.track?.stop();
     try { this.events.close(); } finally { this.peer.close(); }
     this.queued = [];

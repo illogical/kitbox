@@ -186,6 +186,12 @@ function Conversation() {
         </p>
         {call.error && <p role="alert">{call.error}</p>}
         {live && call.result && <p role="status">{call.result}</p>}
+        {live && (active || call.error) && <div className="call-details" aria-label="Call details" role="status">
+          <p>{call.diagnostics.connection}</p>
+          <p>{call.diagnostics.input}</p>
+          <p>{call.diagnostics.request}</p>
+          <p>{call.diagnostics.output}</p>
+        </div>}
         {live && !active && <p className="meta">Voice and conversation context are shared with ChatGPT via Hermes.</p>}
       </div>
     </div>

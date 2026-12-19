@@ -55,7 +55,7 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     if (socket.bufferedAmount > (liveVoice ? 512 * 1024 : 16 * 1024)) return socket.terminate();
     socket.send(JSON.stringify(serverMessageSchema.parse(message)));
   }
-  const live = liveVoice ? createLiveCalls(liveVoice, send) : undefined;
+  const live = liveVoice ? createLiveCalls(liveVoice, send, event => console.info(JSON.stringify(event))) : undefined;
   function publishPresence() {
     for (const socket of sockets) send(socket, { type: 'presence', presence: presence() });
   }

@@ -156,6 +156,8 @@ canvas {
 .action { min-height: 1.5em; font-size: clamp(1.25rem, 3vw, 1.6rem); font-weight: 550; letter-spacing: -.03em; }
 #phase { margin-top: 6px; }
 #phase[hidden] { display: flex; visibility: hidden; }
+.call-details { color: var(--muted); font-size: .82rem; margin: 10px auto 0; max-width: 34rem; }
+.call-details p { margin: 3px 0; }
 [data-active="true"] { --tone: #ff8077; }
 [data-active="true"] .face { color: #3e1517; }
 [data-active="true"] .face svg { width: 31%; }

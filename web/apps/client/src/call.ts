@@ -1,4 +1,5 @@
 import { LiveVoiceSession } from './live-voice';
+import type { VoiceDiagnostic } from './live-voice';
 import { openMeter } from './level';
 import { createStore } from 'zustand/vanilla';
 import type { CallPhase, ClientMessage, ServerMessage } from '@kitbox/shared';
@@ -10,8 +11,12 @@ interface CallState {
   input: boolean;
   result: string;
   error: string;
+  diagnostics: Record<VoiceDiagnostic, string>;
 }
-const initial: CallState = { phase: 'idle', input: false, result: '', error: '' };
+const initial: CallState = { phase: 'idle', input: false, result: '', error: '', diagnostics: {
+  connection: 'Preparing microphone.', input: 'No speech recognized yet.',
+  request: 'No request sent to Hermes.', output: 'No output track yet.',
+} };
 const errors = {
   busy: 'A simulated call or request is already active.',
   chat_unavailable: 'The new fixture chat is unavailable.',
@@ -80,7 +85,12 @@ export class CallController {
           clearTimeout(this.timeout);
           this.state.setState({ phase });
         }, error => { if (this.callId === callId) this.end(error); },
-        result => { if (this.callId === callId) this.state.setState({ result }); });
+        result => { if (this.callId === callId) this.state.setState({ result }); },
+        (field, value) => {
+          if (this.callId === callId) this.state.setState(state => ({
+            diagnostics: state.diagnostics[field] === value ? state.diagnostics : { ...state.diagnostics, [field]: value },
+          }));
+        });
         await this.live.start(lifetime.signal);
       } catch { if (this.callId === callId) this.end('Could not connect GPT-Live. Try again.'); }
       return;
@@ -106,7 +116,8 @@ export class CallController {
     this.lifetime = undefined;
     this.input?.dispose();
     this.input = undefined;
-    this.state.setState({ ...initial, error });
+    const diagnostics = error ? this.state.getState().diagnostics : initial.diagnostics;
+    this.state.setState({ ...initial, error, diagnostics });
     if (callId) this.send({ type: 'end', callId });
   }
 
@@ -131,6 +142,17 @@ export class CallController {
   receive(message: ServerMessage) {
     if (message.type === 'meter' || message.type === 'presence' || message.type === 'heartbeat' ||
         message.type === 'live-mode' || message.callId !== this.callId) return;
+    if (message.type === 'live-progress') {
+      const progress = {
+        connecting_hermes: ['connection', 'Connecting to Hermes.'],
+        creating_chat: ['connection', 'Creating a new Hermes chat.'],
+        negotiating: ['connection', 'Negotiating voice connection.'],
+        request_accepted: ['request', 'Hermes accepted the request.'],
+      } as const;
+      const [field, value] = progress[message.stage];
+      this.state.setState(state => ({ diagnostics: { ...state.diagnostics, [field]: value } }));
+      return;
+    }
     if (message.type === 'live-answer' || message.type === 'live-result' || message.type === 'live-notice') {
       void this.live?.receive(message);
       return;

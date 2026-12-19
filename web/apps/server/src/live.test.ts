@@ -17,12 +17,13 @@ function fixture() {
     return Promise.resolve({ status: 'queued' });
   });
   const close = vi.fn();
+  const log = vi.fn();
   const hermes: HermesVoice = {
     profileHome, connect: vi.fn(async (_signal, handler) => { event = handler; return { request, close }; }),
     negotiate: vi.fn(async () => ({ sdp: 'v=0\r\nfixture-answer\r\n', greeting: 'Hello' })),
   };
-  const live = createLiveCalls(hermes, (socket, message) => messages.push({ socket, message }));
-  const start = () => live.command(first, { type: 'live-start', callId: 'first', sdp: 'v=0\r\nfixture-offer\r\n' });
+  const live = createLiveCalls(hermes, (socket, message) => messages.push({ socket, message }), log);
+  const start = () => live.command(first, { type: 'live-start', callId: 'first', sdp: 'v=0\r\nfixture-offer\r\n', progress: true });
   const delegate = () => live.command(first, { type: 'live-delegate', callId: 'first', requestId: 'task',
     text: 'Check the time', context: 'User: Check the time' });
   const ready = async () => { start(); await expect.poll(() => messages.some(item => item.message.type === 'live-answer')).toBe(true); };
@@ -31,7 +32,7 @@ function fixture() {
   const finish = (session_id = 'new-hermes-chat', admission_id = 'admission') => event({
     type: 'message.complete', session_id, admission_id, execution_generation: 2, payload: { outcome: 'completed', text: 'Actual fixture answer' },
   });
-  return { first, other, messages, live, request, close, start, delegate, ready, receipt, finish, hermes };
+  return { first, other, messages, live, request, close, start, delegate, ready, receipt, finish, hermes, log };
 }
 
 describe('live voice reservation and canonical delegation', () => {
@@ -39,7 +40,7 @@ describe('live voice reservation and canonical delegation', () => {
     const f = fixture();
     f.start();
     f.live.command(f.other, { type: 'live-start', callId: 'other', sdp: 'v=0\r\n' });
-    expect(f.messages[0]).toEqual({ socket: f.other, message: { type: 'error', callId: 'other', code: 'busy' } });
+    expect(f.messages).toContainEqual({ socket: f.other, message: { type: 'error', callId: 'other', code: 'busy' } });
     await expect.poll(() => f.messages.some(item => item.message.type === 'live-answer')).toBe(true);
     expect(f.hermes.negotiate).toHaveBeenCalledWith('v=0\r\nfixture-offer\r\n', expect.any(AbortSignal));
     f.delegate();
@@ -57,6 +58,9 @@ describe('live voice reservation and canonical delegation', () => {
     ]);
     f.live.release(f.first);
     expect(f.close).toHaveBeenCalledOnce();
+    expect(f.messages.map(item => item.message)).toContainEqual({ type: 'live-progress', callId: 'first', stage: 'request_accepted' });
+    expect(f.log.mock.calls.map(([entry]) => entry.event)).toContain('settled');
+    expect(JSON.stringify(f.log.mock.calls)).not.toMatch(/first|task|admission|Check the time|fixture-answer/);
   });
 
   it('scopes steering and cancellation to the admitted turn and releases on end without cancelling work', async () => {
@@ -91,5 +95,40 @@ describe('live voice reservation and canonical delegation', () => {
     await expect.poll(() => f.close).toHaveBeenCalledOnce();
     expect(f.request).not.toHaveBeenCalled();
     expect(f.hermes.negotiate).not.toHaveBeenCalled();
+  });
+
+  it('records only the failure category and setup stage, never the underlying error or input', async () => {
+    const f = fixture();
+    vi.mocked(f.hermes.negotiate).mockRejectedValue(new Error('private SDP or provider response'));
+    f.start();
+    await expect.poll(() => f.messages.some(item => item.message.type === 'error')).toBe(true);
+    expect(f.log).toHaveBeenCalledWith(expect.objectContaining({
+      component: 'voice', event: 'failed', stage: 'negotiating', category: 'hermes_unavailable', elapsed_ms: expect.any(Number),
+    }));
+    expect(JSON.stringify(f.log.mock.calls)).not.toMatch(/private|SDP|provider response|first|fixture-offer/);
+    expect(f.close).toHaveBeenCalledOnce();
+  });
+
+  it('does not send new progress messages to clients that did not opt in', async () => {
+    const f = fixture();
+    f.live.command(f.first, { type: 'live-start', callId: 'older-client', sdp: 'v=0\r\n' });
+    await expect.poll(() => f.messages.some(item => item.message.type === 'live-answer')).toBe(true);
+    expect(f.messages.some(item => item.message.type === 'live-progress')).toBe(false);
+    f.live.release(f.first);
+  });
+
+  it('logs bounded browser milestones for the active call only, without content', async () => {
+    const f = fixture();
+    f.start();
+    await expect.poll(() => f.messages.some(item => item.message.type === 'live-answer')).toBe(true);
+    f.live.command(f.first, { type: 'live-report', callId: 'other-call', event: 'audio_detected' });
+    f.live.command(f.first, { type: 'live-report', callId: 'first', event: 'no_audio_after_response' });
+    expect(f.log).toHaveBeenCalledWith(expect.objectContaining({
+      component: 'voice', event: 'client', client_event: 'no_audio_after_response', stage: 'ready', elapsed_ms: expect.any(Number),
+    }));
+    expect(f.log.mock.calls.filter(([entry]) => entry.client_event === 'audio_detected')).toHaveLength(0);
+    for (let index = 0; index < 100; index++) f.live.command(f.first, { type: 'live-report', callId: 'first', event: 'request_sent' });
+    expect(f.log.mock.calls.length).toBeLessThanOrEqual(40);
+    f.live.release(f.first);
   });
 });
