@@ -18,7 +18,9 @@ describe('fixture server', () => {
     expect((await app.inject({ method: 'POST', url: '/api/chats', headers })).statusCode).toBe(201);
     await expect(app.injectWS('/events', { headers: { host: headers.host } })).rejects.toThrow();
     await expect(app.injectWS('/events', { headers: { ...headers, origin: 'https://wrong.invalid' } })).rejects.toThrow();
-    expect((await app.inject({ url: '/api/chats', headers })).json()).toHaveLength(3);
+    const response = await app.inject({ url: '/api/chats', headers });
+    expect(response.headers['permissions-policy']).toBe('microphone=(), camera=()');
+    expect(response.json()).toHaveLength(3);
   });
   it('keeps only the most recent 100 inactive fixture chats', async () => {
     app = await createSimulation({ origin });
@@ -81,7 +83,7 @@ describe('live presence preview', () => {
     const socket = { remoteAddress: '127.0.0.1' } as Socket;
     const read = vi.fn(async () => real);
     app = await createSimulation({
-      origin, backendHost: '127.0.0.1:17117', livePresence: { owner, read }, resultDelay: 20,
+      origin, backendHost: '127.0.0.1:17117', livePresence: { owner, read, localMeter: true }, resultDelay: 20,
     });
     for (const identity of [undefined, 'other@example.test']) {
       const denied = { host: headers.host, origin, ...(identity ? { 'tailscale-user-login': identity } : {}) };
@@ -90,7 +92,9 @@ describe('live presence preview', () => {
     }
     expect((await app.inject({ url: '/api/presence', headers: { ...headers, host: 'foreign.test' } })).statusCode).toBe(403);
     await expect(app.injectWS('/events', { headers: { ...headers, origin: 'https://foreign.test' }, socket })).rejects.toThrow();
-    expect((await app.inject({ url: '/api/presence', headers })).json()).toEqual(real);
+    const authorized = await app.inject({ url: '/api/presence', headers });
+    expect(authorized.headers['permissions-policy']).toBe('microphone=(self), camera=()');
+    expect(authorized.json()).toEqual(real);
     const first = await app.injectWS('/events', { headers, socket });
     const second = await app.injectWS('/events', { headers, socket });
     const messages: ServerMessage[] = [];

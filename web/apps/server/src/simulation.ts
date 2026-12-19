@@ -13,7 +13,7 @@ interface Options {
   backendHost?: string;
   assets?: string;
   resultDelay?: number;
-  livePresence?: { read: (signal: AbortSignal) => Promise<Presence>; owner: string };
+  livePresence?: { read: (signal: AbortSignal) => Promise<Presence>; owner: string; localMeter?: boolean };
 }
 interface Call {
   socket: WebSocket;
@@ -26,6 +26,7 @@ interface Call {
 export async function createSimulation({ origin, backendHost, assets, resultDelay = 1200, livePresence }: Options) {
   if (livePresence && (!livePresence.owner.trim() || new URL(origin).protocol !== 'https:' ||
       !backendHost?.startsWith('127.0.0.1:'))) throw new Error('Live presence requires a private HTTPS owner and loopback backend.');
+  const meter = livePresence?.localMeter === true;
   const app = Fastify({ logger: false, bodyLimit: 1024 });
   const chats: Chat[] = [
     { id: 'fixture-1', title: 'Morning planning', completedTurns: 0 },
@@ -104,7 +105,7 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     if ((request.method !== 'GET' || request.url === '/events') && request.headers.origin !== origin) {
       return reply.code(403).send({ error: 'Forbidden origin' });
     }
-    reply.header('Cache-Control', 'no-store').header('Permissions-Policy', 'microphone=(), camera=()');
+    reply.header('Cache-Control', 'no-store').header('Permissions-Policy', meter ? 'microphone=(self), camera=()' : 'microphone=(), camera=()');
   });
   await app.register(websocket, { options: { maxPayload: 2048 } });
   app.get('/api/chats', async () => chatsSchema.parse(chats));
@@ -123,6 +124,7 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   app.get('/events', { websocket: true }, socket => {
     if (sockets.size >= 16) return socket.close(1013);
     sockets.add(socket);
+    if (meter) send(socket, { type: 'meter', enabled: true });
     let alive = true;
     const heartbeat = setInterval(() => {
       if (!alive) return socket.terminate();

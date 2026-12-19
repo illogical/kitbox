@@ -75,7 +75,7 @@ sudo tailscale serve --service=svc:talk --https=443 http://127.0.0.1:17117
 tailscale serve get-config --all
 ```
 
-Matt confirmed [Talk](https://talk.bangus-city.ts.net) was reachable over the tailnet before the persistent unit was installed. The enabled unit, local response and both Serve mappings were verified after installation. Full reboot and post-reboot access remain to be checked. Verify both [Hermes](https://hermes.bangus-city.ts.net) and Talk from an authorized tailnet client before retiring the original Hermes device mapping. Talk now has real presence and explicit voice simulation. The authenticated Hermes conversation adapter and microphone integration are subsequent milestones.
+Matt confirmed [Talk](https://talk.bangus-city.ts.net) was reachable over the tailnet before the persistent unit was installed. The enabled unit, local response and both Serve mappings were verified after installation. Full reboot and post-reboot access remain to be checked. Verify both [Hermes](https://hermes.bangus-city.ts.net) and Talk from an authorized tailnet client before retiring the original Hermes device mapping. Talk now has real presence and explicit voice simulation. Live conversation with Hermes is a subsequent milestone.
 
 The Hermes gateway uses `webapp.public_url` in `~/.hermes/config.yaml` to validate the browser-facing hostname and origin. Set it to `https://hermes.bangus-city.ts.net` and restart `hermes-gateway.service` after changing the HTTPS name. A check of `/login?next=%2F` must return the HTML login page (HTTP 200). Checking the root redirect alone can miss a Host rejection on the login route.
 
@@ -90,7 +90,9 @@ KITBOX_TAILSCALE_OWNER=<owner-login>
 
 Live presence requires the exact configured Tailscale HTTPS origin, built assets and a loopback backend. The owner login must match the trusted Serve user identity on every request and upgrade. Tagged devices lack that identity. Missing or wrong identity receives 403. Keep the actual login out of Git. The host's local processes are trusted by this loopback proxy architecture. To return to the wholly fictional preview, remove both presence variables from the private environment and restart only the preview service. Unset both variables for fixture development and testing.
 
-The live poller reads the bridge once per second with a one-second deadline and a 16 KiB body limit. Every snapshot contains only the approved coarse display fields. Missing or malformed data clears presence, and the client expires missed updates after five seconds. The UI continues to label voice simulation independently. No media access is enabled.
+The live poller reads the bridge once per second with a one-second deadline and a 16 KiB body limit. Every snapshot contains only the approved coarse display fields. Missing or malformed data clears presence, and the client expires missed updates after five seconds. The UI labels simulated voice independently. The owner-only HTTPS preview can enable local microphone feedback with `KITBOX_LOCAL_METER=1` in the private environment. Remove that variable too when reverting to fixture mode.
+
+Start requests browser audio for the local wave. End, backgrounding, control disconnect, input loss or failed setup release the track. The Web Audio analyser samples 1024 values and maps RMS from −48 to −12 dBFS to wave movement. Lower levels settle into stillness. Samples and levels stay in the browser. The analyser has no playback path or recorder. Voice responses are fixtures. Automated tests substitute generated tones.
 
 ## Hermes investigation · 2026-12-18
 

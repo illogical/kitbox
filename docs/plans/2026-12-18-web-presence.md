@@ -27,6 +27,10 @@ Keep the approved circular voice control and dotted landscape. Mark the source i
 
 Partial connection and overflow qualify coverage even when real work is visible. Limited coverage can never establish that all of Kit is idle. The fixture call's state and result cannot change real presence. Keep the input indicator and End button independent of presence and honor reduced motion.
 
+## Conversation feedback
+
+Start sends a ripple away from the microphone. End draws it inward. While a conversation is active the surface follows local mic loudness and settles in silence. Profile color and text continue to follow Hermes. The owner-only preview can enable this local meter independently of simulated voice. Respect reduced motion and pause drawing in hidden tabs.
+
 ## Acceptance
 
 - Test projection with busy, terminal, quiet, partial, initialization, unavailable, invalid, overflow and simulated sources. Verify the actual HTTP and WebSocket output contains only the allowlisted fields.

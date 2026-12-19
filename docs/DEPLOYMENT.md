@@ -1,5 +1,9 @@
 # KitBox · app-only deployment record and repeat checklist
 
+## Talk local meter · 2026-12-18
+
+With Matt’s approval, built the conversation ripple update, enabled local metering in the private preview environment and restarted the Talk user service. The installed service was active. Verified owner rejection for a missing identity, served assets, same-origin mic policy, meter capability and available presence via the loopback proxy fixture. Browser tests used synthetic audio. Remove `KITBOX_LOCAL_METER` and restart the preview to disable microphone access.
+
 ## Talk wave refinement · 2026-12-18
 
 Matt authorized publishing the wave, local dismissal and idle label refinements. Rebuilt the web client and restarted only the Talk preview service. The unit was active. Verified the served HTML, JS and CSS against the tested build and checked the available presence feed using the local proxy fixture. Owner review of this animation on a physical client is pending.

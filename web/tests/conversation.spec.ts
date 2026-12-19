@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     const requests = { count: 0 };
     Object.defineProperty(window, 'fixtureMediaRequests', { value: requests });
-    if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: () => {
+    if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: () => {
       requests.count++;
       throw new Error('Unexpected microphone request');
     } });
@@ -121,4 +121,63 @@ test('real presence labels, independent voice control and stale snapshots', asyn
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
   sendPresence(presence);
   await expect(profile.getByText('Working', { exact: true })).toBeVisible();
+});
+
+test('call transitions ripple, settle in silence, and respect reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const wave = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  await page.waitForTimeout(1600);
+  const quiet = await wave();
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await page.waitForTimeout(380);
+  const starting = await wave();
+  expect(starting !== quiet).toBe(true);
+  await page.waitForTimeout(1300);
+  expect(await wave() === quiet).toBe(true);
+  await page.getByRole('button', { name: 'End conversation' }).click();
+  await page.waitForTimeout(400);
+  const ending = await wave();
+  expect(ending !== quiet && ending !== starting).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await page.waitForTimeout(350);
+  expect(await wave() === quiet).toBe(true);
+});
+
+test('local meter follows synthetic sound only after start and releases the track on end', async ({ page }) => {
+  await page.routeWebSocket('**/events', socket => {
+    socket.send(JSON.stringify({ type: 'meter', enabled: true }));
+    socket.onMessage(data => {
+      const command = JSON.parse(String(data));
+      if (command.type === 'start') {
+        socket.send(JSON.stringify({ type: 'phase', phase: 'listening', callId: command.callId }));
+      }
+    });
+  });
+  await page.reload();
+  await expect(page.getByText('Local microphone')).toHaveCount(1);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: async () => {
+      const audio = new AudioContext();
+      const source = audio.createOscillator();
+      const output = audio.createMediaStreamDestination();
+      const gain = audio.createGain();
+      gain.gain.value = 0;
+      source.connect(gain).connect(output);
+      source.start();
+      Object.assign(window, { gain, testTrack: output.stream.getAudioTracks()[0] });
+      return output.stream;
+    } });
+  });
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await expect(page.getByText('Listening · Local mic')).toBeVisible();
+  const frame = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
+  await page.waitForTimeout(1700);
+  const silence = await frame();
+  await page.waitForTimeout(150);
+  expect(await frame() === silence).toBe(true);
+  await page.evaluate(() => { Reflect.get(window, 'gain').gain.value = .2; });
+  await expect.poll(async () => await frame() !== silence).toBe(true);
+  await page.getByRole('button', { name: 'End conversation' }).click();
+  expect(await page.evaluate(() => Reflect.get(window, 'testTrack').readyState)).toBe('ended');
 });

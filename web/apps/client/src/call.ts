@@ -1,8 +1,9 @@
+import { openMeter } from './level';
 import { createStore } from 'zustand/vanilla';
 import type { CallPhase, ClientMessage, ServerMessage } from '@kitbox/shared';
 
 export type PermissionFixture = 'grant' | 'deny' | 'late';
-export interface SyntheticInput { dispose(): void }
+export interface CallInput { dispose(): void; readLevel?(): number }
 interface CallState {
   phase: 'idle' | 'permission' | 'connecting' | CallPhase;
   input: boolean;
@@ -18,7 +19,7 @@ const errors = {
 };
 
 // This input exists only in memory. No media devices or provider APIs are used.
-export function syntheticPermission(fixture: PermissionFixture): Promise<SyntheticInput> {
+export function syntheticPermission(fixture: PermissionFixture): Promise<CallInput> {
   return new Promise((resolve, reject) => setTimeout(() => {
     if (fixture === 'deny') reject(new Error('denied'));
     else resolve({ dispose() {} });
@@ -28,8 +29,8 @@ export function syntheticPermission(fixture: PermissionFixture): Promise<Synthet
 export class CallController {
   readonly state = createStore<CallState>(() => initial);
   private callId?: string;
-  private creation?: AbortController;
-  private input?: SyntheticInput;
+  private lifetime?: AbortController;
+  private input?: CallInput;
   private requestId?: string;
   private timeout?: ReturnType<typeof setTimeout>;
 
@@ -41,25 +42,33 @@ export class CallController {
       Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''),
   ) {}
 
-  async start(fixture: PermissionFixture, quota = false) {
+  readonly readLevel = () => this.input?.readLevel?.() ?? 0;
+
+  async start(fixture: PermissionFixture, quota = false, localMeter = false) {
     if (this.callId) return;
     const callId = this.identifier();
     this.callId = callId;
     this.state.setState({ ...initial, phase: 'permission' });
-    let input: SyntheticInput;
+    const lifetime = this.lifetime = new AbortController();
+    let input: CallInput;
     try {
-      input = await this.permission(fixture);
+      input = localMeter
+        ? await openMeter(lifetime.signal, () => {
+            if (this.callId === callId) this.end('Microphone disconnected. Start again.');
+          })
+        : await this.permission(fixture);
     } catch {
-      if (this.callId === callId) this.end('Simulated microphone permission denied. Try again.');
+      if (this.callId === callId) this.end(localMeter
+        ? 'Microphone unavailable. Check your device and browser permissions.'
+        : 'Simulated microphone permission denied. Try again.');
       return;
     }
     if (this.callId !== callId) return input.dispose();
     this.input = input;
     this.state.setState({ phase: 'connecting', input: true });
-    const creation = this.creation = new AbortController();
     this.timeout = setTimeout(() => this.end('Simulated call setup timed out.'), 5000);
     try {
-      const chatId = await this.createChat(creation.signal);
+      const chatId = await this.createChat(lifetime.signal);
       if (this.callId !== callId) return;
       if (!this.send({ type: 'start', chatId, callId, quota })) this.end('Control connection unavailable.');
     } catch {
@@ -72,8 +81,8 @@ export class CallController {
     this.callId = undefined;
     this.requestId = undefined;
     clearTimeout(this.timeout);
-    this.creation?.abort();
-    this.creation = undefined;
+    this.lifetime?.abort();
+    this.lifetime = undefined;
     this.input?.dispose();
     this.input = undefined;
     this.state.setState({ ...initial, error });
@@ -97,7 +106,7 @@ export class CallController {
   }
 
   receive(message: ServerMessage) {
-    if (message.type === 'presence' || message.callId !== this.callId) return;
+    if (message.type === 'meter' || message.type === 'presence' || message.callId !== this.callId) return;
     if (message.type === 'error') return this.end(errors[message.code]);
     if (message.type === 'phase') {
       clearTimeout(this.timeout);

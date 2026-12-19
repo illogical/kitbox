@@ -2,6 +2,12 @@
 
 **2026-12-18 · USB presence display and planned KitBox Web.** Kit is the assistant. KitBox is the project and Waveshare. Begin with [AGENTS.md](../../../AGENTS.md) and [tasks](../../TASKS.md). Preserve staged, unstaged and untracked work.
 
+## Talk local microphone meter · 2026-12-18
+
+Matt confirmed the presence animation and approved the local meter release. Start requests the client microphone and End releases it. During calls, the wave follows local sound levels and keeps the presence color. The owner-only HTTPS preview has `KITBOX_LOCAL_METER=1`. Media stays local and replies remain simulated. See the [web README](../../../web/README.md).
+
+Typecheck, 16 unit tests and build passed. Eight browser tests passed in Chromium. Seven passed initially in Firefox and the meter case passed on an isolated rerun after a Vite reload interrupted it. WebKit still lacks host libraries. Synthetic tones verified movement, silence and release. Physical mic sensitivity and mobile browser behavior await client review. For live WebRTC, reuse the same input track and preserve teardown.
+
 ## Talk wave and dismissal · 2026-12-18
 
 Matt confirmed Talk worked after upgrading Hermes. The approved UI release uses traveling waves during work, a violet completion ripple and a static resting surface. Tap Reply ready to dismiss it in the current tab. Repeated finished snapshots stay dismissed until a different state arrives or the page reloads. The coarse feed has no reply ID. The idle microphone keeps its accessible name. Voice is simulated.

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CallController } from './call';
-import type { SyntheticInput } from './call';
+import type { CallInput } from './call';
 import type { ClientMessage } from '@kitbox/shared';
 
-function setup(permission: () => Promise<SyntheticInput>) {
+function setup(permission: () => Promise<CallInput>) {
   const sent: ClientMessage[] = [];
   let sequence = 0;
   const controller = new CallController(message => { sent.push(message); return true; }, async () => 'fixture-new', permission, () => `${++sequence}`);
@@ -12,7 +12,7 @@ function setup(permission: () => Promise<SyntheticInput>) {
 
 describe('simulated call lifecycle', () => {
   it('disposes a late grant after end and does not start a call', async () => {
-    let grant!: (input: SyntheticInput) => void;
+    let grant!: (input: CallInput) => void;
     const { controller, sent } = setup(() => new Promise(resolve => { grant = resolve; }));
     const dispose = vi.fn();
     const starting = controller.start('late');

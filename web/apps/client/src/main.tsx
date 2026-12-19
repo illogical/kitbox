@@ -21,6 +21,7 @@ async function createChat(signal: AbortSignal) {
 function useControl() {
   const cache = useQueryClient();
   const socket = useRef<WebSocket | null>(null);
+  const [meter, setMeter] = useState(false);
   const [connected, setConnected] = useState(false);
   const controller = useMemo(() => new CallController((message: ClientMessage) => {
     if (socket.current?.readyState !== WebSocket.OPEN) return false;
@@ -57,7 +58,9 @@ function useControl() {
         try {
           const parsed = serverMessageSchema.safeParse(JSON.parse(event.data));
           if (!parsed.success) return ws.close();
-          if (parsed.data.type === 'presence') {
+          if (parsed.data.type === 'meter') {
+            setMeter(parsed.data.enabled);
+          } else if (parsed.data.type === 'presence') {
             receivePresence(parsed.data.presence);
           }
           else controller.receive(parsed.data);
@@ -67,6 +70,7 @@ function useControl() {
         if (disposed) return;
         socket.current = null;
         setConnected(false);
+        setMeter(false);
         clearPresence();
         controller.disconnect();
         retry = setTimeout(connect, 1000);
@@ -93,7 +97,7 @@ function useControl() {
       document.removeEventListener('visibilitychange', onHide);
     };
   }, [cache, controller]);
-  return { controller, connected };
+  return { controller, connected, meter };
 }
 
 const phases = { idle: 'Mic off', permission: 'Requesting permission', connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted' };
@@ -121,7 +125,7 @@ function Profile({ status, onDismiss }: { status: Presence; onDismiss: () => voi
 }
 
 function Conversation() {
-  const { controller, connected } = useControl();
+  const { controller, connected, meter } = useControl();
   const call = useStore(controller.state);
   const [fixture, setFixture] = useState<PermissionFixture | 'quota'>('grant');
   const settings = useRef<HTMLDialogElement>(null);
@@ -135,6 +139,7 @@ function Conversation() {
     ? { ...snapshot, state: snapshot.source === 'fixture' ? 'standing_by' : 'quiet' }
     : snapshot;
   const active = call.phase !== 'idle';
+  const useMeter = meter && fixture === 'grant';
   const action = active ? 'End conversation' : 'New conversation';
 
   return <main data-presence={status.state}>
@@ -149,9 +154,9 @@ function Conversation() {
     <div className="stage">
       <Profile status={status} onDismiss={() => setDismissed(true)} />
       <div className="dial" data-active={active}>
-        <PresenceWave state={status.state} />
+        <PresenceWave state={status.state} active={active} readLevel={useMeter ? controller.readLevel : undefined} />
         <button className="toggle" aria-label={action} aria-describedby="phase" disabled={!active && !connected}
-          onClick={() => active ? controller.end() : void controller.start(fixture === 'quota' ? 'grant' : fixture, fixture === 'quota')}>
+          onClick={() => active ? controller.end() : void controller.start(fixture === 'quota' ? 'grant' : fixture, fixture === 'quota', useMeter)}>
           <span className="face">
             {active ? <Square fill="currentColor" aria-hidden="true" /> : <Mic strokeWidth={1.8} aria-hidden="true" />}
           </span>
@@ -160,6 +165,7 @@ function Conversation() {
         <p role="status" id="phase" className="meta" hidden={!active && connected}>
           {call.input ? <i /> : <MicOff size={16} aria-hidden="true" />}
           {connected ? phases[call.phase] : 'Reconnecting'}
+          {useMeter && call.input && ' · Local mic'}
         </p>
         {call.error && <p role="alert">{call.error}</p>}
       </div>
@@ -168,10 +174,10 @@ function Conversation() {
       <div><h2 id="controls">{status.source === 'hermes' ? 'Voice simulation' : 'Simulation'}</h2>
         <button aria-label="Close" onClick={() => settings.current?.close()}><X /></button>
       </div>
-      <p>Microphone and live Hermes voice are disabled.</p>
+      <p>{meter ? 'Start uses your microphone for the wave on this device. Voice replies are simulated.' : 'Microphone and live Hermes voice are disabled.'}</p>
       <label htmlFor="fixture">Next call behavior</label>
       <select id="fixture" disabled={active} value={fixture} onChange={event => setFixture(event.target.value as typeof fixture)}>
-        <option value="grant">Permission granted</option><option value="deny">Permission denied</option>
+        <option value="grant">{meter ? 'Local microphone' : 'Permission granted'}</option><option value="deny">Permission denied</option>
         <option value="late">Delayed permission</option><option value="quota">Subscription quota refusal</option>
       </select>
       <Button className="secondary" disabled={!['listening', 'speaking', 'interrupted'].includes(call.phase)}

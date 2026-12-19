@@ -35,6 +35,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 export const errorCodeSchema = z.enum(['busy', 'chat_unavailable', 'quota', 'invalid_request']);
 export const serverMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('meter'), enabled: z.boolean() }).strict(),
   z.object({ type: z.literal('presence'), presence: presenceSchema }).strict(),
   z.object({ type: z.literal('phase'), callId: id, phase: callPhaseSchema }).strict(),
   z.object({ type: z.literal('result'), callId: id, requestId: id, text: z.string().max(300) }).strict(),

@@ -38,6 +38,9 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ## 4 · Conversation experience
 
+- [x] Publish outward Start and inward End ripples plus local mic level feedback during simulated calls. Verify with generated tones and silence.
+- [ ] Check sensitivity, permission prompts and release on Matt’s phone in a real room.
+
 - [x] Animate the dotted surface during work, let the owner dismiss Reply ready locally and remove visible idle voice labels.
 
 - [x] Prototype one New conversation / End conversation button, independent dotted presence and compact simulation controls. Defer history to a future list view.

@@ -4,7 +4,7 @@ import type { Presence } from '@kitbox/shared';
 // Sample a rippling surface in perspective. Each row follows a different
 // cross-section, so crests twist and pass one another as the waves travel.
 function drawSurface(ctx: CanvasRenderingContext2D, width: number, height: number,
-  time: number, energy: number, ripple: number) {
+  time: number, energy: number, ripple: number, toggle: number, level: number) {
   ctx.clearRect(0, 0, width, height);
   const pitch = Math.max(5, width / 230);
   const span = Math.min(14, 7 + width / 180);
@@ -23,10 +23,15 @@ function drawSurface(ctx: CanvasRenderingContext2D, width: number, height: numbe
       const detail = Math.sin(u * 2.4 - time * 2.1 + depth * 5);
       const distance = Math.abs(x / width - .5) * 2;
       const pulse = Math.exp(-((distance - ripple) ** 2) * 32);
+      // Start sends a pair of crests outward. Stop gathers a single trough inward.
+      const offset = distance - Math.abs(toggle) + (depth - .5) * .1;
+      const front = Math.exp(-42 * offset ** 2);
+      const impulse = toggle > 0 ? front * Math.cos(19 * offset) : -front;
+      const voice = level * Math.sin(distance * 12 - time * 4 + depth * 2);
       const swell = .61 * crest + .31 * counter + .08 * detail;
       const y = height * (.5 + (depth - .5) * .26 + (.19 + .13 * energy) * swell
-        - .08 * pulse * light);
-      const dot = radius * (1 + .48 * pulse + .18 * energy * crest);
+        - light * (.08 * pulse + .15 * impulse + .13 * voice));
+      const dot = radius * (1 + .48 * pulse + .18 * energy * crest + .9 * front + .45 * level);
       ctx.moveTo(x + dot, y);
       ctx.arc(x, y, dot, 0, 2 * Math.PI);
     }
@@ -34,17 +39,36 @@ function drawSurface(ctx: CanvasRenderingContext2D, width: number, height: numbe
   }
 }
 
-export function PresenceWave({ state }: { state: Presence['state'] }) {
+interface WaveProps {
+  state: Presence['state'];
+  active: boolean;
+  readLevel?: () => number;
+}
+
+export function PresenceWave({ state, active, readLevel }: WaveProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const motion = useRef({ time: 0, energy: 0 });
+  const motion = useRef({
+    time: 0, energy: 0, level: 0, active: false, toggledAt: -Infinity,
+    state, changedAt: -Infinity,
+  });
   useEffect(() => {
     const node = canvas.current!;
     const ctx = node.getContext('2d');
     if (!ctx) return;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    const working = state === 'working';
+    const working = !active && state === 'working';
     const surface = motion.current;
     const initialEnergy = surface.energy;
+    if (surface.active !== active) {
+      surface.active = active;
+      surface.toggledAt = performance.now();
+      surface.level = 0;
+    }
+    if (surface.state !== state) {
+      surface.state = state;
+      surface.changedAt = performance.now();
+    }
+    let settled = false;
     let elapsed = 0;
     let last = 0;
     let frame = 0;
@@ -58,12 +82,28 @@ export function PresenceWave({ state }: { state: Presence['state'] }) {
       const progress = reduced.matches ? 1 : Math.min(1, elapsed / 1.5);
       const eased = progress * progress * (3 - 2 * progress);
       surface.energy = initialEnergy + (Number(working) - initialEnergy) * eased;
-      surface.time += dt * surface.energy;
-      // One outward pulse marks completion, then the surface comes to rest.
-      const ripple = state === 'finished' ? progress * 1.6 : -1;
-      ctx.fillStyle = getComputedStyle(node).color;
-      drawSurface(ctx, width, height, surface.time, surface.energy, ripple);
-      if (!reduced.matches && (working || progress < 1)) frame = requestAnimationFrame(render);
+      const target = active && !reduced.matches ? readLevel?.() ?? 0 : 0;
+      const tau = target > surface.level ? .045 : .18;
+      surface.level += (target - surface.level) * (1 - Math.exp(-dt / tau));
+      if (surface.level < .005) surface.level = 0;
+      surface.time += dt * (surface.energy + surface.level * 1.8);
+
+      const age = reduced.matches ? Infinity : now - surface.toggledAt;
+      const start = Math.min(1, age / 1000);
+      const stop = Math.min(1, age / 740);
+      const toggle = active ? .14 + 1.36 * start : -1.45 * (1 - stop ** 1.5);
+      const replyAge = (now - surface.changedAt) / 1500;
+      const ripple = !reduced.matches && state === 'finished' && replyAge < 1 ? replyAge * 1.6 : -1;
+      const still = progress === 1 && !working && surface.level === 0;
+      if (!still || !settled || dt === 0) {
+        ctx.fillStyle = getComputedStyle(node).color;
+        drawSurface(ctx, width, height, surface.time, surface.energy, ripple,
+          age < (active ? 1000 : 740) ? toggle : 2, surface.level);
+      }
+      settled = still;
+      if (!reduced.matches && (working || progress < 1 || (active && readLevel))) {
+        frame = requestAnimationFrame(render);
+      }
     };
 
     const refresh = () => {
@@ -88,6 +128,6 @@ export function PresenceWave({ state }: { state: Presence['state'] }) {
       reduced.removeEventListener('change', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [state]);
+  }, [state, active, readLevel]);
   return <canvas ref={canvas} aria-hidden="true" />;
 }

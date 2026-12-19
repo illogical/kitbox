@@ -34,7 +34,9 @@ if ((bridge || owner) && (!bridge || !owner?.trim() || !httpsOrigin || lanPrevie
   throw new Error('Live presence requires a bridge URL, owner login, and built loopback HTTPS preview.');
 }
 const url = bridge ? bridgeUrl(bridge) : undefined;
-const livePresence = url && owner ? { owner, read: (signal: AbortSignal) => readPresence(url, signal) } : undefined;
+const localMeter = process.env.KITBOX_LOCAL_METER === '1';
+if (localMeter && !url) throw new Error('Local meter requires the owner-only HTTPS preview.');
+const livePresence = url && owner ? { owner, localMeter, read: (signal: AbortSignal) => readPresence(url, signal) } : undefined;
 const app = await createSimulation({ origin, backendHost: `${host}:${port}`, assets, livePresence });
 await app.listen({ host, port });
 console.log(`KitBox Web ${livePresence ? "LIVE PRESENCE / VOICE SIMULATION" : "SIMULATION"} · ${origin}`);
