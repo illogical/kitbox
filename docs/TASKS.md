@@ -21,8 +21,8 @@ Check off work only with evidence. USB presence and web voice can progress indep
 ### Prove [Hermes web voice](plans/2026-12-18-web-voice.md)
 
 - [x] Compare the local GPT-Live configuration and source with upstream guidance and review the PiDog recorder and backend.
-- [ ] Verify the running Hermes version, subscription-only status and authenticated chat list, create and resume operations for Kit.
-- [ ] Prove browser WebRTC negotiation, playback and live input in a selected chat. Check quota and authentication failures without paid fallback.
+- [ ] Verify the running Hermes version, subscription-only status and authenticated creation of a fresh chat for Kit.
+- [ ] Prove browser WebRTC negotiation, playback and live input in a new chat. Check quota and authentication failures without paid fallback.
 - [ ] Verify a real delegated turn, follow-up context, interruption, steering, cancellation and hangup. Confirm another chat remains untouched.
 
 ## 3 · Private web application
@@ -36,7 +36,8 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ## 4 · Conversation experience
 
-- [ ] Choose a Kit chat or create one, then use one large Start conversation / End conversation button.
+- [x] Prototype one New conversation / End conversation button, independent dotted presence and compact simulation controls. Defer history to a future list view.
+- [ ] Review the redesigned simulation on a phone before connecting live voice and presence.
 - [ ] Show permission, connecting, listening, thinking, speaking, interruption and error states. Keep approvals in Hermes.
 - [ ] Verify natural barge-in, explicit hangup, late permissions, dropped connections, backgrounding and competing calls. Release input and playback on end.
 
@@ -46,7 +47,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 - [ ] Verify PWA installation, standalone launch, offline feedback and safe updates without caching private data or interrupting calls.
 - [ ] Check iPhone 15 Pro, TCL NXTPAPER 70 Pro, iPad mini, 11-inch and 13-inch iPads, and Mac and Windows browsers. Record physical and simulated results separately.
 - [ ] Test built-in, wired and Bluetooth routes, including interruptions and route loss.
-- [ ] Complete a phone call over Tailscale, interrupt Kit, verify delegated work in the chosen chat and corresponding USB presence, then end cleanly.
+- [ ] Complete a phone call over Tailscale, interrupt Kit, verify delegated work in the new chat and corresponding USB presence, then end cleanly.
 
 ## Parallel · [Wi-Fi diagnostics](plans/2026-12-18-wifi-diagnostics.md)
 

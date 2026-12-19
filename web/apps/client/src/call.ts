@@ -12,7 +12,7 @@ interface CallState {
 const initial: CallState = { phase: 'idle', input: false, result: '', error: '' };
 const errors = {
   busy: 'A simulated call or request is already active.',
-  chat_unavailable: 'The selected fixture chat is unavailable.',
+  chat_unavailable: 'The new fixture chat is unavailable.',
   quota: 'Simulated subscription quota refusal. Call ended.',
   invalid_request: 'The simulated request was refused.',
 };
@@ -28,18 +28,20 @@ export function syntheticPermission(fixture: PermissionFixture): Promise<Synthet
 export class CallController {
   readonly state = createStore<CallState>(() => initial);
   private callId?: string;
+  private creation?: AbortController;
   private input?: SyntheticInput;
   private requestId?: string;
   private timeout?: ReturnType<typeof setTimeout>;
 
   constructor(
     private readonly send: (message: ClientMessage) => boolean,
+    private readonly createChat: (signal: AbortSignal) => Promise<string>,
     private readonly permission = syntheticPermission,
     private readonly identifier: () => string = () =>
       Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''),
   ) {}
 
-  async start(chatId: string, fixture: PermissionFixture, quota = false) {
+  async start(fixture: PermissionFixture, quota = false) {
     if (this.callId) return;
     const callId = this.identifier();
     this.callId = callId;
@@ -54,8 +56,15 @@ export class CallController {
     if (this.callId !== callId) return input.dispose();
     this.input = input;
     this.state.setState({ phase: 'connecting', input: true });
-    if (!this.send({ type: 'start', chatId, callId, quota })) return this.end('Control connection unavailable.');
+    const creation = this.creation = new AbortController();
     this.timeout = setTimeout(() => this.end('Simulated call setup timed out.'), 5000);
+    try {
+      const chatId = await this.createChat(creation.signal);
+      if (this.callId !== callId) return;
+      if (!this.send({ type: 'start', chatId, callId, quota })) this.end('Control connection unavailable.');
+    } catch {
+      if (this.callId === callId) this.end('Could not start a new conversation. Try again.');
+    }
   }
 
   end(error = '') {
@@ -63,6 +72,8 @@ export class CallController {
     this.callId = undefined;
     this.requestId = undefined;
     clearTimeout(this.timeout);
+    this.creation?.abort();
+    this.creation = undefined;
     this.input?.dispose();
     this.input = undefined;
     this.state.setState({ ...initial, error });

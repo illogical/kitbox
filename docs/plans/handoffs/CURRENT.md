@@ -2,6 +2,12 @@
 
 **2026-12-18 · USB presence display and planned KitBox Web.** Kit is the assistant. KitBox is the project and Waveshare. Begin with [AGENTS.md](../../../AGENTS.md) and [tasks](../../TASKS.md). Preserve staged, unstaged and untracked work.
 
+## KitBox Web · new conversation prototype · 2026-12-18
+
+Matt approved publishing the redesigned simulation to [Talk](https://talk.bangus-city.ts.net). This supersedes the earlier picker flow. Each start creates a fresh fictional chat. Defer history and resume to a future list view. The dotted wave represents Hermes profile presence independently of call state. Open Simulation for synthetic delegation, interruption and setup scenarios. See the [interface plan](../2026-12-18-web-interface.md).
+
+From `web/`, `pnpm typecheck`, `pnpm test` (nine tests) and `pnpm build` passed. `pnpm test:e2e` passed five scenarios each on Chromium and Firefox. WebKit still lacks host libraries. Reviewed simulated phone, landscape and desktop layouts. Verified HTTPS start, listening and hangup in Chromium after publication. Await Matt’s device review. Live voice, real presence and microphone access remain off.
+
 ## KitBox Web · first milestone implemented
 
 The isolated [web workspace](../../../web/README.md) follows the [approved stack and implementation sequence](../2026-12-18-web-stack.md). Node 26.13.1 and pnpm 10.30.3 were used. pnpm was installed temporarily under `/tmp/kitbox-web-tooling`, dependencies and a single lockfile are in the workspace. Frozen offline install succeeded from the temporary package store.

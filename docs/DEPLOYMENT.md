@@ -1,5 +1,9 @@
 # KitBox · app-only deployment record and repeat checklist
 
+## Talk web simulation · 2026-12-18
+
+With Matt’s release approval, rebuilt the new-conversation simulation using `pnpm build` from `web/` and restarted only `kitbox-web-preview.service` with user systemd. The service was active. Talk briefly returned 502 during startup, then served the verified assets over HTTPS. Chromium confirmed HTTP 200, microphone and camera denial, and a simulated tap to start, Listening and tap to end. Physical client review is pending. No firmware or bridge changes.
+
 ## Wi-Fi portability · 2026-12-16 · paired, TLS connection observed
 
 Pairing over USB completed with Matt typing the credentials. Observed: the

@@ -10,10 +10,10 @@ Panel Lab simulates the panel. KitBox Web is a separate planned application for 
 - **Hosting.** Follow the [web architecture](plans/2026-12-18-web-stack.md). Run the production build on Blue-Omarchy independently of Panel Lab. Confirm service recovery after reboot and continued USB presence.
 - **Installation.** Support normal tabs and standalone PWA launch on compatible devices. Opening or resuming the app never starts a call. Keep private responses out of persistent caches. Apply updates between calls.
 - **Access.** Serve privately over Tailscale HTTPS. Allow only the authorized owner and Kit profile. Keep provider credentials on the host. Use the ChatGPT subscription through Hermes and report refusal or exhausted quota without a paid fallback.
-- **Conversation.** Select or create a Kit chat before calling. Route recent context, requests, corrections and results only to that chat. Keep approvals in Hermes. Do not let a second device silently take over.
+- **Conversation.** Create a fresh Kit chat on each explicit start. Defer history and resume. Route recent context, requests, corrections and results only to that chat. Keep approvals in Hermes. Do not let a second device silently take over.
 - **Media.** One explicit Start / End toggle controls the call. No idle capture or provider session. Use browser WebRTC with simultaneous input and playback, including interruption during speech. End during setup, hangup or loss of the call must release input and playback. Never silently reconnect. Ending audio is independent of cancelling submitted work.
-- **Presence.** Show sanitized profile activity separately from the selected chat and call. A disconnected display or observer must not prevent a conversation. Presence alone never opens the mic.
-- **Qualification.** Use the [voice proof](plans/2026-12-18-web-voice.md) and [responsive device matrix](plans/2026-12-18-web-interface.md). Verify a delegated task in the chosen chat, matching USB activity where covered and clean hangup from a phone over Tailscale.
+- **Presence.** Show sanitized profile activity separately from the new chat and call. A disconnected display or observer must not prevent a conversation. Presence alone never opens the mic.
+- **Qualification.** Use the [voice proof](plans/2026-12-18-web-voice.md) and [responsive device matrix](plans/2026-12-18-web-interface.md). Verify a delegated task in the new chat, matching USB activity where covered and clean hangup from a phone over Tailscale.
 
 ## Physical display and Panel Lab
 

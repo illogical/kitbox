@@ -13,7 +13,7 @@ pnpm dev
 
 Open `http://127.0.0.1:5173`. Vite proxies `/api` and `/events` to Fastify on `127.0.0.1:17117`. Set `KITBOX_CLIENT_PORT` and `KITBOX_WEB_PORT` to override the two ports. Use the exact loopback origin. The simulation checks Host and write/socket Origin and rejects browser microphone permissions. No real microphone API is called. Fictional chat data and call reservations exist only in memory.
 
-Choose a chat or create one, start a conversation, delegate the fixture task, interrupt the synthetic speaking state and end. Profile presence shows the separate observer activity, including work continuing after hangup. The fixture controls also exercise denied or delayed permission and subscription quota refusal. Closing the control connection releases the reservation and synthetic input. Reconnecting refreshes the view and requires a new Start action.
+Tap **New conversation** to start a fresh fictional session. The same button ends the call, including during setup. Open **Simulation** to delegate a fixture task, interrupt synthetic speech or change the next permission response. The client never loads a conversation list. The simulation retains up to 100 chats in memory and evicts the oldest inactive fixture when full. Profile presence shows the separate observer activity, including work continuing after hangup. The fixture controls also exercise denied or delayed permission and subscription quota refusal. Closing the control connection releases the reservation and synthetic input. Reconnecting refreshes the view and requires a new Start action.
 
 ## Checks
 

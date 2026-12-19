@@ -77,7 +77,7 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
       if (chat) chat.completedTurns++;
       publishPresence();
       if (activeCall !== call) return;
-      send(socket, { type: 'result', callId: call.id, requestId: message.requestId, text: 'Fixture task completed in the selected chat.' });
+      send(socket, { type: 'result', callId: call.id, requestId: message.requestId, text: 'Fixture task completed in the new chat.' });
       send(socket, { type: 'phase', callId: call.id, phase: 'speaking' });
     }, resultDelay);
     jobs.set(call.chatId, timer);
@@ -97,7 +97,12 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   await app.register(websocket, { options: { maxPayload: 2048 } });
   app.get('/api/chats', async () => chatsSchema.parse(chats));
   app.post('/api/chats', async (_, reply) => {
-    if (chats.length >= 100) return reply.code(409).send({ error: 'Fixture chat limit' });
+    // Bound fixture history while preserving ongoing work and the current call.
+    if (chats.length >= 100) {
+      const oldest = chats.findLastIndex(chat => chat.id !== activeCall?.chatId && !jobs.has(chat.id));
+      if (oldest < 0) return reply.code(409).send({ error: 'Fixture chat limit' });
+      chats.splice(oldest, 1);
+    }
     const chat = chatSchema.parse({ id: `fixture-${nextChat++}`, title: `New chat ${nextChat - 1}`, completedTurns: 0 });
     chats.unshift(chat);
     return reply.code(201).send(chat);

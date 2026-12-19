@@ -19,6 +19,16 @@ describe('fixture server', () => {
     await expect(app.injectWS('/events', { headers: { ...headers, origin: 'https://wrong.invalid' } })).rejects.toThrow();
     expect((await app.inject({ url: '/api/chats', headers })).json()).toHaveLength(3);
   });
+  it('keeps only the most recent 100 inactive fixture chats', async () => {
+    app = await createSimulation({ origin });
+    for (let i = 0; i < 101; i++) {
+      expect((await app.inject({ method: 'POST', url: '/api/chats', headers })).statusCode).toBe(201);
+    }
+    const chats = (await app.inject({ url: '/api/chats', headers })).json();
+    expect(chats).toHaveLength(100);
+    expect(chats[0].id).toBe('fixture-103');
+    expect(chats.at(-1).id).toBe('fixture-4');
+  });
   it('accepts the configured HTTPS proxy origin and rejects a different origin', async () => {
     const httpsOrigin = 'https://talk.example.ts.net';
     const proxyHeaders = { host: 'talk.example.ts.net', origin: httpsOrigin };
