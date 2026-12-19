@@ -24,7 +24,7 @@ export async function openMeter(signal: AbortSignal, onLost: () => void) {
   signal.addEventListener('abort', dispose, { once: true });
   try {
     void context.resume().catch(() => { if (!signal.aborted) onLost(); });
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     signal.throwIfAborted();
     const track = stream.getAudioTracks()[0];
     if (!track || track.readyState !== 'live') throw new Error('Missing input');
@@ -34,7 +34,7 @@ export async function openMeter(signal: AbortSignal, onLost: () => void) {
     context.createMediaStreamSource(stream).connect(analyser);
     const samples = new Float32Array(analyser.fftSize);
     return {
-      dispose,
+      dispose, stream, context,
       readLevel() {
         if (!stream || track.muted || context.state !== 'running') return 0;
         analyser.getFloatTimeDomainData(samples);

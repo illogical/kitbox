@@ -1,5 +1,17 @@
 # KitBox · app-only deployment record and repeat checklist
 
+## Talk GPT-Live pilot · 2026-12-18
+
+The owner approved the Hermes gateway restart, activation of the live Talk candidate and removal of the Limited coverage label. The new gateway service drop-in references the owner-only deployment token file outside Git. The gateway restarted and the Hermes login page returned 200, unauthenticated voice status returned 401 and authorized status returned 200. The profile-scoped canonical socket and runtime profile check passed. Hermes reported GPT-Live available, subscription-only authentication, ChatGPT subscription source and model `gpt-live-1.1-codex`. This read-only proof made no provider session or chat.
+
+Typecheck, 26 Vitest tests, production build and 18 Chromium/Firefox fixture scenarios passed. WebKit still requires compatible host libraries. An isolated built live candidate rejected missing identity, withheld simulation chat routes and sent live-mode and presence events. Backed up private preview config and retained the previous asset snapshot before installing the live-mode drop-in. Restarted Talk on its existing loopback port and Tailscale Service. The published HTML/JS/CSS matched the release snapshot (index fingerprint `eaa290bff14a95a4`). A Chromium fixture using the actual deployed backend and owner-proxy headers saw an enabled New conversation button, live GPT-Live disclosure, no Limited coverage text and zero unsolicited microphone requests. The owner can now try a real call. Audible voice, actual delegation, steering, interruption and playback teardown remain open until client verification.
+
+## Talk blank-page recovery · 2026-12-18
+
+The owner reported a blank page after the working-tree voice candidate was built. The running preview returned the new HTML but served that same HTML for the newly fingerprinted JavaScript and CSS because static routes had been registered at startup. Added the verified existing bridge's private /24 to the backed-up Talk environment and restarted the Talk preview. Authenticated loopback fixtures confirmed the root and both assets matched their build bytes with correct MIME types, and the presence feed was available.
+
+Added a static-asset regression test, dynamic static routing, and a 404 for missing assets. Copied the tested client assets into a private release snapshot and configured the preview to serve it. Restarted only Talk. After a full subsequent workspace build, Chromium rendered the actual published heading and microphone control with zero uncaught page errors. Typecheck, 26 Vitest tests, production build and 18 Chromium/Firefox fixture scenarios passed. The installed voice mode is still the simulation; the live gateway credential activation and owner call are pending approval. Private config backups are outside Git.
+
 ## Talk local meter · 2026-12-18
 
 With the owner’s approval, built the conversation ripple update, enabled local metering in the private preview environment and restarted the Talk user service. The installed service was active. Verified owner rejection for a missing identity, served assets, same-origin mic policy, meter capability and available presence via the loopback proxy fixture. Browser tests used synthetic audio. Remove `KITBOX_LOCAL_METER` and restart the preview to disable microphone access.

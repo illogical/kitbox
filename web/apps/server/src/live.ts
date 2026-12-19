@@ -1,0 +1,187 @@
+import { randomUUID } from 'node:crypto';
+import type { WebSocket } from 'ws';
+import type { ClientMessage, ServerMessage } from '@kitbox/shared';
+import { VoiceError } from './hermes.js';
+import type { HermesGateway, HermesVoice } from './hermes.js';
+
+type Frame = Record<string, unknown>;
+interface Turn {
+  requestId: string;
+  admissionId?: string;
+  generation?: number;
+  early: Frame[];
+  controlling: boolean;
+  pendingControl?: Extract<ClientMessage, { type: 'live-steer' | 'live-cancel' }>;
+}
+interface Call {
+  socket: WebSocket;
+  id: string;
+  lifetime: AbortController;
+  gateway?: HermesGateway;
+  sessionId?: string;
+  turn?: Turn;
+  requests: Set<string>;
+  ready: boolean;
+}
+
+export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, message: ServerMessage) => void) {
+  let active: Call | undefined;
+  function emit(call: Call, message: ServerMessage) {
+    if (active === call) send(call.socket, message);
+  }
+  function release(socket: WebSocket) {
+    if (active?.socket !== socket) return;
+    const call = active;
+    active = undefined;
+    call.lifetime.abort();
+    call.gateway?.close();
+  }
+  function fail(call: Call, error: unknown) {
+    if (active !== call) return;
+    emit(call, { type: 'error', callId: call.id, code: error instanceof VoiceError ? error.code : 'hermes_unavailable' });
+    release(call.socket);
+  }
+  function notice(call: Call, turn: Turn, value: Extract<ServerMessage, { type: 'live-notice' }>['notice']) {
+    emit(call, { type: 'live-notice', callId: call.id, requestId: turn.requestId, notice: value });
+  }
+  function event(call: Call, frame: Frame) {
+    if (active !== call || !call.sessionId || frame.session_id !== call.sessionId) return;
+    if (frame.type === 'session.replay_gap') return fail(call, new VoiceError('hermes_unavailable'));
+    const turn = call.turn;
+    if (!turn) return;
+    const payload = frame.payload as Frame | undefined;
+    if (!payload || typeof payload !== 'object') return;
+    const admissionId = frame.admission_id ?? payload.admission_id;
+    if (typeof admissionId !== 'string') return;
+    if (!turn.admissionId) {
+      // The authority can publish a completion before the submit receipt arrives.
+      if (['message.complete', 'approval.request', 'clarify.request', 'approval.settled', 'clarify.settled', 'message.start'].includes(String(frame.type))) {
+        if (turn.early.length >= 32) return fail(call, new VoiceError('hermes_unavailable'));
+        turn.early.push(frame);
+      }
+      return;
+    }
+    if (admissionId !== turn.admissionId) return;
+    const generation = frame.execution_generation ?? payload.execution_generation;
+    if (typeof generation === 'number') {
+      if (turn.generation !== undefined && generation !== turn.generation) return;
+      turn.generation = generation;
+    }
+    switch (frame.type) {
+      case 'approval.request': notice(call, turn, 'approval'); break;
+      case 'clarify.request': notice(call, turn, 'clarification'); break;
+      case 'approval.settled':
+      case 'clarify.settled': notice(call, turn, 'resolved'); break;
+      case 'message.complete': {
+        call.turn = undefined;
+        if (payload.outcome === 'cancelled' || payload.status === 'interrupted') return notice(call, turn, 'cancelled');
+        if (payload.outcome !== 'completed' && payload.status !== 'complete') return notice(call, turn, 'failed');
+        const text = typeof payload.text === 'string' ? payload.text : '';
+        emit(call, { type: 'live-result', callId: call.id, requestId: turn.requestId, text: text.slice(0, 16000) });
+        break;
+      }
+    }
+  }
+  async function start(call: Call, sdp: string) {
+    try {
+      const signal = call.lifetime.signal;
+      const gateway = await hermes.connect(signal, frame => event(call, frame), () => fail(call, new VoiceError('hermes_unavailable')));
+      if (active !== call) return gateway.close();
+      call.gateway = gateway;
+      const session = await gateway.request('session.create', { request_id: randomUUID(), source: 'gui' });
+      if (active !== call) return;
+      if (typeof session.session_id !== 'string' || !session.session_id || session.running !== false ||
+          !Array.isArray(session.pending) || session.pending.length || !Array.isArray(session.prompts) || session.prompts.length) {
+        throw new Error('Fresh Hermes session unavailable');
+      }
+      call.sessionId = session.session_id;
+      const answer = await hermes.negotiate(sdp, signal);
+      if (active !== call) return;
+      call.ready = true;
+      emit(call, { type: 'live-answer', callId: call.id, ...answer });
+    } catch (error) { fail(call, error); }
+  }
+  async function delegate(call: Call, turn: Turn, text: string, context: string) {
+    try {
+      const receipt = await call.gateway!.request('prompt.submit', {
+        session_id: call.sessionId, submission_id: randomUUID(), text,
+        surface: 'voice-live', voice_context: context,
+      });
+      if (active !== call || call.turn !== turn) return;
+      const ref = receipt.ref as Frame | undefined;
+      if (ref?.session_id !== call.sessionId || ref?.profile_id !== hermes.profileHome ||
+          typeof receipt.admission_id !== 'string' || !['started', 'queued', 'terminal'].includes(String(receipt.status))) {
+        throw new Error('Unconfirmed admission');
+      }
+      turn.admissionId = receipt.admission_id;
+      if (typeof receipt.execution_generation === 'number') turn.generation = receipt.execution_generation;
+      for (const early of turn.early) event(call, early);
+      turn.early = [];
+      if (call.turn === turn && turn.pendingControl) {
+        const pending = turn.pendingControl;
+        turn.pendingControl = undefined;
+        void control(call, turn, pending);
+      }
+      // A terminal receipt can arrive after completion. Obtain its durable result if no event was observed.
+      if (call.turn === turn && receipt.status === 'terminal') {
+        const settled = await call.gateway!.request('prompt.receipt', { session_id: call.sessionId,
+          admission_id: turn.admissionId, include_result: true });
+        if (active !== call || call.turn !== turn) return;
+        if ((settled.ref as Frame | undefined)?.session_id !== call.sessionId || settled.admission_id !== turn.admissionId ||
+            settled.status !== 'terminal') throw new Error('Unconfirmed settlement');
+        const result = settled.result as Frame | undefined;
+        event(call, { type: 'message.complete', session_id: call.sessionId, admission_id: turn.admissionId,
+          payload: { outcome: settled.outcome, text: result?.final_response } });
+      }
+    } catch (error) { fail(call, error); }
+  }
+  async function control(call: Call, turn: Turn, message: Extract<ClientMessage, { type: 'live-steer' | 'live-cancel' }>) {
+    if (turn.controlling) return;
+    if (!turn.admissionId) {
+      turn.pendingControl = message;
+      return;
+    }
+    turn.controlling = true;
+    try {
+      if (message.type === 'live-cancel') {
+        // The authority cancels this exact admission, even if it is still queued.
+        await call.gateway!.request('prompt.cancel', { session_id: call.sessionId, admission_id: turn.admissionId });
+      } else if (turn.generation !== undefined) {
+        const response = await call.gateway!.request('session.steer', { session_id: call.sessionId,
+          execution_generation: turn.generation, text: message.text });
+        if (call.turn === turn) notice(call, turn, response.status === 'queued' ? 'steered' : 'steer_failed');
+      } else notice(call, turn, 'steer_failed');
+    } catch (error) { fail(call, error); }
+    finally { turn.controlling = false; }
+  }
+  function command(socket: WebSocket, message: ClientMessage) {
+    if (message.type === 'live-start') {
+      if (active) return send(socket, { type: 'error', callId: message.callId, code: 'busy' });
+      if (!message.sdp.startsWith('v=0')) return send(socket, { type: 'error', callId: message.callId, code: 'invalid_request' });
+      const call: Call = { socket, id: message.callId, lifetime: new AbortController(), requests: new Set(), ready: false };
+      active = call;
+      void start(call, message.sdp);
+      return;
+    }
+    const call = active;
+    if (!call || call.socket !== socket || call.id !== message.callId) return;
+    if (message.type === 'end') return release(socket);
+    if (!call.ready) return;
+    if (message.type === 'live-delegate') {
+      if (call.requests.has(message.requestId)) return;
+      if (call.requests.size >= 200) return fail(call, new VoiceError('voice_unavailable'));
+      call.requests.add(message.requestId);
+      if (call.turn) {
+        emit(call, { type: 'live-result', callId: call.id, requestId: message.requestId,
+          text: 'A Hermes request is still in progress. Ask to change or cancel it first.' });
+        return;
+      }
+      const turn: Turn = { requestId: message.requestId, early: [], controlling: false };
+      call.turn = turn;
+      void delegate(call, turn, message.text, message.context);
+    } else if ((message.type === 'live-steer' || message.type === 'live-cancel') && call.turn?.requestId === message.requestId) {
+      void control(call, call.turn, message);
+    }
+  }
+  return { command, release };
+}

@@ -1,6 +1,6 @@
-# KitBox Web · first coding milestone
+# KitBox Web
 
-An isolated conversation harness for Kit on the host. Development uses fictional chats and synthetic permission, input, delegation and speech events. It binds to loopback by default and has no Hermes or media-provider adapter. The existing Panel Lab and USB bridge run independently.
+An isolated conversation harness for Kit on the host. Development uses fictional chats and synthetic permission, input, delegation and speech events. The explicit live mode uses the authenticated Hermes GPT-Live adapter. Both bind to loopback by default. The existing Panel Lab and USB bridge run independently.
 
 ## Development
 
@@ -34,7 +34,7 @@ pnpm build
 pnpm start --simulate --assets
 ```
 
-Open `http://127.0.0.1:17117`. Running `pnpm start` alone exits with a failure until the live authenticated Hermes adapter exists. The PWA manifest, offline behavior, private HTTPS service and physical device qualification belong to subsequent milestones.
+Open `http://127.0.0.1:17117`. Running `pnpm start` alone fails closed. Select `--simulate` for fixtures or `--live --assets` with the private configuration below. The PWA manifest, offline behavior, private HTTPS service and physical device qualification belong to subsequent milestones.
 
 ## Temporary LAN preview
 
@@ -66,7 +66,7 @@ systemctl --user enable --now kitbox-web-preview.service
 loginctl show-user "$USER" -p Linger
 ```
 
-If lingering is disabled, `loginctl enable-linger "$USER"` enables boot startup (local authorization may be required). Restart after a new build with `systemctl --user restart kitbox-web-preview.service`. Check with `systemctl --user status kitbox-web-preview.service` and `journalctl --user -u kitbox-web-preview.service`. To stop the preview and disable its startup, use `systemctl --user disable --now kitbox-web-preview.service`.
+If lingering is disabled, `loginctl enable-linger "$USER"` enables boot startup (local authorization may be required). For an approved release, copy the tested client `dist/` tree into a fresh private release directory under `~/.local/share/kitbox-web/releases/`. Set `KITBOX_WEB_ASSETS_DIR` in `preview.env` to that absolute directory, retain the previous snapshot for rollback, and restart with `systemctl --user restart kitbox-web-preview.service`. The deployed preview serves this snapshot independently of subsequent workspace builds. Verify the HTML and referenced JavaScript/CSS content types and bytes after release. Unknown assets return 404. Check with `systemctl --user status kitbox-web-preview.service` and `journalctl --user -u kitbox-web-preview.service`. To stop the preview and disable its startup, use `systemctl --user disable --now kitbox-web-preview.service`.
 
 The owner defined and attached `hermes` and `talk` as Tailscale Services with HTTPS endpoints on 443 and added their auto-approvers for `tag:hermes`. These are the attachment commands if the mappings ever need recreating:
 
@@ -76,7 +76,7 @@ sudo tailscale serve --service=svc:talk --https=443 http://127.0.0.1:17117
 tailscale serve get-config --all
 ```
 
-The owner confirmed Talk was reachable over the tailnet before the persistent unit was installed. The enabled unit, local response and both Serve mappings were verified after installation. Full reboot and post-reboot access remain to be checked. Verify both Hermes and Talk from an authorized tailnet client before retiring the original Hermes device mapping. Talk now has real presence and explicit voice simulation. Live conversation with Hermes is a subsequent milestone.
+The owner confirmed Talk was reachable over the tailnet before the persistent unit was installed. The enabled unit, local response and both Serve mappings were verified after installation. Full reboot and post-reboot access remain to be checked. Verify both Hermes and Talk from an authorized tailnet client before retiring the original Hermes device mapping. Talk now serves the approved live GPT-Live pilot through its existing HTTPS Service. Real conversation qualification awaits the owner's call.
 
 The Hermes gateway uses `webapp.public_url` in `~/.hermes/config.yaml` to validate the browser-facing hostname and origin. Set it to your Hermes HTTPS origin and restart `hermes-gateway.service` after changing the HTTPS name. A check of `/login?next=%2F` must return the HTML login page (HTTP 200). Checking the root redirect alone can miss a Host rejection on the login route.
 
@@ -92,18 +92,56 @@ KITBOX_TAILSCALE_OWNER=<owner-login>
 
 Replace the placeholders with actual values in the private service environment. A loopback bridge URL does not need `KITBOX_LAN_SUBNET`; a LAN bridge must be in that explicitly configured private /24. Live presence requires the exact configured Tailscale HTTPS origin, built assets and a loopback backend. The owner login must match the trusted Serve user identity on every request and upgrade. Tagged devices lack that identity. Missing or wrong identity receives 403. Keep the actual login out of Git. The host's local processes are trusted by this loopback proxy architecture. To return to the wholly fictional preview, remove the presence variables from the private environment and restart only the preview service. Unset them for fixture development and testing.
 
-The live poller reads the bridge once per second with a one-second deadline and a 16 KiB body limit. Every snapshot contains only the approved coarse display fields. Missing or malformed data clears presence, and the client expires missed updates after five seconds. The UI labels simulated voice independently. The owner-only HTTPS preview can enable local microphone feedback with `KITBOX_LOCAL_METER=1` in the private environment. Remove that variable too when reverting to fixture mode.
+The live poller reads the bridge once per second with a one-second deadline and a 16 KiB body limit. Every snapshot contains only the approved coarse display fields. Missing or malformed data clears presence, and the client expires missed updates after five seconds. The UI labels simulated voice independently. The owner-only HTTPS simulation preview can enable local microphone feedback with `KITBOX_LOCAL_METER=1` in the private environment. Remove that variable too when reverting to fixture mode.
 
 Start requests browser audio for the local wave. End, backgrounding, control disconnect, input loss or failed setup release the track. The Web Audio analyser samples 1024 values and maps RMS from −48 to −12 dBFS to wave movement. Lower levels settle into stillness. Samples and levels stay in the browser. The analyser has no playback path or recorder. Voice responses are fixtures. Automated tests substitute generated tones.
 
-## Hermes investigation · 2026-12-18
+## Hermes live voice
 
-Installed CLI reports Hermes Agent `v1.0.2+1608.g07ff4c2` (checkout `07ff4c21706bff404d6de7fc4d7b8bdd932e4e21`), matching the voice research baseline. `hermes-gateway.service` and `kitbox-profile-device.service` reported active/running. The bridge listener was `<host-ip>:18404` and no TCP listener was found on 18407 at the time of the check. The running gateway's loaded build and its client authorization have yet to be verified.
+Follow the [voice plan](../docs/plans/2026-12-18-web-voice.md). The live adapter follows the installed Hermes checkout `364f6582025`. It uses the ChatGPT subscription GPT-Live engine (`gpt-live-1.1-codex` at that revision) and the subscription's `frameless_bidi` WebRTC wire protocol. Hermes owns provider authentication and model selection. The browser captures audio only after Start, sends it directly via WebRTC, and reuses the stream for the local wave. Talk keeps a new Hermes chat and one active admission bound to each call; provider transcripts and results travel only across the live call path. Presence remains a coarse independent feed.
 
-Source inspection confirmed these integration paths:
+### Private credential and profile
 
-- `POST /api/webapp/socket-ticket?socket=gateway&profile=…` issues a single-use, 30-second socket ticket scoped to the authenticated caller and profile, redeemable on `/api/ws`. The desktop protocol supports `session.list`, `session.create` and `session.resume`. A new server-side adapter must obtain a scoped authorized login and demonstrate Kit-only access before enabling live calls.
-- `GET /api/audio/voice-live/status?profile=…` returns selected mode and engine access status, including `auth`, `source`, availability and credential-existence flags. Require subscription-only GPT-Live with the ChatGPT subscription source.
-- `POST /api/audio/voice-live/session?profile=…` takes the engine, byte-exact SDP and selected chat history. Hermes creates the provider session. Preserve subscription refusal and quota errors without fallback. The desktop voice implementation uses an `oai-events` channel and delegates work to the canonical chat protocol.
+Hermes documents [deployment session token authentication](https://hermesagent.com/docs/user-guide/features/webapp-auth#deployment-session-token). The owner selected this supported service-to-service mechanism over Hermes native-app sign-in, which binds renewable sessions to an interactive account. A deployment token grants full gateway access to its holder and is rotated manually. KitBox restricts its use to the configured Kit profile and exposes only the call operations to the Tailscale owner. Hermes' single-owner mapping treats the deployment and password logins as the same host owner for session authority. The profile's ordinary tools, skills, models, memory and approval policy apply.
 
-The actual authenticated route, selected runtime profile, entitlement, session scoping, WebRTC and turn operations remain unverified. The next step is a consented live proof using the [voice plan](../docs/plans/2026-12-18-web-voice.md). The full responsive UI follows that proof, per the [stack plan](../docs/plans/2026-12-18-web-stack.md).
+Keep the token outside Git. Generate a fresh token only if the private file does not already exist, from the host account that runs both services:
+
+```sh
+install -d -m 0700 ~/.config/kitbox-web
+python3 - <<'PYTOKEN'
+import os, secrets
+from pathlib import Path
+path = Path.home() / ".config/kitbox-web/hermes-token"
+with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+    file.write(secrets.token_urlsafe(32) + "\n")
+PYTOKEN
+```
+
+Never print or paste the token into commands, tracked files or logs. The exclusive create refuses an existing file. Configure the Hermes gateway user service with a private drop-in containing the file reference:
+
+```ini
+[Service]
+Environment=HERMES_DASHBOARD_SESSION_TOKEN=file:%h/.config/kitbox-web/hermes-token
+```
+
+Keep its current password sign-in configured. After the approved gateway restart, verify the existing Hermes Web login and authenticated status from the host using the deployment token. The gateway registers the session-token provider when configured. Talk never transmits the token to the browser. To rotate, replace the file privately and restart both services with approval. Remove the drop-in and restart Hermes to revoke this credential if retiring Talk.
+
+Create a separate owner-only `~/.config/kitbox-web/live.env` file with these settings, substituting the actual Hermes HTTPS origin and verified profile home. Keep the existing HTTPS owner and bridge settings in `preview.env`, including `KITBOX_LAN_SUBNET` for a LAN bridge.
+
+```dotenv
+KITBOX_HERMES_ORIGIN=https://hermes.<tailnet>.ts.net
+KITBOX_HERMES_PORT=9120
+KITBOX_HERMES_PROFILE=default
+KITBOX_HERMES_PROFILE_HOME=<absolute-Kit-profile-home>
+KITBOX_HERMES_TOKEN_FILE=<absolute-path-to-private-token-file>
+```
+
+Use the exact observed Kit profile name and canonical profile home. Live startup rejects absent configuration, insecure origin or an overly permissive token file. The server connects only to the local gateway on loopback, using the configured Hermes HTTPS Host/Origin for the gateway's boundary checks. It obtains a one-use profile-scoped ticket with the deployment bearer, requires canonical `gateway.ready` and checks `runtime.describe` against the configured profile home. Every start rechecks the subscription-only GPT-Live status. The browser receives the SDP answer and greeting, with no token or session identifier.
+
+### Live candidate and release
+
+Build from `web/` with `pnpm build`. Publish the tested client snapshot as described above. For an approved live release install the [live-mode drop-in](deploy/kitbox-web-live.conf) under `~/.config/systemd/user/kitbox-web-preview.service.d/live.conf`, then reload the user manager and restart Talk. It loads the private live environment in addition to the preview environment and runs the built server with `--live --assets`. Keep the existing Talk Tailscale service and its loopback backend. The server refuses live startup without the private owner, HTTPS origin, assets and presence configuration. Back up the installed unit, environment and gateway drop-in privately before changes. Review active Hermes work before a gateway restart. Roll back by removing only the live-mode drop-in, restoring any modified preview environment, reloading the user manager and restarting Talk. Remove the gateway credential drop-in only if the integration is being retired.
+
+Start creates a fresh canonical Hermes session. WebRTC input stays live during reply playback. Client-targeted delegation events are paired with settled spoken words and submitted to Hermes with `surface: voice-live`. Steer and cancel target the active admission. The full response remains in its Hermes chat and a bounded portion is offered to the live voice for playback. Approval and clarification notices direct the owner to Hermes Web. End stops media and detaches the gateway socket; admitted work can continue. No raw audio, SDP or copied chat history is persisted by Talk.
+
+Automated tests use fixture media, fake gateway responses and synthetic transcripts. Live entitlement, actual audio, natural interruption, approval delivery and the physical device matrix require an authorized owner call. Record those separately from automated checks.

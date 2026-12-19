@@ -110,3 +110,28 @@ describe('live presence preview', () => {
     first.close(); second.close();
   });
 });
+
+it('serves newly published asset names without returning the SPA HTML for missing assets', async () => {
+  const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const assets = await mkdtemp(join(tmpdir(), 'kitbox-assets-'));
+  try {
+    await mkdir(join(assets, 'assets'));
+    await writeFile(join(assets, 'index.html'), '<html><body>fixture app</body></html>');
+    app = await createSimulation({ origin, assets });
+    await app.ready();
+    // A new fingerprinted asset may appear after Fastify starts.
+    await writeFile(join(assets, 'assets', 'new.js'), 'console.log("fixture");');
+    const asset = await app.inject({ url: '/assets/new.js', headers: { ...headers, accept: 'text/html' } });
+    expect(asset.statusCode).toBe(200);
+    expect(asset.headers['content-type']).toMatch(/javascript/);
+    expect(asset.body).toBe('console.log("fixture");');
+    expect((await app.inject({ url: '/assets/missing.js', headers: { ...headers, accept: 'text/html' } })).statusCode).toBe(404);
+    expect((await app.inject({ url: '/conversation', headers: { ...headers, accept: 'text/html' } })).body).toContain('fixture app');
+    expect((await app.inject({ url: '/api/missing', headers: { ...headers, accept: 'text/html' } })).statusCode).toBe(404);
+  } finally {
+    await app?.close();
+    await rm(assets, { recursive: true, force: true });
+  }
+});

@@ -1,8 +1,26 @@
 # KitBox · current handoff
 
-Public-release privacy cleanup: identifying network and owner details were removed from the working tree. LAN listeners and the web presence adapter now require `KITBOX_LAN_SUBNET` for a private /24; configure it in each private service environment before any future restart. These source changes are not deployed. Existing Git history and commit metadata still need separate sanitization before public publication.
+Public-release privacy cleanup: identifying network and owner details were removed from the working tree. LAN listeners and the web presence adapter now require `KITBOX_LAN_SUBNET` for a private /24; configure it in each private service environment before any future restart. Talk's private preview environment now contains its verified /24; the other services still need their applicable configuration before restart. Existing Git history and commit metadata still need separate sanitization before public publication.
 
 **2026-12-18 · USB presence display and planned KitBox Web.** Kit is the assistant. KitBox is the project and Waveshare. Begin with [AGENTS.md](../../../AGENTS.md) and [tasks](../../TASKS.md). Preserve staged, unstaged and untracked work.
+
+## Talk GPT-Live pilot enabled · 2026-12-18
+
+With the owner's approval, installed the Hermes deployment-token file reference and restarted the gateway. Its existing login page and unauthenticated rejection passed. An authenticated canonical socket verified the configured Kit profile. GPT-Live status reported ChatGPT subscription availability with `gpt-live-1.1-codex` and explicit subscription-only authentication. Published the isolated live client snapshot and enabled the live-mode Talk service drop-in. Removed the visible Limited coverage text by request, keeping actual coverage data and status handling. The existing Talk URL now offers a real New conversation button.
+
+Typecheck, 26 Vitest tests, build and 18 Chromium/Firefox browser scenarios passed. The deployed loopback fixture confirmed the client asset bytes, enabled Start, live disclosure, no Limited coverage text, and no microphone requests on load. WebKit remains blocked by missing host libraries. See [deployment record](../../DEPLOYMENT.md). No provider session or real chat was created during the read-only preflight. Await the owner's actual call and qualify audible duplex speech, delegated work in Hermes, steering, interruption, cancellation and clean hangup. Keep those acceptance items open.
+
+## Talk blank-page recovery · 2026-12-18
+
+Restored the owner-reported blank page. The previous running server registered a static route per asset at startup, then fell through to the SPA HTML for new fingerprinted assets after the workspace build. The preview now serves an isolated private client snapshot, returns 404 for missing assets and supports dynamic static paths. The Talk environment also contains the verified bridge /24. The owner-proxy fixture returned matching HTML, JS and CSS bytes with correct content types, and presence remained available. Chromium independently rendered the installed interface after a full later workspace rebuild. See [deployment record](../../DEPLOYMENT.md). Prepared the separate private live environment using the verified default Hermes home, which also matches the active presence observer profile. At that recovery step, live voice activation still required the gateway restart and owner call. The pilot entry above supersedes that deployment state.
+
+## Talk GPT-Live candidate · 2026-12-18
+
+The owner verified Talk's microphone access and Tailscale HTTPS. Chose the supported Hermes deployment-session-token mechanism over native-app sign-in for unattended service recovery and a seamless Start gesture. See the [revised voice plan](../2026-12-18-web-voice.md) and [private credential setup](../../../web/README.md#private-credential-and-profile). The random token was created outside Git in `~/.config/kitbox-web/hermes-token`, mode 0600. A scan of tracked and unignored workspace files found no occurrences. At the candidate stage, the gateway and Talk remained on their previous configuration. The pilot entry above records the later approved activation.
+
+The explicit `--live --assets` candidate implements a single call reservation, subscription-only status and SDP exchange, the new Hermes `frameless_bidi` WebRTC dialect, a profile-scoped canonical socket and new chat, correlated delegation, steering, cancellation, and local media teardown. Reference checkout `364f6582025` selects `gpt-live-1.1-codex`. Approvals and clarification remain in Hermes Web. The voice model's small talk and task delegation are separate from the observer presence feed. Live calls, vendor interruption behavior and authenticated proof are still open. The existing Talk visual interface and simulation remain available.
+
+Web typecheck, 26 Vitest tests, build and 18 Playwright scenarios (nine each in Chromium and Firefox, including a mocked live WebRTC button and teardown) passed. The initial browser run found a preview readiness regression, corrected and rechecked in both browsers. WebKit launch remains blocked by missing host libraries. Automated tests use fixture media and fake gateway responses. No real speech, provider session or Hermes conversation was submitted. The pilot entry above records the subsequently approved gateway and service activation. A real phone call remains to be qualified.
 
 ## Talk local microphone meter · 2026-12-18
 

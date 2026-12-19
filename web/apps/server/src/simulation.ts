@@ -5,6 +5,8 @@ import type { WebSocket } from 'ws';
 import {
   clientMessageSchema, chatsSchema, chatSchema, presenceSchema, serverMessageSchema,
 } from '@kitbox/shared';
+import { createLiveCalls } from './live.js';
+import type { HermesVoice } from './hermes.js';
 import { pollPresence, unavailableBridge } from './presence.js';
 import type { Chat, ClientMessage, Presence, ServerMessage } from '@kitbox/shared';
 
@@ -13,6 +15,7 @@ interface Options {
   backendHost?: string;
   assets?: string;
   resultDelay?: number;
+  liveVoice?: HermesVoice;
   livePresence?: { read: (signal: AbortSignal) => Promise<Presence>; owner: string; localMeter?: boolean };
 }
 interface Call {
@@ -22,11 +25,12 @@ interface Call {
   requests: Set<string>;
 }
 
-// Every instance is isolated, in memory, and contains fictional chats only.
-export async function createSimulation({ origin, backendHost, assets, resultDelay = 1200, livePresence }: Options) {
+// Fixture chats are in memory; live calls are delegated to the scoped Hermes adapter.
+export async function createSimulation({ origin, backendHost, assets, resultDelay = 1200, livePresence, liveVoice }: Options) {
   if (livePresence && (!livePresence.owner.trim() || new URL(origin).protocol !== 'https:' ||
       !backendHost?.startsWith('127.0.0.1:'))) throw new Error('Live presence requires a private HTTPS owner and loopback backend.');
-  const meter = livePresence?.localMeter === true;
+  if (liveVoice && !livePresence) throw new Error('Live voice requires the owner-only HTTPS service.');
+  const meter = livePresence?.localMeter === true || !!liveVoice;
   const app = Fastify({ logger: false, bodyLimit: 1024 });
   const chats: Chat[] = [
     { id: 'fixture-1', title: 'Morning planning', completedTurns: 0 },
@@ -48,16 +52,20 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   }
   function send(socket: WebSocket, message: ServerMessage) {
     if (socket.readyState !== socket.OPEN) return;
-    if (socket.bufferedAmount > 16 * 1024) return socket.terminate();
+    if (socket.bufferedAmount > (liveVoice ? 512 * 1024 : 16 * 1024)) return socket.terminate();
     socket.send(JSON.stringify(serverMessageSchema.parse(message)));
   }
+  const live = liveVoice ? createLiveCalls(liveVoice, send) : undefined;
   function publishPresence() {
     for (const socket of sockets) send(socket, { type: 'presence', presence: presence() });
   }
   function release(socket: WebSocket) {
+    live?.release(socket);
     if (activeCall?.socket === socket) activeCall = undefined;
   }
   function command(socket: WebSocket, message: ClientMessage) {
+    if (live) return live.command(socket, message);
+    if (message.type.startsWith('live-')) return;
     const error = (code: 'busy' | 'chat_unavailable' | 'quota' | 'invalid_request') =>
       send(socket, { type: 'error', callId: message.callId, code });
     if (message.type === 'start') {
@@ -75,6 +83,7 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
       send(socket, { type: 'phase', callId: call.id, phase: 'interrupted' });
       return;
     }
+    if (message.type !== 'delegate') return;
     if (call.requests.has(message.requestId)) return;
     if (jobs.has(call.chatId) || call.requests.size >= 100) return error('busy');
     call.requests.add(message.requestId);
@@ -107,29 +116,33 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     }
     reply.header('Cache-Control', 'no-store').header('Permissions-Policy', meter ? 'microphone=(self), camera=()' : 'microphone=(), camera=()');
   });
-  await app.register(websocket, { options: { maxPayload: 2048 } });
-  app.get('/api/chats', async () => chatsSchema.parse(chats));
-  app.post('/api/chats', async (_, reply) => {
-    // Bound fixture history while preserving ongoing work and the current call.
-    if (chats.length >= 100) {
-      const oldest = chats.findLastIndex(chat => chat.id !== activeCall?.chatId && !jobs.has(chat.id));
-      if (oldest < 0) return reply.code(409).send({ error: 'Fixture chat limit' });
-      chats.splice(oldest, 1);
-    }
-    const chat = chatSchema.parse({ id: `fixture-${nextChat++}`, title: `New chat ${nextChat - 1}`, completedTurns: 0 });
-    chats.unshift(chat);
-    return reply.code(201).send(chat);
-  });
+  await app.register(websocket, { options: { maxPayload: liveVoice ? 512 * 1024 : 2048 } });
+  if (!live) {
+    app.get('/api/chats', async () => chatsSchema.parse(chats));
+    app.post('/api/chats', async (_, reply) => {
+      // Bound fixture history while preserving ongoing work and the current call.
+      if (chats.length >= 100) {
+        const oldest = chats.findLastIndex(chat => chat.id !== activeCall?.chatId && !jobs.has(chat.id));
+        if (oldest < 0) return reply.code(409).send({ error: 'Fixture chat limit' });
+        chats.splice(oldest, 1);
+      }
+      const chat = chatSchema.parse({ id: `fixture-${nextChat++}`, title: `New chat ${nextChat - 1}`, completedTurns: 0 });
+      chats.unshift(chat);
+      return reply.code(201).send(chat);
+    });
+  }
   app.get('/api/presence', async () => presence());
   app.get('/events', { websocket: true }, socket => {
     if (sockets.size >= 16) return socket.close(1013);
     sockets.add(socket);
-    if (meter) send(socket, { type: 'meter', enabled: true });
+    if (live) send(socket, { type: 'live-mode', enabled: true });
+    else if (meter) send(socket, { type: 'meter', enabled: true });
     let alive = true;
     const heartbeat = setInterval(() => {
       if (!alive) return socket.terminate();
       alive = false;
       socket.ping();
+      if (live) send(socket, { type: 'heartbeat' });
     }, 5000);
     socket.on('pong', () => { alive = true; });
     socket.on('error', () => socket.terminate());
@@ -151,9 +164,9 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     send(socket, { type: 'presence', presence: presence() });
   });
   if (assets) {
-    await app.register(fastifyStatic, { root: assets, wildcard: false });
+    await app.register(fastifyStatic, { root: assets, wildcard: true });
     app.setNotFoundHandler((request, reply) => {
-      if (request.method === 'GET' && !request.url.startsWith('/api') && !request.url.startsWith('/events') && request.headers.accept?.includes('text/html')) {
+      if (request.method === 'GET' && !request.url.startsWith('/api') && !request.url.startsWith('/events') && !request.url.startsWith('/assets/') && request.headers.accept?.includes('text/html')) {
         return reply.sendFile('index.html');
       }
       return reply.code(404).send({ error: 'Not found' });

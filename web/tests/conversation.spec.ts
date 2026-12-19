@@ -101,7 +101,8 @@ test('real presence labels, independent voice control and stale snapshots', asyn
   });
   await page.reload();
   await expect(profile.getByText('Working', { exact: true })).toBeVisible();
-  await expect(profile).toContainText('2 observed active · Partial connection · Limited coverage');
+  await expect(profile).toContainText('2 observed active · Partial connection');
+  await expect(profile).not.toContainText('Limited coverage');
   await expect(page.getByRole('button', { name: 'Voice simulation' })).toBeVisible();
   sendPresence({ ...presence, state: 'finished', active: 0 });
   await profile.getByText('Reply ready').click();
@@ -180,4 +181,62 @@ test('local meter follows synthetic sound only after start and releases the trac
   await expect.poll(async () => await frame() !== silence).toBe(true);
   await page.getByRole('button', { name: 'End conversation' }).click();
   expect(await page.evaluate(() => Reflect.get(window, 'testTrack').readyState)).toBe('ended');
+});
+
+test('live mode starts a WebRTC offer from the button and releases synthetic media on hangup', async ({ page }) => {
+  const commands: string[] = [];
+  await page.routeWebSocket('**/events', socket => {
+    socket.send(JSON.stringify({ type: 'live-mode', enabled: true }));
+    socket.onMessage(data => {
+      const command = JSON.parse(String(data));
+      commands.push(command.type);
+      if (command.type === 'live-start') socket.send(JSON.stringify({
+        type: 'live-answer', callId: command.callId, sdp: 'v=0\r\nfixture-answer\r\n', greeting: '',
+      }));
+    });
+  });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
+  await expect(page.getByText('Voice and conversation context are shared with ChatGPT via Hermes.')).toBeVisible();
+  expect(commands).toEqual([]);
+  await page.evaluate(() => {
+    const state = { requests: 0, closed: false, track: undefined as MediaStreamTrack | undefined };
+    Reflect.set(window, 'liveFixture', state);
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: async () => {
+      state.requests++;
+      const context = new AudioContext();
+      const source = context.createOscillator();
+      const output = context.createMediaStreamDestination();
+      source.connect(output);
+      source.start();
+      state.track = output.stream.getAudioTracks()[0];
+      state.track?.addEventListener('ended', () => { void context.close(); });
+      return output.stream;
+    } });
+    const channel = Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0, send() {}, close() {} });
+    Object.defineProperty(window, 'RTCPeerConnection', { configurable: true, value: function () {
+      return Object.assign(new EventTarget(), {
+        createDataChannel: () => channel,
+        addTrack() {},
+        createOffer: async () => ({ type: 'offer', sdp: 'v=0\r\nfixture-offer\r\n' }),
+        setLocalDescription: async () => {},
+        localDescription: { type: 'offer', sdp: 'v=0\r\nfixture-offer\r\n' },
+        iceGatheringState: 'complete',
+        setRemoteDescription: async () => {
+          channel.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'session.started' }) }));
+        },
+        getReceivers: () => [],
+        close: () => { state.closed = true; },
+      });
+    } });
+  });
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await expect(page.getByText('Listening · Live mic')).toBeVisible();
+  expect(commands).toEqual(['live-start']);
+  await page.getByRole('button', { name: 'End conversation' }).click();
+  await expect.poll(() => commands).toEqual(['live-start', 'end']);
+  expect(await page.evaluate(() => {
+    const state = Reflect.get(window, 'liveFixture');
+    return { closed: state.closed, requests: state.requests, track: state.track.readyState };
+  })).toEqual({ closed: true, requests: 1, track: 'ended' });
 });

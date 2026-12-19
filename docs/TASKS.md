@@ -23,16 +23,19 @@ Check off work only with evidence. USB presence and web voice can progress indep
 ### Prove [Hermes web voice](plans/2026-12-18-web-voice.md)
 
 - [x] Compare the local GPT-Live configuration and source with upstream guidance and review the PiDog recorder and backend.
-- [ ] Verify the running Hermes version, subscription-only status and authenticated creation of a fresh chat for Kit.
+- [x] Verify the running Hermes subscription-only status and authenticated canonical connection to Kit's profile.
+- [ ] Verify authenticated creation of a fresh chat for Kit during a real call.
 - [ ] Prove browser WebRTC negotiation, playback and live input in a new chat. Check quota and authentication failures without paid fallback.
 - [ ] Verify a real delegated turn, follow-up context, interruption, steering, cancellation and hangup. Confirm another chat remains untouched.
 
 ## 3 · Private web application
 
-- [ ] Connect the authenticated HTTP and WebSocket adapters. Keep Panel Lab isolated and leave USB ownership with the existing bridge.
+- [x] Implement the GPT-Live subscription adapter and canonical Hermes session flow with private deployment-token configuration and fixture coverage.
+- [x] Qualify the authenticated read-only HTTP status and canonical WebSocket connection against the running gateway. Keep Panel Lab isolated and leave USB ownership with the existing bridge.
 - [x] Install an enabled systemd user service for the Talk simulation. Verify the owner’s lingering and Tailscale daemon boot startup, and the local backend after replacement. See the [web README](../web/README.md).
 - [x] Update Hermes Webapp's public URL to the dedicated Tailscale Service and verify the HTTPS login page, unauthenticated API rejection and Host validation.
-- [ ] Verify Talk and Hermes from an authorized client after a real reboot. Package the working live adapter in its own service once the voice proof passes.
+- [x] Activate the live adapter on the existing Talk service with the owner's approval, using an isolated client snapshot.
+- [ ] Verify Talk and Hermes from an authorized client after a real reboot and qualify live conversations.
 - [ ] Configure private Tailscale HTTPS and verify owner-only access, origin checks and credential isolation.
 - [x] Implement [live profile presence](plans/2026-12-18-web-presence.md) independently of call state. Verify the actual bridge through HTTP and WebSocket, plus fixture loss, recovery and expiry.
 - [x] The owner confirmed Talk access and supplied a Reply ready screenshot after the Hermes upgrade.
@@ -41,7 +44,8 @@ Check off work only with evidence. USB presence and web voice can progress indep
 ## 4 · Conversation experience
 
 - [x] Publish outward Start and inward End ripples plus local mic level feedback during simulated calls. Verify with generated tones and silence.
-- [ ] Check sensitivity, permission prompts and release on the owner’s phone in a real room.
+- [x] The owner confirmed microphone access and Talk's Tailscale HTTPS configuration.
+- [ ] Check live call audio sensitivity, interruption and release on the owner’s phone in a real room.
 
 - [x] Animate the dotted surface during work, let the owner dismiss Reply ready locally and remove visible idle voice labels.
 

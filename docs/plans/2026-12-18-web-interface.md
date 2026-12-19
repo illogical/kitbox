@@ -8,7 +8,7 @@
 2. A tap, click, Enter or Space on **New conversation** starts a fresh Kit session. Holding the button has no extra behavior.
 3. Immediately change the same control to **End conversation**, including during permission and connection setup. Keep its position stable and reachable. Indicate connecting, listening, thinking, speaking or interrupted using text and an icon. Speaking still permits interruption. Show microphone availability separately.
 4. End returns to New conversation with no automatic restart. On failure explain the next action, such as enabling microphone access, tapping to resume playback or reopening Hermes. A dropped call must never appear live.
-5. Keep profile activity visible and clearly labeled across chats. Distinguish observer coverage, stale presence and connection failure from call health. Display ongoing work after hangup. Avoid implying concurrent work belongs to the current call.
+5. Keep profile activity visible and clearly labeled across chats. Distinguish observer coverage, stale presence and connection failure from call health. The owner requested removal of the visible Limited coverage label; retain the internal tracking state and connection cues. Display ongoing work after hangup. Avoid implying concurrent work belongs to the current call.
 
 ## Layout and accessibility
 

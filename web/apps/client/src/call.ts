@@ -1,3 +1,4 @@
+import { LiveVoiceSession } from './live-voice';
 import { openMeter } from './level';
 import { createStore } from 'zustand/vanilla';
 import type { CallPhase, ClientMessage, ServerMessage } from '@kitbox/shared';
@@ -15,7 +16,10 @@ const errors = {
   busy: 'A simulated call or request is already active.',
   chat_unavailable: 'The new fixture chat is unavailable.',
   quota: 'Simulated subscription quota refusal. Call ended.',
-  invalid_request: 'The simulated request was refused.',
+  invalid_request: 'The request was refused.',
+  hermes_unavailable: 'Hermes could not authorize or complete the connection.',
+  subscription_unavailable: 'GPT-Live requires the configured ChatGPT subscription.',
+  voice_unavailable: 'GPT-Live could not start. Check subscription availability in Hermes.',
 };
 
 // This input exists only in memory. No media devices or provider APIs are used.
@@ -31,6 +35,7 @@ export class CallController {
   private callId?: string;
   private lifetime?: AbortController;
   private input?: CallInput;
+  private live?: LiveVoiceSession;
   private requestId?: string;
   private timeout?: ReturnType<typeof setTimeout>;
 
@@ -44,7 +49,7 @@ export class CallController {
 
   readonly readLevel = () => this.input?.readLevel?.() ?? 0;
 
-  async start(fixture: PermissionFixture, quota = false, localMeter = false) {
+  async start(fixture: PermissionFixture, quota = false, localMeter = false, live = false) {
     if (this.callId) return;
     const callId = this.identifier();
     this.callId = callId;
@@ -52,13 +57,13 @@ export class CallController {
     const lifetime = this.lifetime = new AbortController();
     let input: CallInput;
     try {
-      input = localMeter
+      input = localMeter || live
         ? await openMeter(lifetime.signal, () => {
             if (this.callId === callId) this.end('Microphone disconnected. Start again.');
           })
         : await this.permission(fixture);
     } catch {
-      if (this.callId === callId) this.end(localMeter
+      if (this.callId === callId) this.end(localMeter || live
         ? 'Microphone unavailable. Check your device and browser permissions.'
         : 'Simulated microphone permission denied. Try again.');
       return;
@@ -66,7 +71,20 @@ export class CallController {
     if (this.callId !== callId) return input.dispose();
     this.input = input;
     this.state.setState({ phase: 'connecting', input: true });
-    this.timeout = setTimeout(() => this.end('Simulated call setup timed out.'), 5000);
+    this.timeout = setTimeout(() => this.end('Call setup timed out.'), live ? 90000 : 5000);
+    if (live) {
+      try {
+        const media = input as Awaited<ReturnType<typeof openMeter>>;
+        this.live = new LiveVoiceSession(media, callId, this.send, phase => {
+          if (this.callId !== callId) return;
+          clearTimeout(this.timeout);
+          this.state.setState({ phase });
+        }, error => { if (this.callId === callId) this.end(error); },
+        result => { if (this.callId === callId) this.state.setState({ result }); });
+        await this.live.start(lifetime.signal);
+      } catch { if (this.callId === callId) this.end('Could not connect GPT-Live. Try again.'); }
+      return;
+    }
     try {
       const chatId = await this.createChat(lifetime.signal);
       if (this.callId !== callId) return;
@@ -81,7 +99,10 @@ export class CallController {
     this.callId = undefined;
     this.requestId = undefined;
     clearTimeout(this.timeout);
+    const live = this.live;
+    this.live = undefined;
     this.lifetime?.abort();
+    try { live?.close(); } catch { /* The call's local input has already been aborted. */ }
     this.lifetime = undefined;
     this.input?.dispose();
     this.input = undefined;
@@ -94,20 +115,31 @@ export class CallController {
   }
 
   delegate() {
+    if (this.live) return;
     if (!this.callId || this.requestId || !['listening', 'speaking', 'interrupted'].includes(this.state.getState().phase)) return;
     this.requestId = this.identifier();
     if (!this.send({ type: 'delegate', callId: this.callId, requestId: this.requestId })) this.disconnect();
   }
 
   interrupt() {
+    if (this.live) return;
     if (this.callId && this.state.getState().phase === 'speaking') {
       if (!this.send({ type: 'interrupt', callId: this.callId })) this.disconnect();
     }
   }
 
   receive(message: ServerMessage) {
-    if (message.type === 'meter' || message.type === 'presence' || message.callId !== this.callId) return;
-    if (message.type === 'error') return this.end(errors[message.code]);
+    if (message.type === 'meter' || message.type === 'presence' || message.type === 'heartbeat' ||
+        message.type === 'live-mode' || message.callId !== this.callId) return;
+    if (message.type === 'live-answer' || message.type === 'live-result' || message.type === 'live-notice') {
+      void this.live?.receive(message);
+      return;
+    }
+    if (message.type === 'error') {
+      if (this.live && message.code === 'busy') return this.end('Another Talk call is already active.');
+      if (this.live && message.code === 'quota') return this.end('ChatGPT subscription quota exhausted. Call ended.');
+      return this.end(errors[message.code]);
+    }
     if (message.type === 'phase') {
       clearTimeout(this.timeout);
       this.state.setState({ phase: message.phase });
