@@ -1,5 +1,9 @@
 # KitBox · current handoff
 
+**2026-12-19 · Mac implementation plans.** Use Raycast Free and the existing Hermes voice setup. No additional subscriptions or Raycast AI research. Start with [R1 fixture extension](../2026-12-19-raycast-extension.md) and [T1–T2 call text](../2026-12-19-web-voice-transcript.md) independently. Reuse the Talk view in the [Mac companion](../2026-12-19-raycast-mac-call.md). Hermes source supports interim commentary, so begin with completed Kit results. No implementation, Mac qualification or live call in this planning pass.
+
+**2026-12-19 · [Raycast and portable voice research](../2026-12-19-raycast-voice.md).** Start with owner-only presence and Open Talk. Talk ends on document hide. A one-press Mac toggle and ten-minute background call need a separate proof. Planning only, no runtime or device changes.
+
 Public-release privacy cleanup: identifying network and owner details were removed from the working tree. LAN listeners and the web presence adapter now require `KITBOX_LAN_SUBNET` for a private /24; configure it in each private service environment before any future restart. Talk's private preview environment now contains its verified /24; the other services still need their applicable configuration before restart. Existing Git history and commit metadata still need separate sanitization before public publication.
 
 **2026-12-18 · USB presence display and planned KitBox Web.** Kit is the assistant. KitBox is the project and Waveshare. Begin with [AGENTS.md](../../../AGENTS.md) and [tasks](../../TASKS.md). Preserve staged, unstaged and untracked work.

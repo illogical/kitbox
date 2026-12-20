@@ -1,83 +1,66 @@
-# KitBox Web · voice conversation text
+# Talk and Mac · read a voice conversation
 
-**2026-12-19. Research and scope only. Nothing is implemented.** Show the text of a KitBox Web voice call on screen: what the user said, what GPT-Live said and what Kit (Hermes) returned for delegated work. Watching other Hermes sessions is out of scope for now (see [Deferred](#deferred)).
+Implementation plan · 2026-12-19 · No transcript UI implemented. Start with a client-only change. The browser and [Mac companion](2026-12-19-raycast-mac-call.md) can render the same conversation while audio continues. No Raycast AI account, new Hermes service or streaming gateway changes required for the first release.
 
-## Findings
+## What the owner sees
 
-**The text already reaches the browser.** The pieces exist but nothing renders them.
+During a call, choose **Show Conversation** to open a side panel on a wide screen or a collapsible sheet on a phone. Keep the mic indicator, End, urgent notices and existing wave accessible. On Mac the [Raycast command](2026-12-19-raycast-extension.md) brings the call window forward. After explicit reveal, that window can stay beside the current app. A launcher on another device has no access to the text.
 
-| Text | Where it appears today | Shown? |
-|---|---|---|
-| User speech | Client handles `input_transcript.added` from the provider data channel in [live-voice.ts](../../web/apps/client/src/live-voice.ts) | No. Kept in a private 100-item `fragments` buffer used as delegation context. |
-| GPT-Live speech | `output_transcript.added`, same file | No. Same buffer, plus a reply-cue animation. |
-| Hermes reply | Server [live.ts](../../web/apps/server/src/live.ts) handles gateway `message.complete`, then sends `live-result` (≤16,000 chars, schema in [shared](../../web/packages/shared/src/index.ts)) | No. The client only speaks it back through `delegation.context.append`. |
+Example of a single synthetic exchange, in arrival order:
 
-So voice-call text needs no new Hermes capability and no new server channel. It needs a client transcript store and view. Streaming Hermes text as it is written (deltas) is the only part that would require new server work, and is optional.
+| Label | Text |
+| --- | --- |
+| You · recognized | Which fixture tests failed? |
+| Voice · generated | I’ll check with Kit. |
+| Kit · reply | Two failed. The first timed out while connecting. The second did not release the simulated microphone. |
+| Voice · generated | Two tests failed, one for connection and one for cleanup. |
 
-**Official Hermes paths** (public docs, checked 2026-12-19; not yet checked against the installed revision):
+Keep both the written result and the spoken summary. The user can read details even if the voice moves on, gets interrupted or produces no audible output. A casual exchange may have no Kit row. Recognition can be inaccurate. Generated words do not prove playback. The display is a record of received events during this call, never a claim of verbatim audio or durable chat history.
 
-1. **Gateway WebSocket** (`/api/ws`, ticketed). The Webapp's own path and the one KitBox Talk already uses. Hermes' API-server docs direct clients that need to work on an existing chat to attach here with `prompt.submit` on the shared session. Used for this plan.
-2. **API server** (OpenAI-compatible `/v1/chat/completions`, Responses API, Runs and session-chat endpoints). Bearer key, loopback by default. Stateless or response-chained, so it is not a way to follow a session another surface owns. Not used.
-3. **Hermes Webapp.** Already renders chat text. Useful as the reference for event handling and as the place where approvals stay.
+**Proposed defaults.** Start collapsed each call. Keep a bounded, in-memory log from Start so revealing it shows recent context. Explain this in the UI. Hiding the panel leaves the log available during that call. End erases it immediately even if Hermes continues working. Keep history, export, search, typed replies and watching other sessions out of v1.
 
-## Who set the content boundary
+## Evidence and limits
 
-The rule is narrower than I first summarized. It restricts **presence**, the path from the Hermes observer through the bridge to the panel and web presence display. It does not restrict the authenticated voice session, which is a separate path.
+| Source | Current behavior | Implementation consequence |
+| --- | --- | --- |
+| Provider WebRTC data channel in [live-voice.ts](../../web/apps/client/src/live-voice.ts) | `input_transcript.added` and `output_transcript.added` carry text fragments. The 100-fragment context buffer feeds delegation. | Observe validated fragments independently. Preserve the context buffer, utterance settling, barge-in, audio queue and milestones. |
+| Hermes gateway through [live.ts](../../web/apps/server/src/live.ts) | A matched `message.complete` or terminal `prompt.receipt` becomes `live-result` on the owner’s Talk socket. A busy branch can also send a local result. | Display the received text before queuing speech. A generic result is not guaranteed to be a complete Hermes answer. |
+| [Talk contract](../../web/packages/shared/src/index.ts) | The server slices to 16,000 JS string units. No truncation flag or result provenance. `live-notice` carries an enum. | Label v1 results **Kit · reply**. At the limit say “May be shortened”. Use fixed notice copy. Reserve **written reply** for confirmed provenance. |
+| [Call controller](../../web/apps/client/src/call.ts) | Routes by call ID. LiveVoiceSession checks the active request. [Talk](../../web/apps/client/src/main.tsx) shows notices now. | Subscribe after those guards. Keep actionable notices visible even when the log is collapsed. |
 
-| File | Rule |
-|---|---|
-| [SPECIFICATION.md](../SPECIFICATION.md) (presence section) | "Keep presence bounded to allowlisted metadata… Never forward raw tool arguments, transcripts or reasoning through presence." |
-| [AGENTS.md](../../AGENTS.md) (Web voice) | "Never… send conversation content through presence." Also: keep session identifiers and private chat data out of Git and logs. |
-| [Web presence plan](2026-12-18-web-presence.md) | The Fastify presence poller copies only coarse fields and ignores captions and other content. |
-| [Hermes observer README](../../integrations/hermes/README.md) | The observer reports activity and timing, not message content. |
-| [Web stack plan](2026-12-18-web-stack.md) | Hermes owns chat history. No application database in v1. Keep session data out of browser persistence, URLs, analytics and logs. |
+The installed Hermes source checkout at `364f6582025` was inspected on 2026-12-19. In `apps/desktop/src/lib/voice-live-wire.ts`, the frameless decoder maps both transcript additions to deltas with optional timing. In `apps/desktop/src/app/session/hooks/use-message-stream/gateway-event/message-stream.ts`, the chat client appends `message.delta` and seals `message.interim` separately. Interim commentary can already have appeared in deltas. This confirms source support, not the frame sequence on a live Kit call. The [gateway guide](https://hermesagent.com/docs/developer-guide/programmatic-integration) and [voice plan](2026-12-18-web-voice.md) are references. The [API server](https://hermesagent.com/docs/user-guide/features/api-server) has separate session authority.
 
-Likely reasons, inferred from the documents rather than stated in them: the panel is a shared, glanceable display in a room, the bridge link and observer are a separate trust domain from the authenticated chat, and the observer runs inside Hermes where leaking prompts would be hard to undo. This plan does not touch any of that. Voice text travels only over the authenticated, origin-checked Talk socket to the browser that started the call, which already receives it.
+## T1 · Capture display events without changing speech
 
-**What would need your decision to relax:** only the storage and logging rules, if you want history that outlives the call. Decide in [Open decisions](#open-decisions). Nothing here requires editing the presence rules.
+1. Add client-only `transcript.ts` and `transcript.test.ts` beside the controller. Use a pure reducer and a separate disposable Zustand vanilla store owned by the controller. Subscribe only the conversation component. Keep display data out of diagnostics, shared presence, query caches and provider context generation.
+2. Use local monotonic row keys and ordered events. A row holds source (you, voice, kit, notice), plain text, state (growing, settled, interrupted or unavailable) and an optional local turn reference. Scope all callbacks to the active controller generation. Never render, persist or log wire IDs. Do not match a voice summary to a Kit answer by timing alone.
+3. At the validated data-channel handlers, append fragments in receipt order. Preserve whitespace across chunks, including split words, punctuation and repeated phrases. Ignore malformed events. Use a stable utterance identifier only if verified. Otherwise merge adjacent same-speaker fragments within the current speech segment. Close the segment on speaker change, input settle, interruption, intervening row or a tested inactivity gap. Treat the gap as formatting only. Never invent a provider final event. Mark interrupted output and prevent late output from being merged into a later turn.
+4. After the matching request guard, append a result exactly once before `speak`, even if playback is muted or delayed. Empty text gets a neutral “No written reply received”. Use a fixed mapping for approval, clarification, steering, failed steering, cancellation and failure. Resolve the pending notice on `resolved` without adding an empty row. Only Hermes Web can approve. Distinguish interrupting playback from cancelling work.
+5. Bound the store to 200 rows, 16,000 UTF-16 units per row and 128,000 total as initial budgets. Avoid splitting surrogate pairs. Mark clipping and evict oldest complete rows first, with a single earlier-text-removed hint. Batch UI notifications, never the control or media path. A display failure must leave End and voice operational.
+6. Invalidate the generation synchronously on End, failed setup, disconnect, page teardown and replacement. Drop pending batches, callbacks, text references and React state even if media disposal throws. Preserve the normal browser’s end-on-hide rule. Only the opted-in companion may continue a hidden call. No restored log on reconnect.
 
-## Scope
+## T2 · Render once for both clients
 
-In scope:
-- A live transcript of the current call: user, GPT-Live and Kit entries, in order, in the existing conversation layout (see the [interface plan](2026-12-18-web-interface.md)).
-- Distinguish provider speech from the Hermes result, and show approval, clarification, cancellation and failure notices inline as text. Approvals still resolve in Hermes Web.
-- Clear the transcript on hangup, tab close or call replacement.
+- Add `components/conversation-log.tsx`, scoped styles and disclosure state in [main.tsx](../../web/apps/client/src/main.tsx). Render escaped React text with wrapping and preserved line breaks. No raw HTML, remote images, automatic links, Markdown execution or message-driven actions. Treat model text resembling a permission dialog as plain text.
+- Collapse long Kit replies after a short preview, with **Show more** for all received text. Follow the bottom only while already there. Offer **Jump to latest** when reading earlier rows. Preserve focus, scrolling and the hangup shortcut. Test narrow landscape, large type, keyboard, reduced motion and screen reader navigation. Announce settled updates once, never every token. Suppress hidden log announcements and avoid competing with spoken audio.
+- Keep text inside the current call document. Raycast focuses the companion without receiving the log. If a separate browser tab owns the call, direct the user to that tab. A new window cannot attach by opening the same URL. Keep content out of widgets, menus, HUDs, screenshots in test reports, notifications, titles, clipboard automation and native IPC.
 
-Out of scope: sessions not started by KitBox Talk, text chat input, transcript persistence, exporting, search, any change to presence, the bridge, the panel or firmware.
+## T3 · Optional fidelity improvements
 
-## Design
+**Accurate source and truncation.** If needed, extend the strict result schema with explicit origin and truncation metadata, replace the busy fallback with a typed notice and handle empty final responses. Old clients validate strict objects. Negotiate capability before sending extra fields or coordinate a compatible rollout and rollback. Until then avoid guessing from string equality. The full reply may remain available in Hermes Web.
 
-1. **Shared contract.** Reuse `live-result`. Add a client-only transcript entry type `{id, role: 'user' | 'assistant' | 'kit' | 'notice', text, turnId?, final}` in `web/packages/shared` only if the server needs to emit it. Provider transcripts are client-originated, so a client type may be enough.
-2. **Client store.** A Zustand slice owned by the disposable call controller. Bounded (for example 200 entries, 16,000 characters each). Held in memory only: no localStorage, URLs or analytics. Cleared on call end.
-3. **Controller.** Emit entries from `input_transcript.added`, `output_transcript.added`, `live-result` and `live-notice` instead of, or in addition to, the private `fragments` buffer. Merge consecutive provider fragments within one utterance. Ignore stale results with the existing request and call-ID checks so a late reply never lands in a new call.
-4. **View.** An accessible, scrollable log (`role="log"`, polite live region), safe text rendering with no HTML or Markdown execution, links not auto-opened, respect reduced motion. Hermes replies can be long, so collapse beyond a threshold.
-5. **Optional later: streaming Kit text.** Inspect the installed gateway for delta events. If present, forward them as bounded events on the existing Talk socket and reconcile with `message.complete`. Skip if absent.
-6. **Logging.** Keep the current rule: journal and browser diagnostics record milestones, never text.
+**Streaming written answers.** First determine with synthetic gateway fixtures whether final-answer segments are identifiable before completion. Inspect admission, generation, segment and replay semantics against the installed revision. If commentary cannot be excluded, retain completion-only display. Never forward thinking, tools, raw payloads or rendered markup.
 
-## Verification
+If justified, add a negotiated, bounded display-only update to the existing Talk socket. Reuse session, admission and generation checks. Drop pre-admission deltas instead of filling the 32-frame early control buffer. On gaps or conflicts discard provisional text and wait for the final. Replace the provisional row once on completion or receipt recovery. Cancelled and failed requests cannot leave a successful row. Never speak deltas, submit them as context or let backpressure delay End. Test final-only clients and mixed versions.
 
-- Vitest for the store (bounds, clearing, ordering, stale result rejection) and component tests for the log (escaping, long text, notices, reduced motion).
-- Extend the existing fixture scenarios in `web/tests/` for a delegated turn, interruption, late result after hangup and dropped control connection. Assert the transcript is cleared and nothing is written to storage.
-- Assert the presence socket, bridge and panel output are unchanged and carry no text.
-- Live check, with consent and separate from automated tests: one real call, confirm text matches what was heard and the Hermes reply. Record it as user-confirmed only if the user confirms.
+## Verification and release
 
-Run from `web/`: `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e`.
-
-## Open decisions
-
-1. Should the transcript be ephemeral (recommended, matches current rules), or kept after a call by linking to the Hermes chat that already stores it?
-2. Show GPT-Live's spoken text, or only the user's words and Kit's results? Provider speech can differ from what Kit wrote.
-3. Is Kit's full reply shown even when the voice model only summarizes it aloud?
-4. Display placement on a phone: inline in the call view, or a pull-up sheet?
-
-## Before a full plan
-
-Beyond the decisions above, this is what is still missing:
-- The installed Hermes revision's gateway event list, especially streaming deltas. This is the open item in the [web stack handoff](2026-12-18-web-stack.md). Record the version and event names, not message contents.
-- Whether the transcript should include tool or reasoning events. The default is no.
-- A threat check on rendering model-written text.
-- The current state of the uncommitted changes under `web/apps/client/`, which touch the same controller. Coordinate before editing.
+- Extend `live-voice.test.ts` and `call.test.ts` with fake channels and a fake clock. Cover whitespace, repeated words, long Unicode input, alternate speaker order, voice-only turns, generated-but-silent replies, barge-in, result before playback, duplicate completion, resolved notices, cancellation, disconnect and old callbacks after a new call. Compare delegation context and outgoing speech frames with the feature disabled.
+- Extend [conversation.spec.ts](../../web/tests/conversation.spec.ts) with synthetic input, output and a longer Kit result. Inject fake data-channel and Talk events in a test-only harness using the real reducer and view. Keep the existing zero microphone request assertion and ordinary simulation protocol intact. Assert independent labels, expansion, protected End, scroll behavior, mobile layout, inert hostile text and a blank log on the next call. Exercise the same view in the Mac wrapper. Verify no transcript test hooks ship in live mode.
+- Use distinctive synthetic markers. Assert absence from presence messages, observer and bridge output, logs, URLs, caches, web storage, analytics and Raycast state. The authenticated call path already carries conversation data. Check message types individually because the Talk socket multiplexes presence and call events. Preserve the [presence boundary](../SPECIFICATION.md) and [privacy rules](../../AGENTS.md).
+- From `web/` run `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e`. Report browser gaps. Ship T1–T2 together behind a reversible client setting. Follow the [release procedure](../../web/README.md#tailscale-preview-service) with separate approval. Disabling the feature must stop collecting display rows and clear existing ones.
+- With explicit consent check a real Vivaldi call, phone and companion separately. Verify recognition, a longer Hermes reply beside a shorter spoken answer, interruption, pending work after End and immediate local clearing. Record only outcomes. No live checks completed for this plan.
 
 ## Deferred
 
-**Seeing sessions KitBox did not start** (Discord, Hermes Web, Desktop) needs a way to detect that a session is active and when a new one begins, plus a read or attach capability for an existing session and an authorization decision. Candidates to research later: gateway session list and attach events, and whether observing needs its own scoped credential. It also touches the presence boundary above, so it needs your explicit decision first. Revisit after the voice transcript ships.
+Seeing sessions started elsewhere requires new authorization and a scoped read or attach capability. Keep [continuation](2026-12-19-raycast-extension.md#r5--continue-with-kit-later) distinct from monitoring. A Hermes chat may contain only delegated work. Linking to an existing chat does not reconstruct every spoken exchange. No storage or presence policy change is needed here.

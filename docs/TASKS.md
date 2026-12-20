@@ -44,6 +44,11 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ## 4 · Conversation experience
 
+- [ ] Build the [Raycast extension](plans/2026-12-19-raycast-extension.md) against fixtures, then verify owner-only presence and Open Talk on Mac.
+- [ ] Implement [current-call text](plans/2026-12-19-web-voice-transcript.md) in Talk. Verify separate voice and written replies, interruption and clearing on End.
+- [ ] Prove the [Mac companion](plans/2026-12-19-raycast-mac-call.md) with a local toggle, persistent End, private conversation window and ten-minute background calls.
+- [ ] Verify the Mac integration on Raycast Free without a trial. Use the companion if a feature requires another subscription.
+
 - [x] Publish outward Start and inward End ripples plus local mic level feedback during simulated calls. Verify with generated tones and silence.
 - [x] The owner confirmed microphone access and Talk's Tailscale HTTPS configuration.
 - [ ] Check live call audio sensitivity, interruption and release on the owner’s phone in a real room.
