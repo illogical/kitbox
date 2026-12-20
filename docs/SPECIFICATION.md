@@ -17,7 +17,7 @@ Panel Lab simulates the panel. KitBox Web is a separate planned application for 
 - **Presence.** Show sanitized profile activity separately from the new chat and call. A disconnected display or observer must not prevent a conversation. Presence alone never opens the mic.
 - **Qualification.** Use the [voice proof](plans/2026-12-18-web-voice.md) and [responsive device matrix](plans/2026-12-18-web-interface.md). Verify a delegated task in the new chat, matching USB activity where covered and clean hangup from a phone over Tailscale.
 
-Successful completion cues expire after 20 seconds measured at the observer, without requiring dismissal. A fresh observed turn immediately supersedes previous success cues; old completions must not return after work, reconnect or refresh. Current activity and genuine connection failures take precedence. Input typing alone is not observable.
+Successful completion cues expire at 20 seconds from the observed completion event, accounting for delivery age in the profile protocol, without requiring dismissal. A fresh observed turn or attention prompt immediately supersedes previous success cues. Never queue success behind other observed work, open prompts or retained failure/interruption notices. Older completions must not return after newer activity, reconnect or refresh. Terminal deduplication and failure/interruption retention keep their separate 15-minute lifetime. Current activity and genuine connection failures take precedence. Input typing alone is not observable.
 
 ## Physical display and Panel Lab
 

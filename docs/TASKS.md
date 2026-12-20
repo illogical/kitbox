@@ -45,8 +45,9 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ## 4 · Conversation experience
 
-- [x] Implement successful completion expiry after 20 seconds at the observer, with immediate permanent supersession by fresh work, delayed-event handling and regression tests.
-- [ ] Separately approve and release the observer change on the host; verify live completion expiry and early replacement in Raycast, Talk and panel feeds.
+- [x] Implement successful completion expiry after 20 seconds at the observer, with immediate permanent supersession by fresh work or attention, delayed cross-publisher event handling and regression tests. The Linux host fixture suite passed all 53 Node cases, including PTY pairing, plus C and Python checks.
+- [x] Separately approve and release the observer change on the host. Verified the bridge process, listener ports, served simulator and available Talk presence route.
+- [ ] Verify live completion expiry and early replacement through sanitized feeds and native Raycast. USB was already offline before release and remains open for physical confirmation.
 
 - [x] Record the owner’s no-coverage-warning UI rule in AGENTS.md, remove coverage labels/badges from interface source, and verify a bold widget status above its gray observation timestamp in Raycast.
 - [ ] Validate panel source with LVGL/simulator prerequisites and separately release the interface cleanup to host/hardware if authorized.

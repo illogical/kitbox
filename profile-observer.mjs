@@ -34,6 +34,8 @@ export function profileObserver(expectedSources, clock = () => performance.now()
   const turns = new Map(), prompts = new Map(), terminal = new Map(), notices = [];
   const dismissed = new Set();
   let overflow = false;
+  // Event ages compare activity across independent publishers, even when delivery is reordered.
+  let latestActivity = -Infinity;
   const key = (session, id) => `${session}:${id}`;
 
   function rememberTerminal(id, source, now) {
@@ -90,6 +92,11 @@ export function profileObserver(expectedSources, clock = () => performance.now()
       if (notices[i].status === 'finished') notices.splice(i, 1);
   }
 
+  function observeActivity(at) {
+    latestActivity = Math.max(latestActivity, at);
+    clearCompletions();
+  }
+
   function addNotice(event) {
     if (notices.length === 16) {
       const completed = notices.findIndex(n => n.status === 'finished');
@@ -138,7 +145,7 @@ export function profileObserver(expectedSources, clock = () => performance.now()
         if ([...turns.values()].filter(t => t.source === source).length >= maxTurns) {
           invalidate(source); return false;
         }
-        clearCompletions();
+        observeActivity(observed);
         turns.set(turnKey, {source, session: event.session, started: observed, tools: new Map()});
         break;
       case 'turn_end':
@@ -146,9 +153,12 @@ export function profileObserver(expectedSources, clock = () => performance.now()
         rememberTerminal(turnKey, source, now);
         if (!turn) break;
         turns.delete(turnKey);
+        const superseded = observed < latestActivity;
+        latestActivity = Math.max(latestActivity, observed);
         if (event.status === 'unknown') { state.coverage = 'limited'; break; }
         // Success is a brief cue, never a backlog behind newer work or attention.
-        if (event.status === 'finished' && (turns.size || hasVisiblePrompt())) break;
+        if (event.status === 'finished' && (superseded || age >= completionLimit ||
+            turns.size || [...prompts.values()].some(p => !p.closed) || notices.length)) break;
         addNotice({source, status: event.status, at: observed, card: cardID(),
           cueEligible: turns.size === 0 && !hasVisiblePrompt() && notices.length === 0});
         break;
@@ -191,13 +201,17 @@ export function profileObserver(expectedSources, clock = () => performance.now()
             prompts.delete(oldest[0]);
           }
         }
+        observeActivity(observed);
         prompts.set(promptKey, {source, opened: observed, card: event.card ?? cardID(),
           dismissed: hasCard && dismissed.has(event.card), closed: false,
           cueEligible: !hasVisiblePrompt()});
         break;
       case 'prompt_settled':
-        if (prompts.has(promptKey)) prompts.get(promptKey).closed = true;
-        else {
+        if (prompts.has(promptKey)) {
+          const prompt = prompts.get(promptKey);
+          if (!prompt.closed) latestActivity = Math.max(latestActivity, observed);
+          prompt.closed = true;
+        } else {
           if (prompts.size >= 512) {
             const oldest = [...prompts].find(([, prompt]) => prompt.closed);
             if (oldest) {
@@ -310,7 +324,9 @@ export function profileObserver(expectedSources, clock = () => performance.now()
       for (const [id, prompt] of prompts) if (prompt.source === source) prompts.delete(id);
       for (const [id, turn] of incomingTurns) turns.set(id, turn);
       for (const [id, prompt] of incomingPrompts) prompts.set(id, prompt);
-      if (incomingTurns.size) clearCompletions();
+      if (incomingTurns.size || incomingPrompts.size)
+        observeActivity(Math.max(...[...incomingTurns.values()].map(t => t.started),
+          ...[...incomingPrompts.values()].map(p => p.opened)));
       state.ready = true;
       state.coverage = coverage;
       return true;

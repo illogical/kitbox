@@ -40,7 +40,7 @@ test('concurrent sessions retain working state and prioritize failures after att
   assert.notEqual(failed.card, alert.card);
   assert.equal(reducer.dismiss(alert.card), false);
   assert.equal(reducer.dismiss(failed.card), true);
-  assert.equal(reducer.snapshot().state, 'finished');
+  assert.equal(reducer.snapshot().state, 'standing_by');
 });
 
 test('prompt settlement and tool completion cannot affect another session', () => {
@@ -459,8 +459,84 @@ test('a completion behind concurrent work is never queued for later display', ()
 
 
 test('late completion delivery uses event age instead of granting another 20 seconds', () => {
+  const {reducer, send, advance} = fixture();
+  send('turn_start', {session, turn});
+  advance(2000);
+  reducer.receive('gateway', {kind: 'turn_end', session, turn, status: 'finished'}, 1500);
+  assert.equal(reducer.snapshot().seconds, 1);
+  advance(18_499);
+  assert.equal(reducer.snapshot().state, 'finished');
+  advance(1);
+  assert.equal(reducer.snapshot().state, 'standing_by');
+  send('turn_start', {session, turn: otherTurn});
+  advance(20_000);
+  reducer.receive('gateway', {kind: 'turn_end', session, turn: otherTurn, status: 'finished'}, 20_000);
+  assert.equal(reducer.snapshot().state, 'standing_by');
+});
+
+test('late completion cannot supersede newer activity from another publisher', () => {
+  const {reducer, send, advance} = fixture(['gateway', 'cron']);
+  send('turn_start', {session, turn});
+  advance(1000);
+  send('turn_start', {session: otherSession, turn: otherTurn}, 'cron');
+  advance(100);
+  send('turn_end', {session: otherSession, turn: otherTurn, status: 'unknown'}, 'cron');
+  advance(100);
+  reducer.receive('gateway', {kind: 'turn_end', session, turn, status: 'finished'}, 300);
+  assert.equal(reducer.snapshot().state, 'standing_by');
+  send('turn_start', {session, turn});
+  assert.equal(reducer.snapshot().state, 'standing_by');
+});
+
+test('attention preempts success permanently and open prompts suppress new success', () => {
   const {reducer, send} = fixture();
   send('turn_start', {session, turn});
-  reducer.receive('gateway', {kind: 'turn_end', session, turn, status: 'finished'}, 20_000);
+  send('turn_end', {session, turn, status: 'finished'});
+  send('prompt_open', {session, id: prompt});
+  assert.equal(reducer.snapshot().attention, true);
+  assert.deepEqual(reducer.panelSnapshot().candidates.map(c => c.kind), ['A']);
+  reducer.dismiss(reducer.snapshot().card);
+  send('turn_start', {session, turn: otherTurn});
+  send('turn_end', {session, turn: otherTurn, status: 'finished'});
   assert.equal(reducer.snapshot().state, 'standing_by');
+  send('prompt_settled', {session, id: prompt});
+  assert.equal(reducer.snapshot().state, 'standing_by');
+});
+
+test('restored attention and publisher recovery never reveal an old completion', () => {
+  const {reducer, send} = fixture(['gateway', 'cron']);
+  send('turn_start', {session, turn});
+  send('turn_end', {session, turn, status: 'finished'});
+  reducer.disconnect('cron');
+  reducer.connect('cron');
+  assert.equal(reducer.replace('cron', [{kind: 'snapshot_prompt', session: otherSession,
+    id: prompt, card: 'a'.repeat(16), age: 0}], 'limited'), true);
+  assert.equal(reducer.snapshot().attention, true);
+  assert.deepEqual(reducer.panelSnapshot().candidates.map(c => c.kind), ['A']);
+  reducer.disconnect('cron');
+  assert.equal(reducer.snapshot().state, 'standing_by');
+  reducer.disconnect('gateway');
+  assert.equal(reducer.snapshot().state, 'unknown');
+  reducer.connect('gateway');
+  assert.equal(reducer.replace('gateway', [], 'limited'), true);
+  send('turn_end', {session, turn, status: 'finished'});
+  assert.equal(reducer.snapshot().state, 'standing_by');
+});
+
+test('failure and interruption retention remain independent of successful cue expiry', () => {
+  for (const status of ['failed', 'interrupted']) {
+    const {reducer, send, advance} = fixture();
+    send('turn_start', {session, turn});
+    send('turn_end', {session, turn, status});
+    const previous = reducer.snapshot().card;
+    send('turn_start', {session, turn: otherTurn});
+    send('turn_end', {session, turn: otherTurn, status: 'finished'});
+    advance(20_000);
+    assert.equal(reducer.snapshot().state, status);
+    assert.equal(reducer.snapshot().card, previous);
+    advance(15 * 60_000 - 20_001);
+    assert.equal(reducer.snapshot().state, status);
+    advance(1);
+    assert.equal(reducer.snapshot().state, 'standing_by');
+  }
 });

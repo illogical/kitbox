@@ -21,6 +21,7 @@ const cardID = () => randomBytes(8).toString('hex');
 const turnLimit = 30 * 60_000;
 const promptLimit = 5 * 60_000;
 const replyLimit = 15 * 60_000;
+const completionLimit = 20_000;
 const cueWindow = 2_000;
 const unknown = () => ({state: 'unknown', observer: true});
 
@@ -34,7 +35,7 @@ export function observerSession(scope, clock = () => performance.now()) {
   const prompts = new Map();
 
   function expire(now) {
-    if (turn && now - (turn.ended ?? turn.started) >= (turn.ended === undefined ? turnLimit : turn.state === 'finished' ? 20_000 : replyLimit))
+    if (turn && now - (turn.ended ?? turn.started) >= (turn.ended === undefined ? turnLimit : turn.state === 'finished' ? completionLimit : replyLimit))
       turn = null;
     for (const [id, prompt] of prompts) {
       const age = now - prompt.opened;

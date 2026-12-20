@@ -1,6 +1,6 @@
 # KitBox Panel Lab 0.2 · 2026-12-14
 
-The same KitBox panel is available at `/` and `/panel`. On the current LAN preview, **Live** shows coarse profile-wide Hermes activity and **Details** shows bridge, observer and tracking state. **Replay** is synthetic and does not send anything to Hermes. See the [current handoff](plans/handoffs/CURRENT.md) for what has been verified; the paired walkthrough below is historical.
+The same KitBox panel is available at `/` and `/panel`. **Live** shows coarse profile-wide Hermes activity and **Details** shows connection and observation status. **Replay** is synthetic and does not send anything to Hermes. See the [current handoff](plans/handoffs/CURRENT.md) for what has been verified. The paired walkthrough below is historical.
 
 The mic starts at **MIC OFF**. Tap it to switch the spectrum to generated samples, or press M with the panel focused. Select **Enable browser sound** to hear the click, attention, reply and failure cues. Tap the version or press I with the panel focused to open Settings and mute them. Enter activates Dismiss or Back when available.
 
