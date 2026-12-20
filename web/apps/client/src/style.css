@@ -11,6 +11,7 @@
   --muted: #a3b4bc;
 }
 main {
+  position: relative;
   --signal: var(--mint);
   --reply-wave: #ff7958;
   min-height: 100svh;
@@ -87,6 +88,7 @@ i {
 .headline > span { display: block; animation: headline-in .22s ease-out both; }
 .profile .meta { min-height: 1.5em; flex-wrap: wrap; }
 .meta { font-size: .93rem; color: var(--muted); gap: 0 12px; }
+.observed { min-height: 1.4em; margin-top: 4px; font-size: .75rem; color: #7f9199; }
 .dial {
   transition: --tone .55s ease;
   --size: clamp(136px, min(47vw, 25svh), 235px);
@@ -202,6 +204,49 @@ dialog h2 { font-size: 1.25rem; font-weight: 600; }
 dialog div button { width: 44px; display: grid; place-items: center; }
 dialog p { color: var(--muted); margin: 12px 0 20px; }
 select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 10px; min-height: 44px; background: #28383f; margin-top: 10px; }
+.log-toggle, .log button {
+  border: 1px solid #304047;
+  border-radius: 24px;
+  padding: 0 16px;
+  font-size: .84rem;
+  color: #c4d0d6;
+  background: #121a20;
+}
+.log-toggle { position: absolute; bottom: calc(10px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; white-space: nowrap; z-index: 1; }
+.log {
+  display: flex;
+  flex-direction: column;
+  min-height: 220px;
+  background: #0d1419;
+  border-top: 1px solid #304047;
+  padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
+}
+.log h2 { font-size: 1rem; font-weight: 600; }
+.log h3 { font: 600 .7rem ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.log-note, .log small { font-size: .78rem; color: #8b9da5; }
+.log-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.log li { padding: 10px 0; border-bottom: 1px solid #1d282e; }
+.log li p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.log li[data-source="kit"] h3 { color: var(--mint); }
+.log li[data-source="notice"] p { color: #ffc09e; }
+.log .log-latest { align-self: center; margin-top: 8px; }
+/* Open text takes its own space, so the mic state, End and notices are never covered. */
+main[data-log="open"] { height: 100svh; min-height: 540px; }
+main[data-log="open"] header { margin-top: 12px; }
+main[data-log="open"] .stage { flex: 0 0 auto; gap: 22px; padding: 10px 16px 34px; }
+main[data-log="open"] .headline { font-size: clamp(1.6rem, 6vw, 2.4rem); margin: 4px 0; min-height: 0; }
+main[data-log="open"] .dial { --size: clamp(76px, 13svh, 130px); }
+main[data-log="open"] .log { flex: 1; }
+main[data-log="open"] .log-toggle { position: static; translate: none; align-self: center; margin-bottom: 10px; }
+main[data-log="open"] .call-notices { margin-top: 40px; }
+@media (min-width: 900px) {
+  main[data-log="open"] { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) minmax(320px, 420px); }
+  main[data-log="open"] header { grid-column: 1; }
+  main[data-log="open"] .stage { grid-area: 2 / 1; justify-content: center; }
+  main[data-log="open"] .log-toggle { grid-area: 3 / 1; justify-self: center; }
+  main[data-log="open"] .log { grid-area: 1 / 2 / -1 / 3; min-height: 0; border-top: 0; border-left: 1px solid #304047; }
+  main[data-log="open"] canvas { width: 100%; left: 0; }
+}
 @keyframes headline-in { from { opacity: .42; transform: translateY(4px); } }
 @keyframes pulse { from { opacity: .5; transform: scale(.9); } to { opacity: 0; transform: scale(1.28); } }
 @keyframes reply-cue { 50% { opacity: .65; } }
@@ -211,6 +256,10 @@ select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 
   .profile, .dial { width: 48%; }
   .dial { --size: clamp(88px, 34svh, 160px); }
   canvas { width: 100%; left: 0; }
+  .stage { padding-bottom: 56px; }
+  main[data-log="open"] { height: auto; }
+  main[data-log="open"] .stage { padding-bottom: 8px; }
+  main[data-log="open"] .log { flex: none; height: 300px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

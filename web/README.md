@@ -107,6 +107,12 @@ The live poller reads the bridge once per second with a one-second deadline and 
 
 Start requests browser audio for the local wave. End, backgrounding, control disconnect, input loss or failed setup release the track. The Web Audio analyser samples 1024 values and maps RMS from −48 to −12 dBFS to wave movement. Lower levels settle into stillness. Samples and levels stay in the browser. The analyser has no playback path or recorder. Voice responses are fixtures. Automated tests substitute generated tones.
 
+## Presence wording and call text
+
+Talk and the Raycast extension take their presence words from [packages/shared/src/presence-labels.ts](packages/shared/src/presence-labels.ts). Change wording there.
+
+During a call, **Show Conversation** opens the text of that call: recognized speech, generated voice words, Kit's written replies and notices. It starts collapsed, lives only in the page's memory and is erased when the call ends. It is never written to storage, logs or presence. Simulation fills it with synthetic rows when you delegate a fixture task. To release without it, build with `VITE_KITBOX_CONVERSATION_LOG=0`.
+
 ## Hermes live voice
 
 Follow the [voice plan](../docs/plans/2026-12-18-web-voice.md). The live adapter follows the installed Hermes checkout `364f6582025`. It uses the ChatGPT subscription GPT-Live engine (`gpt-live-1.1-codex` at that revision) and the subscription's `frameless_bidi` WebRTC wire protocol. Hermes owns provider authentication and model selection. The browser captures audio only after Start, sends it directly via WebRTC, and reuses the stream for the local wave. Talk keeps a new Hermes chat and one active admission bound to each call; provider transcripts and results travel only across the live call path. Presence remains a coarse independent feed.

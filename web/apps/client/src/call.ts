@@ -1,6 +1,8 @@
 import { LiveVoiceSession } from './live-voice';
 import type { ReplyCue, VoiceDiagnostic } from './live-voice';
 import { openMeter } from './level';
+import { TranscriptLog } from './transcript';
+import type { TranscriptSink } from './transcript';
 import { createStore } from 'zustand/vanilla';
 import type { CallPhase, ClientMessage, ServerMessage } from '@kitbox/shared';
 
@@ -44,6 +46,7 @@ export class CallController {
   private live?: LiveVoiceSession;
   private requestId?: string;
   private timeout?: ReturnType<typeof setTimeout>;
+  private text?: TranscriptSink;
 
   constructor(
     private readonly send: (message: ClientMessage) => boolean,
@@ -51,6 +54,7 @@ export class CallController {
     private readonly permission = syntheticPermission,
     private readonly identifier: () => string = () =>
       Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''),
+    readonly transcript = new TranscriptLog(),
   ) {}
 
   readonly readLevel = () => this.input?.readLevel?.() ?? 0;
@@ -60,6 +64,7 @@ export class CallController {
     if (this.callId) return;
     const callId = this.identifier();
     this.callId = callId;
+    const text = this.text = this.transcript.open();
     this.state.setState({ ...initial, phase: 'permission' });
     const lifetime = this.lifetime = new AbortController();
     let input: CallInput;
@@ -92,7 +97,7 @@ export class CallController {
           if (this.callId === callId) this.state.setState(state => ({
             diagnostics: state.diagnostics[field] === value ? state.diagnostics : { ...state.diagnostics, [field]: value },
           }));
-        }, replyCue => { if (this.callId === callId) this.state.setState({ replyCue }); });
+        }, replyCue => { if (this.callId === callId) this.state.setState({ replyCue }); }, text);
         await this.live.start(lifetime.signal);
       } catch { if (this.callId === callId) this.end('Could not connect GPT-Live. Try again.'); }
       return;
@@ -110,6 +115,8 @@ export class CallController {
     const callId = this.callId;
     this.callId = undefined;
     this.requestId = undefined;
+    this.text = undefined;
+    this.transcript.clear();
     clearTimeout(this.timeout);
     const live = this.live;
     this.live = undefined;
@@ -131,6 +138,8 @@ export class CallController {
     if (this.live) return;
     if (!this.callId || this.requestId || !['listening', 'speaking', 'interrupted'].includes(this.state.getState().phase)) return;
     this.requestId = this.identifier();
+    this.text?.fragment('you', 'Which fixture tests failed?');
+    this.text?.fragment('voice', 'I’ll check with Kit.');
     if (!this.send({ type: 'delegate', callId: this.callId, requestId: this.requestId })) this.disconnect();
   }
 
@@ -167,9 +176,14 @@ export class CallController {
     if (message.type === 'phase') {
       clearTimeout(this.timeout);
       this.state.setState({ phase: message.phase });
+      if (!this.live && message.phase === 'interrupted') this.text?.interrupt();
     } else if (message.requestId === this.requestId) {
       this.requestId = undefined;
       this.state.setState({ result: message.text });
+      if (!this.live) {
+        this.text?.reply(message.text);
+        this.text?.fragment('voice', 'Kit finished the fixture task.');
+      }
     }
   }
 }

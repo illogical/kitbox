@@ -1,5 +1,7 @@
 import type { CallPhase, ClientMessage, LiveReport, ServerMessage } from '@kitbox/shared';
 import { speechLevel } from './level';
+import { silentSink } from './transcript';
+import type { TranscriptSink } from './transcript';
 
 type LiveMessage = Extract<ServerMessage, { type: 'live-answer' | 'live-result' | 'live-notice' }>;
 type CallMedia = { stream: MediaStream; context: AudioContext };
@@ -77,7 +79,8 @@ export class LiveVoiceSession {
     private readonly onLost: (error: string) => void,
     private readonly notify: (text: string) => void,
     private readonly diagnostic: (field: VoiceDiagnostic, value: string) => void = () => {},
-    private readonly onReplyCue: (cue: ReplyCue) => void = () => {}) {
+    private readonly onReplyCue: (cue: ReplyCue) => void = () => {},
+    private readonly log: TranscriptSink = silentSink) {
     this.peer.addEventListener('track', event => {
       if (this.closed) { event.track.stop(); return; }
       try {
@@ -238,6 +241,7 @@ export class LiveVoiceSession {
     this.utterance = '';
     this.pendingId = undefined;
     this.firstDelegationAt = 0;
+    this.log.settle('you');
     if (this.closed || !text) return;
     this.unclaimed = undefined;
     const intent = taskIntent(text);
@@ -285,7 +289,10 @@ export class LiveVoiceSession {
         }
         break;
       case 'input_transcript.added':
-        if (typeof item?.text !== 'string' || !item.text.trim()) return;
+        if (typeof item?.text !== 'string') return;
+        if (!item.text.trim()) return this.log.fragment('you', item.text);
+        if (this.speaking) this.log.interrupt();
+        this.log.fragment('you', item.text);
         this.report('speech_recognized');
         this.diagnostic('input', 'Provider recognized speech.');
         if (!this.utterance) {
@@ -307,6 +314,7 @@ export class LiveVoiceSession {
         break;
       case 'output_transcript.added':
         if (typeof item?.text === 'string') {
+          this.log.fragment('voice', item.text);
           if (item.text.trim() && this.replyCue === 'none' && !this.replyCueUsed && !this.readReplyLevel() && Date.now() >= this.silencedUntil) {
             this.replyCueUsed = true;
             this.setReplyCue('generated');
@@ -365,6 +373,7 @@ export class LiveVoiceSession {
       this.report('request_completed');
       this.diagnostic('request', 'Hermes completed the request.');
       this.notify('');
+      this.log.reply(message.text);
       this.speak(message.text, message.requestId);
       if (!this.speaking) this.phase('listening');
       return;
@@ -382,6 +391,8 @@ export class LiveVoiceSession {
     if (message.notice === 'approval' || message.notice === 'clarification') this.diagnostic('request', 'Action needed in Hermes Web.');
     if (message.notice === 'failed' || message.notice === 'cancelled') this.diagnostic('request', 'Hermes request ended without a reply.');
     this.notify(note);
+    if (message.notice === 'resolved') this.log.resolve();
+    else this.log.notice(note, message.notice === 'approval' || message.notice === 'clarification');
     if (message.notice === 'cancelled' || message.notice === 'failed') {
       this.activeId = undefined;
       this.phase('listening');

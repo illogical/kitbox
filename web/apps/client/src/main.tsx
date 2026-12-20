@@ -5,12 +5,18 @@ import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tan
 import { useStore } from 'zustand';
 import { Mic, Square, SlidersHorizontal, X } from 'lucide-react';
 import { PresenceWave } from './presence-wave';
-import { chatSchema, serverMessageSchema, unavailablePresence } from '@kitbox/shared';
+import { chatSchema, displayState, freshnessMs, isObserved, observedLabel, serverMessageSchema, unavailablePresence } from '@kitbox/shared';
 import type { ClientMessage, Presence } from '@kitbox/shared';
 import { CallController } from './call';
 import type { PermissionFixture } from './call';
+import { profileView } from './profile-view';
+import { TranscriptLog } from './transcript';
+import { ConversationLog } from './components/conversation-log';
 import { Button } from './components/ui/button';
 import './style.css';
+
+// Build with VITE_KITBOX_CONVERSATION_LOG=0 to stop collecting and showing call text.
+const conversationLog = import.meta.env.VITE_KITBOX_CONVERSATION_LOG !== '0';
 
 async function createChat(signal: AbortSignal) {
   const response = await fetch('/api/chats', { method: 'POST', cache: 'no-store', signal });
@@ -24,13 +30,14 @@ function useControl() {
   const [meter, setMeter] = useState(false);
   const [live, setLive] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [observedAt, setObservedAt] = useState<number>();
   const controller = useMemo(() => new CallController((message: ClientMessage) => {
     if (socket.current?.readyState !== WebSocket.OPEN) return false;
     try {
       socket.current.send(JSON.stringify(message));
       return true;
     } catch { return false; }
-  }, createChat), []);
+  }, createChat, undefined, undefined, new TranscriptLog(conversationLog)), []);
   useEffect(() => {
     let disposed = false;
     let retry: ReturnType<typeof setTimeout>;
@@ -46,8 +53,9 @@ function useControl() {
     function receivePresence(presence: Presence) {
       lastPresenceAt = Date.now();
       cache.setQueryData(['presence'], presence);
+      if (isObserved(presence)) setObservedAt(lastPresenceAt);
       clearTimeout(expiry);
-      expiry = setTimeout(clearPresence, 5000);
+      expiry = setTimeout(clearPresence, freshnessMs);
     }
     function connect() {
       if (disposed) return;
@@ -96,7 +104,7 @@ function useControl() {
     function offline() { clearPresence(); socket.current?.close(); controller.disconnect(); }
     function onHide() {
       if (document.hidden) controller.end();
-      else if (Date.now() - lastPresenceAt >= 5000) clearPresence();
+      else if (Date.now() - lastPresenceAt >= freshnessMs) clearPresence();
     }
     connect();
     window.addEventListener('offline', offline);
@@ -114,40 +122,34 @@ function useControl() {
       document.removeEventListener('visibilitychange', onHide);
     };
   }, [cache, controller]);
-  return { controller, connected, meter, live };
+  return { controller, connected, meter, live, observedAt };
 }
 
 const phases = { idle: '', permission: 'Allow mic', connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted' };
-const presenceLabels = { unknown: 'Unavailable', standing_by: 'Standing by', working: 'Working', finished: '', interrupted: 'Interrupted', failed: 'Failed', quiet: '', notice: 'Activity ended', initializing: 'Connecting to observer' };
-
-function Profile({ status, callLabel, setup, micNote, replyGenerated }: {
-  status: Presence; callLabel: string; setup: boolean; micNote: string; replyGenerated: boolean;
+function Profile({ status, callLabel, setup, micNote, replyGenerated, observedAt }: {
+  status: Presence; callLabel: string; setup: boolean; micNote: string; replyGenerated: boolean; observedAt?: number;
 }) {
-  const presenceLabel = presenceLabels[status.state];
-  const link = { all: '', some: 'Partial connection', none: 'Observer offline' };
-  const detail = status.feed === 'unavailable' ? 'Presence feed unavailable' : link[status.connection];
-  const showWorking = !setup && status.state === 'working';
-  const callIsHeadline = !!callLabel && !showWorking;
-  const headline = callIsHeadline ? callLabel : presenceLabel || (status.source === 'fixture' ? 'Standing by' : 'Ready');
-  const phaseDetail = [!callIsHeadline && callLabel, micNote].filter(Boolean).join(' · ');
-  const secondaryPresence = callIsHeadline && presenceLabel !== 'Standing by' && presenceLabel !== headline ? presenceLabel : '';
-  const metadata = [status.active > (callLabel ? 1 : 0) && `${status.active} observed active`, detail].filter(Boolean).join(' · ');
-  return <section aria-label="Hermes presence" role="status" className="profile">
-    <h2><i aria-hidden="true" />{status.source === 'fixture' ? 'Simulated presence' : 'Hermes presence'}</h2>
-    <p className="headline" id={callIsHeadline ? 'phase' : undefined} data-long={headline === presenceLabels.initializing || undefined}>
-      <span key={headline}>{headline}</span>
-    </p>
-    <div className="meta">
-      {phaseDetail && <span id={callIsHeadline ? undefined : 'phase'}>{phaseDetail}</span>}
-      {replyGenerated && <span className="reply-generated">Reply generated</span>}
-      {secondaryPresence && <span>{secondaryPresence}</span>}
-      {metadata && <span>{metadata}</span>}
-    </div>
-  </section>;
+  const { callIsHeadline, headline, phaseDetail, secondaryPresence, metadata } = profileView(status, callLabel, setup, micNote);
+  // The timestamp sits outside the status region so each refresh is not announced.
+  return <div className="profile">
+    <section aria-label="Hermes presence" role="status">
+      <h2><i aria-hidden="true" />{status.source === 'fixture' ? 'Simulated presence' : 'Hermes presence'}</h2>
+      <p className="headline" id={callIsHeadline ? 'phase' : undefined} data-long={headline.length > 14 || undefined}>
+        <span key={headline}>{headline}</span>
+      </p>
+      <div className="meta">
+        {phaseDetail && <span id={callIsHeadline ? undefined : 'phase'}>{phaseDetail}</span>}
+        {replyGenerated && <span className="reply-generated">Reply generated</span>}
+        {secondaryPresence && <span>{secondaryPresence}</span>}
+        {metadata && <span>{metadata}</span>}
+      </div>
+    </section>
+    <p className="observed">{observedLabel(observedAt)}</p>
+  </div>;
 }
 
 function Conversation() {
-  const { controller, connected, meter, live } = useControl();
+  const { controller, connected, meter, live, observedAt } = useControl();
   const call = useStore(controller.state);
   const [fixture, setFixture] = useState<PermissionFixture | 'quota'>('grant');
   const settings = useRef<HTMLDialogElement>(null);
@@ -155,9 +157,15 @@ function Conversation() {
   const active = call.phase !== 'idle';
   const starting = call.phase === 'permission' || call.phase === 'connecting';
   const useMeter = live || meter && fixture === 'grant';
+  // Every call starts with its text collapsed.
+  const [showLog, setShowLog] = useState(false);
+  if (showLog && !active) setShowLog(false);
+  const logOpen = showLog && active;
   const action = starting ? 'Cancel setup' : active ? 'End conversation' : 'New conversation';
 
-  return <main data-presence={status.state}>
+  const shown = displayState(status);
+
+  return <main data-presence={shown} data-log={logOpen ? 'open' : undefined}>
     <header>
       <h1><svg viewBox="0 0 32 32" aria-hidden="true">
         <path d="M3 3h6v26H3zM12 12h6v8h-6zM20 3h8l-7 8h-8zM13 21h8l7 8h-8z"/>
@@ -170,9 +178,9 @@ function Conversation() {
       <Profile status={status} setup={starting || !connected}
         callLabel={connected ? phases[call.phase] : 'Reconnecting'}
         micNote={useMeter && active && !starting && call.input ? (live ? 'Live mic' : 'Local mic') : ''}
-        replyGenerated={call.replyCue === 'generated'} />
+        replyGenerated={call.replyCue === 'generated'} observedAt={observedAt} />
       <div className="dial" data-mode={starting ? 'starting' : active ? 'active' : 'idle'}>
-        <PresenceWave state={status.state} active={active && !starting} readLevel={useMeter ? controller.readLevel : undefined}
+        <PresenceWave state={shown} active={active && !starting} readLevel={useMeter ? controller.readLevel : undefined}
           readReplyLevel={live ? controller.readReplyLevel : undefined} />
         <button className="toggle" aria-label={action} aria-describedby={active || !connected ? 'phase' : undefined} disabled={!active && !connected}
           onClick={() => active ? controller.end() : void controller.start(fixture === 'quota' ? 'grant' : fixture, fixture === 'quota', useMeter, live)}>
@@ -189,6 +197,9 @@ function Conversation() {
         </div>}
       </div>
     </div>
+    {conversationLog && active && <button className="log-toggle" aria-expanded={logOpen} aria-controls="conversation-log"
+      onClick={() => setShowLog(!logOpen)}>{logOpen ? 'Hide Conversation' : 'Show Conversation'}</button>}
+    {logOpen && <ConversationLog log={controller.transcript} />}
     {!live && <dialog ref={settings} aria-labelledby="controls">
       <div><h2 id="controls">{status.source === 'hermes' ? 'Voice simulation' : 'Simulation'}</h2>
         <button aria-label="Close" onClick={() => settings.current?.close()}><X /></button>

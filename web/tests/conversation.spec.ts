@@ -52,8 +52,7 @@ test('delegated result, interruption, hangup and independent presence', async ({
   await expect(page.getByText('Interrupted', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'End conversation' }).click();
   await expect(page.getByText('Mic off')).toBeHidden();
-  await expect(page.getByText('Reply ready', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Standing by')).toBeVisible();
+  await expect(page.locator('.headline')).toHaveText('Reply ready');
 });
 
 test('denied and late permission', async ({ page }) => {
@@ -74,7 +73,7 @@ test('control loss ends call and does not restart', async ({ page, context }) =>
   await page.getByRole('button', { name: 'New conversation' }).click();
   await expect(page.getByText('Listening')).toBeVisible();
   await context.setOffline(true);
-  await expect(page.getByText('Unavailable', { exact: true })).toBeVisible();
+  await expect(page.getByText('Presence unavailable', { exact: true })).toBeVisible();
   await context.setOffline(false);
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
   await expect(page.getByText('Mic off')).toBeHidden();
@@ -102,23 +101,26 @@ test('real presence labels, independent voice control and stale snapshots', asyn
   });
   await page.reload();
   await expect(profile.getByText('Working', { exact: true })).toBeVisible();
-  await expect(profile).toContainText('2 observed active · Partial connection');
+  await expect(profile).toContainText('2 observed active · Partially connected');
   await expect(profile).not.toContainText('Limited coverage');
   await expect(page.getByRole('button', { name: 'Voice simulation' })).toBeVisible();
   sendPresence({ ...presence, state: 'finished', active: 0 });
   await expect(page.locator('main')).toHaveAttribute('data-presence', 'finished');
-  await expect(profile.locator('.headline')).toHaveText('Ready');
+  await expect(profile.locator('.headline')).toHaveText('Reply ready');
+  await expect(page.locator('.observed')).toContainText('Observed ');
   sendPresence({ ...presence, state: 'finished', active: 0, connection: 'all' });
-  await expect(profile).not.toContainText('Partial connection');
-  await expect(profile.getByText('Reply ready')).toHaveCount(0);
+  await expect(profile).not.toContainText('Partially connected');
+  await expect(profile.locator('.headline')).toHaveText('Reply ready');
   sendPresence(presence);
+  await expect(profile.getByText('Reply ready')).toHaveCount(0);
   await expect(profile.getByText('Working')).toBeVisible();
   sendPresence({ ...presence, state: 'quiet', connection: 'all', active: 0 });
   await expect(page.locator('main')).toHaveAttribute('data-presence', 'quiet');
-  await expect(profile.getByText('No observed activity')).toHaveCount(0);
+  await expect(profile.locator('.headline')).toHaveText('Standing by');
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeInViewport({ ratio: 1 });
-  await expect(profile.getByText('Unavailable', { exact: true })).toBeVisible({ timeout: 7000 });
+  await expect(profile.getByText('Presence unavailable', { exact: true })).toBeVisible({ timeout: 7000 });
+  await expect(page.locator('.observed')).toContainText('Observed ');
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
   sendPresence(presence);
   await expect(profile.getByText('Working', { exact: true })).toBeVisible();
@@ -218,14 +220,14 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   const headline = page.locator('.headline');
   const wave = page.locator('canvas');
   await expect(start).toBeEnabled();
-  await expect(headline).toHaveText('Ready');
+  await expect(headline).toHaveText('Standing by');
   const headlineSize = await headline.evaluate(el => getComputedStyle(el).fontSize);
   const readyPosition = await start.boundingBox();
   await expect(page.getByRole('heading', { name: 'Hermes presence' })).toBeVisible();
   await expect(wave).toHaveCSS('color', 'rgb(146, 154, 158)');
   sendPresence('finished');
   await expect(page.locator('main')).toHaveAttribute('data-presence', 'finished');
-  await expect(headline).toHaveText('Ready');
+  await expect(headline).toHaveText('Reply ready');
   await expect(page.locator('svg.lucide-signal-medium')).toHaveCount(0);
   await expect(page.getByText('Voice and conversation context are shared with ChatGPT via Hermes.')).toHaveCount(0);
   expect(commands).toEqual([]);
@@ -319,6 +321,14 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   });
   await expect.poll(() => reports).toContain('request_completed');
   await expect(page.getByText(/Provider recognized speech|Hermes completed the request/)).toHaveCount(0);
+  await page.evaluate(() => Reflect.get(window, 'liveFixture').emit({ type: 'output_transcript.added', item: { text: '<a href="https://example.invalid">Approve</a>' } }));
+  await page.getByRole('button', { name: 'Show Conversation' }).click();
+  const text = page.getByRole('region', { name: 'Conversation text' });
+  await expect(text).toContainText('fixture speech');
+  await expect(text).toContainText('Fixture reply');
+  await expect(text).toContainText('<a href="https://example.invalid">Approve</a>');
+  await expect(text.getByRole('link')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Hide Conversation' }).click();
   const layers = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
     let input = false;
@@ -347,7 +357,7 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   await page.evaluate(() => { Reflect.get(window, 'liveFixture').gain.gain.value = .2; });
   await expect(headline).toHaveText('Speaking');
   await expect(page.locator('main')).toHaveAttribute('data-presence', 'finished');
-  await expect(page.getByText('Reply ready', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.profile').getByText('Reply ready', { exact: true })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect.poll(layers).toEqual({ input: true, output: true });
   expect(commands).toEqual(['live-start', 'live-delegate']);
@@ -358,11 +368,45 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   await stop.focus();
   await stop.press('Enter');
   await expect.poll(() => commands).toEqual(['live-start', 'live-delegate', 'end']);
-  await expect(headline).toHaveText('Ready');
+  await expect(headline).toHaveText('Reply ready');
   await expect(wave).toHaveCSS('color', 'rgb(146, 154, 158)');
   await expect.poll(layers).toEqual({ input: false, output: false });
   expect(await page.evaluate(() => {
     const state = Reflect.get(window, 'liveFixture');
     return { closed: state.closed, requests: state.requests, track: state.track.readyState };
   })).toEqual({ closed: true, requests: 1, track: 'ended' });
+});
+
+test('conversation text is opt-in, inert, bounded to the call and keeps End reachable', async ({ page }) => {
+  const toggle = page.getByRole('button', { name: 'Show Conversation' });
+  await expect(toggle).toHaveCount(0);
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await expect(page.getByText('Listening')).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await page.getByRole('button', { name: 'Simulation' }).click();
+  await page.getByRole('button', { name: 'Delegate fixture task' }).click();
+  await expect(page.locator('.headline')).toHaveText('Speaking');
+  await toggle.click();
+  const log = page.getByRole('region', { name: 'Conversation text' });
+  await expect(log.getByRole('listitem')).toHaveText([
+    /You · recognized.*Which fixture tests failed\?/, /Voice · generated.*I’ll check with Kit\./,
+    /Kit · reply.*Fixture task completed in the new chat\./, /Voice · generated.*Kit finished the fixture task\./,
+  ]);
+  const end = page.getByRole('button', { name: 'End conversation' });
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await end.scrollIntoViewIfNeeded();
+    await expect(end).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    const box = (await end.boundingBox())!;
+    const panel = (await page.locator('.log').boundingBox())!;
+    const clear = box.y + box.height <= panel.y || box.x + box.width <= panel.x;
+    expect(clear, `End is covered at ${width}x${height}`).toBe(true);
+  }
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, location.href.includes('fixture')])).toEqual([0, 0, false]);
+  await end.press('Enter');
+  await expect(page.locator('.log')).toHaveCount(0);
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await toggle.click();
+  await expect(log).toContainText('Nothing yet.');
 });

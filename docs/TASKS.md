@@ -45,6 +45,11 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ## 4 · Conversation experience
 
+**Next priorities:** First resume a previous Talk conversation; then explore background work that keeps voice available. The owner's goals, current constraints and acceptance questions are captured in [conversation continuity and background work](plans/2026-12-20-conversation-continuity-and-background-work.md).
+
+- [ ] Design and implement conversation resumption, including session selection, context continuity, privacy and safe behavior when the prior session is unavailable or already active.
+- [ ] After resumption, investigate background sub-agents or named agents and the Talk changes needed for responsive conversation, correctly targeted steering and cancellation, and safe result delivery.
+
 - [x] Implement successful completion expiry after 20 seconds at the observer, with immediate permanent supersession by fresh work or attention, delayed cross-publisher event handling and regression tests. The Linux host fixture suite passed all 53 Node cases, including PTY pairing, plus C and Python checks.
 - [x] Separately approve and release the observer change on the host. Verified the bridge process, listener ports, served simulator and available Talk presence route.
 - [ ] Verify live completion expiry and early replacement through sanitized feeds and native Raycast. USB was already offline before release and remains open for physical confirmation.
@@ -61,7 +66,11 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 - [x] Implement the [private Raycast extension](../web/apps/raycast/README.md) with Kit Presence, Kit Status and Open Talk, using the shared presence schema, synthetic fixtures and bounded owner-route fetching. Build and check it on Linux.
 - [ ] Qualify R1 and R2 from the [extension plan](plans/2026-12-19-raycast-extension.md) on Mac using Raycast Free. Verify local installation, widget layout and refresh, owner-only live presence, connection recovery and launch by global hotkey without starting audio.
-- [ ] Implement [current-call text](plans/2026-12-19-web-voice-transcript.md) in Talk. Verify separate voice and written replies, interruption and clearing on End.
+- [x] Implement [current-call text](plans/2026-12-19-web-voice-transcript.md) T1–T2 in Talk, client only, with synthetic simulation rows and a `VITE_KITBOX_CONVERSATION_LOG=0` off switch. Unit and Chromium/Firefox fixtures passed on Linux. Not released.
+- [x] Release the conversation text and presence parity to Talk with approval. See [deployment history](DEPLOYMENT.md#talk-call-text-and-presence-parity-release--2026-12-19).
+- [ ] Verify separate voice and written replies, interruption and clearing on End in a real call.
+- [x] Share one presence vocabulary between Talk and Raycast, show Reply ready and an observation time in Talk, and check parity with shared snapshots. Source and fixtures only.
+- [ ] Run Raycast lint/SDK build on Mac, and reload the extension, then run the [owner checks](plans/2026-12-19-owner-checks.md).
 - [ ] Prove the [Mac companion](plans/2026-12-19-raycast-mac-call.md) with a local toggle, persistent End, private conversation window and ten-minute background calls.
 - [ ] Verify the Mac integration on Raycast Free without a trial. Use the companion if a feature requires another subscription.
 

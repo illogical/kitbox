@@ -1,8 +1,8 @@
-import { presenceSchema } from '@kitbox/shared';
+import { freshnessMs, isObserved, presenceSchema } from '@kitbox/shared';
 import type { Presence } from '@kitbox/shared';
 import type { Configuration } from './config';
 
-export const freshnessMs = 5000;
+export { freshnessMs, isObserved };
 export const pollMs = 3000;
 const maxBytes = 8 * 1024;
 export type Failure =
@@ -88,16 +88,6 @@ export type PresenceView = {
   lastCheckedAt?: number;
   loading: boolean;
 };
-
-export function isObserved(presence: Presence) {
-  return (
-    presence.feed === 'available' &&
-    presence.connection !== 'none' &&
-    presence.state !== 'unknown' &&
-    presence.state !== 'initializing' &&
-    presence.source !== 'pending'
-  );
-}
 
 // Serial polling plus an explicit refresh that cancels superseded requests.
 export function observePresence(

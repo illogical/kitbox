@@ -100,6 +100,10 @@ The widget previously subscribed with continuous polling disabled. It read once 
 
 Observed on this Mac: the redesigned status page rendered a large Reply ready heading with supporting metadata. In Root Search, the widget observation time advanced by three seconds without reopening the card. This verifies visible polling; a controlled live Working → Reply ready transition, hidden scheduling, sleep and network recovery remain separate qualification checks.
 
+## Parity with Talk
+
+Activity and connection wording comes from `@kitbox/shared`, so Raycast and Talk describe a snapshot identically. Call text stays inside the Talk document. A later `show-conversation` command (R4) only brings the companion window forward, where Talk's own conversation panel renders it. Raycast never receives the text.
+
 ## UI policy · 2026-12-19
 
 The owner requested that coverage metadata remain internal across every interface, including diagnostics. No coverage warning, substitute limitation text or badge is displayed. The widget uses a single Stats item so status is bold on top and Last observed appears smaller and gray below. Native inspection confirmed this layout and an advancing timestamp. Internal tracking fields and actual offline, stale and unknown handling remain intact.

@@ -1,18 +1,12 @@
-import type { Presence } from '@kitbox/shared';
-import { freshnessMs, isObserved } from './presence';
+import {
+  activityLabel,
+  compactObservationTime,
+  displayState,
+  freshnessMs,
+  isObserved,
+  linkDetail,
+} from '@kitbox/shared';
 import type { PresenceView, Failure } from './presence';
-
-const activityLabels = {
-  unknown: 'Presence unavailable',
-  standing_by: 'Standing by',
-  working: 'Working',
-  finished: 'Reply ready',
-  interrupted: 'Interrupted',
-  failed: 'Failed',
-  quiet: 'Standing by',
-  notice: 'Activity ended',
-  initializing: 'Connecting',
-} satisfies Record<Presence['state'], string>;
 
 const failureLabels = {
   access: 'Check Talk access',
@@ -47,14 +41,12 @@ export function formatPresence(
       now < observation.receivedAt);
   const presence = observation?.ok && !stale ? observation.presence : undefined;
   const observed = !!presence && isObserved(presence);
-  const state = observed
-    ? presence.state
-    : presence?.feed === 'available' && presence.state === 'initializing'
+  const state = presence
+    ? displayState(presence)
+    : !observation
       ? 'initializing'
-      : !observation
-        ? 'initializing'
-        : 'unknown';
-  const activity = activityLabels[state];
+      : 'unknown';
+  const activity = activityLabel(state);
   const observer = presence
     ? { all: 'Connected', some: 'Partially connected', none: 'Disconnected' }[
         presence.connection
@@ -68,17 +60,18 @@ export function formatPresence(
     ? 'Observation expired'
     : observation && !observation.ok
       ? failureLabels[observation.failure]
-      : presence?.feed === 'unavailable'
-        ? 'Feed unavailable'
-        : presence?.connection === 'none'
-          ? 'Observer disconnected'
-          : '';
+      : presence
+        ? linkDetail(presence)
+        : '';
   const lastObserved = observationTime(view.lastObservedAt);
   const lastCheckedAt =
     view.lastCheckedAt ??
     (observation?.ok ? observation.receivedAt : undefined);
   const checked = observationTime(lastCheckedAt);
-  const cardTime = compactObservationTime(view.lastObservedAt ?? lastCheckedAt);
+  const cardTime = compactObservationTime(
+    view.lastObservedAt ?? lastCheckedAt,
+    now,
+  );
   const dateLabel = view.lastObservedAt !== undefined ? 'Observed' : 'Checked';
   const isDemo =
     demo || (observation?.ok && observation.presence.source === 'fixture');
@@ -101,15 +94,4 @@ export function formatPresence(
       ? `Last ${dateLabel.toLowerCase()} ${cardTime}`
       : 'No observation',
   };
-}
-
-function compactObservationTime(at: number | undefined) {
-  if (at === undefined) return undefined;
-  return new Date(at).toLocaleString(undefined, {
-    month: 'numeric',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    second: '2-digit',
-  });
 }
