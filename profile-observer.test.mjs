@@ -103,13 +103,13 @@ test('terminal queue is bounded, prioritizes failures and records overflow', () 
   const {reducer, send, advance} = fixture();
   for (let i = 0; i < 17; i++) {
     send('turn_start', {session, turn: id(100 + i)});
-    send('turn_end', {session, turn: id(100 + i), status: i === 1 ? 'failed' : 'finished'});
+    send('turn_end', {session, turn: id(100 + i), status: i === 1 ? 'failed' : 'interrupted'});
   }
   assert.equal(reducer.snapshot().state, 'failed');
   assert.equal(reducer.snapshot().overflow, true);
   assert.ok(reducer.dismiss(reducer.snapshot().card));
   let replies = 0;
-  while (reducer.snapshot().state === 'finished') {
+  while (reducer.snapshot().state === 'interrupted') {
     reducer.dismiss(reducer.snapshot().card);
     replies++;
   }
@@ -311,7 +311,8 @@ test('private transport requires complete v3 snapshots and keeps other sources w
   await wait(() => snapshot().active === 1);
   gateway('heartbeat', {}, 20);
   await wait(() => snapshot().connection === 'some');
-  assert.equal(snapshot().state, 'finished');
+  // The cron completion happened behind active work and must not surface later.
+  assert.equal(snapshot().state, 'standing_by');
 });
 
 test('invalid replacement snapshots never publish partial activity and can recover', async t => {
@@ -403,4 +404,63 @@ test('valid snapshot records cannot extend the absolute assembly deadline', asyn
   }
   assert.equal(await Promise.race([closed.then(() => true), delay(1450).then(() => false)]), true);
   assert.equal(observer().connection, undefined);
+});
+
+
+test('successful completion expires at 20 seconds without erasing terminal deduplication', () => {
+  const {reducer, send, advance} = fixture();
+  send('turn_start', {session, turn});
+  send('turn_end', {session, turn, status: 'finished'});
+  const card = reducer.snapshot().card;
+  advance(19_999);
+  assert.equal(reducer.snapshot().state, 'finished');
+  assert.equal(reducer.panelSnapshot().candidates[0].token, card);
+  advance(1);
+  assert.equal(reducer.snapshot().state, 'standing_by');
+  assert.equal(reducer.panelSnapshot().candidates.length, 0);
+  send('turn_end', {session, turn, status: 'finished'});
+  send('turn_start', {session, turn});
+  assert.equal(reducer.snapshot().state, 'standing_by');
+});
+
+test('fresh activity replaces completion immediately and it cannot return after an uncertain end', () => {
+  const {reducer, send, advance} = fixture();
+  send('turn_start', {session, turn});
+  send('turn_end', {session, turn, status: 'finished'});
+  advance(1000);
+  send('turn_start', {session: otherSession, turn: otherTurn});
+  assert.equal(reducer.snapshot().state, 'working');
+  assert.equal(reducer.panelSnapshot().candidates.length, 0);
+  send('turn_end', {session: otherSession, turn: otherTurn, status: 'unknown'});
+  assert.equal(reducer.snapshot().state, 'standing_by');
+});
+
+test('work restored by a replacement snapshot supersedes a previous completion', () => {
+  const {reducer, send} = fixture();
+  send('turn_start', {session, turn});
+  send('turn_end', {session, turn, status: 'finished'});
+  assert.equal(reducer.replace('gateway', [{kind: 'snapshot_turn', session: otherSession,
+    turn: otherTurn, age: 0}], 'limited'), true);
+  assert.equal(reducer.snapshot().state, 'working');
+  send('turn_end', {session: otherSession, turn: otherTurn, status: 'unknown'});
+  assert.equal(reducer.snapshot().state, 'standing_by');
+});
+
+
+test('a completion behind concurrent work is never queued for later display', () => {
+  const {reducer, send} = fixture();
+  send('turn_start', {session, turn});
+  send('turn_start', {session: otherSession, turn: otherTurn});
+  send('turn_end', {session, turn, status: 'finished'});
+  assert.equal(reducer.snapshot().state, 'working');
+  send('turn_end', {session: otherSession, turn: otherTurn, status: 'unknown'});
+  assert.equal(reducer.snapshot().state, 'standing_by');
+});
+
+
+test('late completion delivery uses event age instead of granting another 20 seconds', () => {
+  const {reducer, send} = fixture();
+  send('turn_start', {session, turn});
+  reducer.receive('gateway', {kind: 'turn_end', session, turn, status: 'finished'}, 20_000);
+  assert.equal(reducer.snapshot().state, 'standing_by');
 });

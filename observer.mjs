@@ -34,7 +34,7 @@ export function observerSession(scope, clock = () => performance.now()) {
   const prompts = new Map();
 
   function expire(now) {
-    if (turn && now - (turn.ended ?? turn.started) >= (turn.ended === undefined ? turnLimit : replyLimit))
+    if (turn && now - (turn.ended ?? turn.started) >= (turn.ended === undefined ? turnLimit : turn.state === 'finished' ? 20_000 : replyLimit))
       turn = null;
     for (const [id, prompt] of prompts) {
       const age = now - prompt.opened;

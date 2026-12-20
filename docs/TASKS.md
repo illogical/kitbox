@@ -45,6 +45,9 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ## 4 · Conversation experience
 
+- [x] Implement successful completion expiry after 20 seconds at the observer, with immediate permanent supersession by fresh work, delayed-event handling and regression tests.
+- [ ] Separately approve and release the observer change on the host; verify live completion expiry and early replacement in Raycast, Talk and panel feeds.
+
 - [x] Record the owner’s no-coverage-warning UI rule in AGENTS.md, remove coverage labels/badges from interface source, and verify a bold widget status above its gray observation timestamp in Raycast.
 - [ ] Validate panel source with LVGL/simulator prerequisites and separately release the interface cleanup to host/hardware if authorized.
 

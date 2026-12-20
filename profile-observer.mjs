@@ -7,6 +7,7 @@ const hash = /^[0-9a-f]{64}$/;
 const categories = new Set(['file', 'search', 'web', 'run', 'edit', 'generic']);
 const statuses = new Set(['finished', 'failed', 'interrupted', 'unknown']);
 const turnLimit = 30 * 60_000, promptLimit = 5 * 60_000, noticeLimit = 15 * 60_000;
+const completionLimit = 20_000;
 const maxTurns = 256, maxPrompts = 128, maxTools = 512, maxSources = 16;
 export const maxObservedTurns = maxTurns * maxSources;
 const captions = {file: 'Reading a file', search: 'Searching files', web: 'Using the web',
@@ -81,7 +82,12 @@ export function profileObserver(expectedSources, clock = () => performance.now()
       }
     }
     for (let i = notices.length - 1; i >= 0; i--)
-      if (now - notices[i].at >= noticeLimit) notices.splice(i, 1);
+      if (now - notices[i].at >= (notices[i].status === 'finished' ? completionLimit : noticeLimit)) notices.splice(i, 1);
+  }
+
+  function clearCompletions() {
+    for (let i = notices.length - 1; i >= 0; i--)
+      if (notices[i].status === 'finished') notices.splice(i, 1);
   }
 
   function addNotice(event) {
@@ -132,6 +138,7 @@ export function profileObserver(expectedSources, clock = () => performance.now()
         if ([...turns.values()].filter(t => t.source === source).length >= maxTurns) {
           invalidate(source); return false;
         }
+        clearCompletions();
         turns.set(turnKey, {source, session: event.session, started: observed, tools: new Map()});
         break;
       case 'turn_end':
@@ -140,6 +147,8 @@ export function profileObserver(expectedSources, clock = () => performance.now()
         if (!turn) break;
         turns.delete(turnKey);
         if (event.status === 'unknown') { state.coverage = 'limited'; break; }
+        // Success is a brief cue, never a backlog behind newer work or attention.
+        if (event.status === 'finished' && (turns.size || hasVisiblePrompt())) break;
         addNotice({source, status: event.status, at: observed, card: cardID(),
           cueEligible: turns.size === 0 && !hasVisiblePrompt() && notices.length === 0});
         break;
@@ -301,6 +310,7 @@ export function profileObserver(expectedSources, clock = () => performance.now()
       for (const [id, prompt] of prompts) if (prompt.source === source) prompts.delete(id);
       for (const [id, turn] of incomingTurns) turns.set(id, turn);
       for (const [id, prompt] of incomingPrompts) prompts.set(id, prompt);
+      if (incomingTurns.size) clearCompletions();
       state.ready = true;
       state.coverage = coverage;
       return true;

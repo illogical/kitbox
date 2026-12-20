@@ -137,3 +137,20 @@ test('failure cards remain valid for panels without the error cue', () => {
   link.receive('KB3 READY', 4004);
   assert.match(link.frame(failed, 4005).trim(), / F 0 - 0 0 [0-9a-f]+ 0$/);
 });
+
+
+test('legacy completion expires at 20 seconds and new work supersedes it', () => {
+  const {send, snapshot, advance} = replay();
+  send('turn_start', {turn});
+  send('turn_end', {turn, status: 'finished'});
+  for (let i = 0; i < 19; i++) { advance(1000); send('heartbeat'); }
+  advance(999); send('heartbeat');
+  assert.equal(snapshot().state, 'finished');
+  advance(1); send('heartbeat');
+  assert.equal(snapshot().state, 'unknown');
+  send('turn_start', {turn: other});
+  assert.equal(snapshot().state, 'working');
+  send('turn_end', {turn: other, status: 'finished'});
+  send('turn_start', {turn: tool});
+  assert.equal(snapshot().state, 'working');
+});
