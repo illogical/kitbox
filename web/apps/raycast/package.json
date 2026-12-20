@@ -1,0 +1,75 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "kitbox-raycast",
+  "private": true,
+  "title": "KitBox",
+  "description": "Check Kit's observed activity and open private KitBox Talk.",
+  "icon": "kit.png",
+  "author": "kitbox-local",
+  "platforms": [
+    "macOS"
+  ],
+  "categories": [
+    "Productivity"
+  ],
+  "preferences": [
+    {
+      "name": "talkOrigin",
+      "title": "Private Talk Origin",
+      "description": "The private HTTPS origin used to reach KitBox Talk.",
+      "type": "textfield",
+      "required": false,
+      "placeholder": "https://talk.example"
+    },
+    {
+      "name": "demo",
+      "title": "Development Fixture",
+      "description": "Use synthetic presence and open the local Talk simulation in development mode.",
+      "type": "checkbox",
+      "label": "Use demo data",
+      "required": false,
+      "default": false
+    }
+  ],
+  "commands": [
+    {
+      "name": "kit-status",
+      "title": "Kit Status",
+      "description": "Inspect Kit's observed activity, coverage and connection health.",
+      "mode": "view"
+    },
+    {
+      "name": "open-talk",
+      "title": "Open Talk",
+      "description": "Open KitBox Talk in your browser.",
+      "mode": "no-view"
+    }
+  ],
+  "widgets": [
+    {
+      "name": "kit-presence",
+      "title": "Kit Presence",
+      "description": "A dated observation of Kit's profile activity.",
+      "interval": "1m"
+    }
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "dev": "pnpm --filter @kitbox/shared build && ray develop",
+    "lint:mac": "eslint src --max-warnings 0 && prettier --check --single-quote src",
+    "build:mac": "pnpm --filter @kitbox/shared build && ray build -e dist -o dist"
+  },
+  "dependencies": {
+    "@kitbox/shared": "workspace:*",
+    "@raycast/api": "2.18.1",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "typescript": "6.0.3",
+    "@raycast/eslint-config": "2.2.0",
+    "eslint": "10.17.0",
+    "prettier": "3.10.3"
+  }
+}
