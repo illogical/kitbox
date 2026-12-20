@@ -124,16 +124,14 @@ function Profile({ status, callLabel, setup, micNote, replyGenerated }: {
   status: Presence; callLabel: string; setup: boolean; micNote: string; replyGenerated: boolean;
 }) {
   const presenceLabel = presenceLabels[status.state];
-  const coverage = { limited: '', unavailable: 'Coverage unavailable', current: presenceLabel ? 'Full coverage' : '' };
   const link = { all: '', some: 'Partial connection', none: 'Observer offline' };
   const detail = status.feed === 'unavailable' ? 'Presence feed unavailable' : link[status.connection];
-  const coverageLabel = status.tracking === 'unavailable' && status.feed === 'unavailable' ? '' : coverage[status.tracking];
   const showWorking = !setup && status.state === 'working';
   const callIsHeadline = !!callLabel && !showWorking;
   const headline = callIsHeadline ? callLabel : presenceLabel || (status.source === 'fixture' ? 'Standing by' : 'Ready');
   const phaseDetail = [!callIsHeadline && callLabel, micNote].filter(Boolean).join(' · ');
   const secondaryPresence = callIsHeadline && presenceLabel !== 'Standing by' && presenceLabel !== headline ? presenceLabel : '';
-  const metadata = [status.active > (callLabel ? 1 : 0) && `${status.active} observed active`, detail, coverageLabel].filter(Boolean).join(' · ');
+  const metadata = [status.active > (callLabel ? 1 : 0) && `${status.active} observed active`, detail].filter(Boolean).join(' · ');
   return <section aria-label="Hermes presence" role="status" className="profile">
     <h2><i aria-hidden="true" />{status.source === 'fixture' ? 'Simulated presence' : 'Hermes presence'}</h2>
     <p className="headline" id={callIsHeadline ? 'phase' : undefined} data-long={headline === presenceLabels.initializing || undefined}>

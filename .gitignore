@@ -16,3 +16,7 @@ sdkconfig
 __pycache__/
 managed_components/
 *.log
+
+# Native Mac build products
+.build/
+.swiftpm/

@@ -192,7 +192,6 @@ function details(now){
   'Bridge connected',
   snapshot.observerConnection==='none'?'Hermes disconnected':
    snapshot.observerConnection==='some'?'Some Hermes observers connected':'Hermes connected',
-  snapshot.tracking==='current'?'Tracking current':snapshot.tracking==='limited'?'Tracking limited':'Tracking initializing',
  ].join(' · '):[
   fresh?'Bridge connected':'Bridge offline',
   hostStatus?.login?'Webapp login reachable':'Webapp login unconfirmed',

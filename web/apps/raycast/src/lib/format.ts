@@ -55,13 +55,6 @@ export function formatPresence(
         ? 'initializing'
         : 'unknown';
   const activity = activityLabels[state];
-  const coverage = presence
-    ? {
-        current: 'Full coverage',
-        limited: 'Limited coverage',
-        unavailable: 'Coverage unavailable',
-      }[presence.tracking]
-    : 'Unknown';
   const observer = presence
     ? { all: 'Connected', some: 'Partially connected', none: 'Disconnected' }[
         presence.connection
@@ -79,7 +72,7 @@ export function formatPresence(
         ? 'Feed unavailable'
         : presence?.connection === 'none'
           ? 'Observer disconnected'
-          : coverage;
+          : '';
   const lastObserved = observationTime(view.lastObservedAt);
   const lastCheckedAt =
     view.lastCheckedAt ??
@@ -92,7 +85,6 @@ export function formatPresence(
   return {
     state,
     activity,
-    coverage,
     observer,
     feed,
     active,
@@ -105,7 +97,9 @@ export function formatPresence(
         ? 'Hermes'
         : 'Unknown',
     title: `${isDemo ? 'Demo · ' : 'Kit · '}${activity}`,
-    subtitle: `${detail} · ${cardTime ? dateLabel + ' ' + cardTime : 'No observation'}`,
+    subtitle: cardTime
+      ? `Last ${dateLabel.toLowerCase()} ${cardTime}`
+      : 'No observation',
   };
 }
 

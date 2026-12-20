@@ -2,6 +2,8 @@
 
 Proposed work · 2026-12-19 · Start here for the [one-shortcut experience](2026-12-19-raycast-voice.md). The first change is a working private extension against canned responses. No Mac installation, access tier or SDK version has been verified.
 
+**Owner UI correction · 2026-12-19:** Coverage fields remain internal. Do not display coverage warnings, substitute limitation copy or badges, including in diagnostics. This supersedes the coverage display requirements in the historical plan below. Status and observation time take priority.
+
 ## Delivery order
 
 | Change | What the owner can do | Dependency |

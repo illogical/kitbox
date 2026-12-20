@@ -1,68 +1,78 @@
 # KitBox
 
-**Kit** is the assistant running in Hermes on the Omarchy mini PC. **KitBox** is the project and the Waveshare ESP32-S3-Touch-LCD-4B that displays Kit’s activity. The name nods to KITT from *Knight Rider* and the joy of building things from a kit.
+KitBox brings **presence and live voice to Hermes** across phones, tablets, computers and dedicated displays. **Kit** is a Hermes agent; KitBox provides ways to see its activity at a glance and talk with it wherever you work.
 
-- **Physical display** · Prefer USB-C to the Hermes host for real-time presence. Wi-Fi is optional and [reliability is under investigation](docs/plans/2026-12-18-wifi-diagnostics.md).
-- **Panel Lab** · Open your configured LAN preview or [build it locally](docs/PANEL-LAB-0.2.md). It simulates the 480 × 480 panel and needs no microphone permission.
-- **KitBox Web, planned** · Choose a Kit chat, start or end a [live voice conversation](docs/plans/2026-12-18-web-voice.md) and see presence in a [responsive dark interface](docs/plans/2026-12-18-web-interface.md) over private Tailscale HTTPS.
+The goal is a consistent companion experience across platforms: notice when Kit is working, see when a reply is ready, and start a conversation without losing access to Hermes tools and workflows. A physical display is one surface for that experience; the web app works independently.
 
-## KitBox Web on the host · planned
+## Presence and conversation
 
-[Start the web implementation here](docs/plans/2026-12-18-web-stack.md). The installable React app and Fastify service will share the Hermes PC with Panel Lab. A separate systemd service will serve the app privately through Tailscale HTTPS. Your phone, tablet or computer handles the microphone, headset and speaker. No Waveshare connection is required for calls.
+**Presence** is a lightweight view of observed Hermes activity. It carries sanitized status rather than conversation content, keeping activity, connection health, tracking coverage and turn outcomes distinct. Missing or stale data means unknown. “No observed activity” does not prove that Hermes is idle.
 
-## Try Panel Lab on Omarchy
+**Talk**, the KitBox web app, provides live voice through Hermes. Each explicit start creates a fresh conversation, with spoken requests able to reach Hermes tools. Profile presence stays independent of the call: Kit can be working elsewhere, and submitted work can continue after hangup. Approvals and clarification remain in Hermes.
 
-From this directory with Node.js 26 (tested), no npm install:
+Microphone access begins with an explicit user action. Ending a call releases local input and playback. Opening the app or checking presence never starts audio. Conversation content travels through the conversation path, never through the presence feed. Host credentials stay on the host, and live access is private and authenticated.
+
+## Platforms and progress
+
+KitBox is under active development. Implemented features and platform goals have different levels of verification:
+
+| Surface | Purpose | Status |
+| --- | --- | --- |
+| **Web · Talk** | Presence and live Hermes voice in a responsive interface for phones, tablets and computers. | Live adapter implemented; successful voice conversations and tool use are recorded. Broader browser, mobile and audio-route qualification remains open. Installable PWA support is planned. |
+| **Raycast · macOS** | Glanceable presence, a status view and a shortcut to open Talk. | Private extension implemented and fixture-tested; Mac installation and live qualification remain open. Opening Talk does not start a call. |
+| **Mac companion** | A local call shortcut, persistent End control and a private conversation window. | Planned integration with initial local prototype work; background calling and media behavior remain unqualified. |
+| **Dedicated display** | Ambient presence without keeping a conversation window open. | Firmware and host bridge implemented, with USB presence demonstrated. USB is preferred; optional Wi-Fi reliability remains under investigation. |
+| **Panel Lab** | Develop and explore the display interface without physical hardware. | Simulator available with live observer and synthetic Replay modes. No browser microphone access. |
+
+See the [current handoff](docs/plans/handoffs/CURRENT.md), [task checklist](docs/TASKS.md) and [deployment evidence](docs/DEPLOYMENT.md) for detailed progress. Automated fixtures, successful builds and real-device checks are recorded separately.
+
+## Try it locally
+
+Development defaults to synthetic fixtures. No physical display or live voice account is needed to explore the web interface.
+
+### Talk
+
+Use Node.js 26 and the pinned pnpm version. From `web/`, with dependencies installed:
 
 ```sh
-node --test test.mjs
+pnpm dev
+```
+
+Open `http://127.0.0.1:5173`. This development mode uses fictional conversations and simulated voice events, without microphone access or provider calls. See the [web guide](web/README.md) for dependency setup, checks and explicit live configuration.
+
+### Panel Lab
+
+From the repository root with Node.js 26, no npm install:
+
+```sh
 node server.mjs
 ```
 
-Build the browser bundle with `make panel-lab` using the [Panel Lab setup](docs/PANEL-LAB-0.2.md). The server loads it at startup and serves the same panel at `/` and `/panel`. If [the preview](http://127.0.0.1:18404/) is running, reload the server after rebuilding to serve the new bundle.
+Open `http://127.0.0.1:18404/`. Follow the [Panel Lab setup](docs/PANEL-LAB-0.2.md) to build the shared display simulator. **Replay** explores synthetic activity; **Live** follows a configured Hermes observer. See the [observer setup guide](integrations/hermes/README.md#enable-live-presence-on-another-hermes-agent) to connect a profile.
 
-Choose **Live** to follow the configured Hermes observer or **Replay** to try simulated activity. **Details** shows connection and tracking status. The panel mic button uses generated samples in the browser. Select **Enable browser sound** to hear the device cues, and tap the panel version to find **Mute sound** in Settings.
+Keep device addresses, network configuration, credentials and local paths in private configuration outside Git.
 
-For another PC on a trusted LAN, put `KITBOX_LAN_SUBNET` and `KITBOX_HOST_IP` in an ignored `.env` file. Set the subnet to the private /24 containing the host, for example `10.42.0.0/24`, and the host IP to the actual local address. Load the file with `set -a; . ./.env; set +a`, then run `node server.mjs "$KITBOX_HOST_IP"` and open that address on port 18404. The unauthenticated preview accepts clients only from the configured subnet. Stop with Ctrl+C. Host firewall rules still apply. Environment files are not loaded automatically.
+## Development and project guides
 
-## Hermes presence (Node 26)
+The web workspace uses strict TypeScript, React/Vite and Fastify. Display firmware and its simulator share the panel implementation. The Hermes observer supplies bounded, sanitized presence through the host bridge.
 
-Follow the [observer setup guide](integrations/hermes/README.md#enable-live-presence-on-another-hermes-agent) to connect a Hermes profile to KitBox through plugin hooks and a private local socket. With no provider configured, the preview runs diagnostics and Replay only. KitBox no longer reads Hermes' SQLite database; launchers that used SQLite must migrate to the observer.
-
-**Standing by** means no observed work to show, not proof that Hermes is idle. **Tracking limited** in Details means known work is shown, but not every route or turn is necessarily observed. See the [rollout](docs/plans/2026-12-15-hermes-profile-observer.md) for qualification status.
-
-## Physical KitBox
-
-See [native display and USB bring-up](docs/PANEL.md), [deployment history](docs/DEPLOYMENT.md) and [recovery review](docs/RECOVERY-REVIEW.md). The physical panel has run the profile observer and received the Wi-Fi build. Verify the current bridge owner before accessing serial. Host tests require no board.
-
-## Optional Wi-Fi pairing over USB
-
-Pairing and a TLS connection were observed. The owner later reported recurring drops in another room. USB remains preferred. Pair only with authorization. The panel stores credentials in unencrypted flash. Use hidden prompts and a separate IoT network that can reach the host. Keep the host key registry private.
-
-1. Allow the panel through the PC firewall, limited to its address: `sudo ufw allow from <panel-ip> to <host-ip> port 18406 proto tcp`, replacing the placeholders.
-2. After confirming the bridge owns the port, stop that service for pairing: `systemctl --user stop kitbox-profile-device.service`.
-3. From this directory run `node firmware/host/pair.mjs /dev/serial/by-id/usb-1a86_USB_Single_Serial_<id>-if00 "$KITBOX_HOST_IP"` and type the Wi-Fi name and password.
-4. Wait for the panel to be detected, then tap the version text, then **Wi-Fi**. When the button says **Pairing**, press Enter. The window lasts 120 seconds and lives only in RAM.
-5. After "Paired", restart the bridge with `KITBOX_TLS_PORT=18406` and the private `KITBOX_LAN_SUBNET` in its environment. The first active transport keeps control while frames stay fresh. Use power without USB data to isolate Wi-Fi.
-
-The Wi-Fi button reads **Online** only when the panel has an address. A wrong password shows **Bad password** until you pair again. Each pairing creates a new device key in `~/.config/kitbox/devices.json`; failed attempts are marked revoked. Details: [plan](docs/plans/2026-12-15-wifi-portability.md) and [deployment record](docs/DEPLOYMENT.md).
-
-## Develop
+For documentation changes, run:
 
 ```sh
-make test         # Node + Python safety tests and documentation links
-make check        # local rootless Podman preflight; no pull
+python3 -B scripts/check_docs.py
+git diff --check
 ```
 
-See [Build workflow](docs/BUILD.md) for the pinned ESP-IDF image and teardown. Never flash the demo blindly. The board backup belongs outside Git. A temporary serial permission ends on unplug.
+For web changes, run `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:e2e` from `web/`. For host or firmware changes, run `TMPDIR=/tmp make test` from the repository root; shared panel changes also require `make test-lab`.
 
-## Where to start
+- [Agent instructions](AGENTS.md) · contribution workflow and boundaries
+- [Specification](docs/SPECIFICATION.md) · intended behavior and acceptance criteria
+- [Web guide](web/README.md) · simulation, private access and live voice setup
+- [Raycast guide](web/apps/raycast/README.md) · local extension setup and qualification
+- [Mac companion plan](docs/plans/2026-12-19-raycast-mac-call.md) · proposed native call experience
+- [Display guide](docs/PANEL.md) · firmware and USB integration
+- [Build workflow](docs/BUILD.md) · reproducible builds
+- [Recovery review](docs/RECOVERY-REVIEW.md) · physical deployment safeguards
+- [Changelog](docs/CHANGELOG.md) · project milestones
 
-- [Current handoff](docs/plans/handoffs/CURRENT.md) · begin a fresh conversation here
-- [Agent instructions](AGENTS.md) · workflow, testing and hardware boundaries
-- [Tasks](docs/TASKS.md) · next milestone and backlog
-- [Specification](docs/SPECIFICATION.md) · intended behavior and acceptance
-- [Brainstorm](docs/BRAINSTORM.md) · options, including the retro design direction
-- [Changelog](docs/CHANGELOG.md) · verified progress
-
-Historical rationale lives in the separate AgentVault checkout under `10-Projects/hermes/2026-12-13_hermes-room-panel-handoff.md`. The repo stands alone for development. The checkout is `~/dev/projects/kitbox`.
+Hardware access, speech capture and deployment require separate authorization. A build or simulator run does not authorize changes to a device or running service.

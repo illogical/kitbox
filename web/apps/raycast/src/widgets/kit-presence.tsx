@@ -9,12 +9,10 @@ import {
 import { OpenTalkAction, usePresence } from '../raycast-presence';
 
 export default function KitPresence() {
-  const { view, formatted } = usePresence(false);
+  const { view, formatted } = usePresence(true);
   return (
-    <Widget.Status
+    <Widget.Stats
       isLoading={view.loading}
-      title={formatted.title}
-      subtitle={formatted.subtitle}
       actions={
         <ActionPanel>
           <OpenTalkAction />
@@ -30,6 +28,8 @@ export default function KitPresence() {
           />
         </ActionPanel>
       }
-    />
+    >
+      <Widget.Stats.Item value={formatted.title} title={formatted.subtitle} />
+    </Widget.Stats>
   );
 }

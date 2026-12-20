@@ -8,9 +8,9 @@ The three entry points use the extension's private Talk origin preference. The w
 
 Live mode makes a bounded GET to the existing owner-protected `/api/presence` route over private HTTPS via Tailscale Serve. It uses normal system certificate checks, omits credentials, refuses redirects, requires HTTP 200 and JSON, limits the decoded response to 8 KiB and aborts after two seconds. The existing Talk owner checks govern access. No gateway token, conversation content, browser session cookies or identity headers are needed by this extension.
 
-The API reports observed profile activity, feed availability, observer connection and coverage independently. Working under limited coverage is still confirmed work. Standing by means no work was observed in that sample. A failed request, lost observer or expired observation shows Presence unavailable. The endpoint has no observer timestamp, so the displayed observation time is the Mac's local receipt time for an available, meaningful observation. The status view retains that time in memory through an outage and shows the last valid HTTP response separately. A widget invocation reads once and completes loading on all paths. Raycast may retain its dated render between executions, with a one-minute requested refresh interval while hidden. If a new widget invocation fails before obtaining a sample, its last observation is unknown. The open status view polls every three seconds, expires observations after five seconds and stops automatic requests on 401/403 until manually refreshed. No observations or responses are stored by the extension across executions.
+The API reports observed profile activity, feed availability, observer connection and coverage independently. Coverage metadata stays internal and does not produce UI warnings or badges. Standing by means no work was observed in that sample. A failed request, lost observer or expired observation shows Presence unavailable. The endpoint has no observer timestamp, so the displayed observation time is the Mac's local receipt time for an available, meaningful observation. The status view retains that time in memory through an outage and shows the last valid HTTP response separately. A visible widget checks every three seconds through the same bounded observer as Kit Status, expires observations after five seconds and completes loading on all paths. Raycast stops the widget shortly after it is hidden. Hidden background runs finish after their first complete render. Raycast may retain its dated render between executions, with a one-minute requested refresh interval while hidden. If a new widget invocation fails before obtaining a sample, its last observation is unknown. The open status view polls every three seconds, expires observations after five seconds and stops automatic requests on 401/403 until manually refreshed. No observations or responses are stored by the extension across executions.
 
-The current [Widget.Status API](https://developers.raycast.com/api-reference/widget#widget.status) supports a title, subtitle and manifest icon. The card uses explicit text labels and a static Kit icon. The status view adds state-specific native icons and colors. Widget sizing, actual refresh timing, action handling and accessibility require Mac qualification.
+The widget uses [Widget.Stats](https://developers.raycast.com/api-reference/widget#widget.stats) with one item: a bold current status above a smaller gray Last observed timestamp. Kit Status uses a large native Markdown activity heading, bold task counts and actionable failure context. The sidebar keeps only observation time and source; Connection Details in the action panel shows feed, observer and last response separately. Widget sizing, actual refresh timing, action handling and accessibility require Mac qualification.
 
 ## Prerequisites
 
@@ -48,7 +48,7 @@ The build alone does not demonstrate Raycast rendering or command execution.
 1. Open Raycast Settings → Extensions → KitBox.
 2. Turn off **Use demo data**.
 3. Enter the exact existing private Talk HTTPS origin in **Private Talk Origin**. Copy the origin from the address bar of the working Talk page. Use the standard HTTPS port and omit paths, credentials, query strings and fragments.
-4. Run **Kit Status**. Check that the source is Hermes and compare the activity, tracking and observer status to Talk. If the view asks to check access, confirm that the Mac is signed into Tailscale as the configured owner and can open Talk directly.
+4. Run **Kit Status**. Check that the source is Hermes and compare the activity and observer status to Talk. If the view asks to check access, confirm that the Mac is signed into Tailscale as the configured owner and can open Talk directly.
 
 The origin remains in Raycast preferences. Never put your real origin in the source tree or pass it as a command argument.
 
@@ -56,8 +56,8 @@ The origin remains in Raycast preferences. Never put your real origin in the sou
 
 1. Run **Manage Widgets** in Raycast.
 2. Select **Kit Presence** and click Done. Start at half width and try quarter width.
-3. Open Root Search and select the widget with Up Arrow or the mouse. Enter or click opens Talk. Cmd+K opens the action panel with **Check Presence**, which opens a freshly fetched Kit Status view. The view supports Cmd+R for refresh.
-4. Observe the timestamp on successive Root Search openings, after a wake and while offline. Resize if the coverage or observation date is clipped. Check VoiceOver and keyboard navigation.
+3. Open Root Search and select the widget with Up Arrow or the mouse. Enter or click opens Talk. Cmd+K opens the action panel with **Check Presence**, which opens a freshly fetched Kit Status view. The view supports Cmd+R for refresh and Connection Details in its action panel.
+4. Observe the timestamp on successive Root Search openings, after a wake and while offline. Resize if the status or observation date is clipped. Check VoiceOver and keyboard navigation.
 
 See the [Widgets manual](https://manual.raycast.com/widgets) for managing and resizing cards.
 
@@ -68,7 +68,7 @@ In Raycast Settings → Extensions, select the **Open Talk** command and record 
 ## Switch between demo and live development
 
 1. Run the local development loader as above.
-2. In Settings → Extensions → KitBox, turn on **Use demo data**. The widget and view show **Demo · Working**, limited coverage, partially connected observers and two synthetic active tasks. No presence network request occurs.
+2. In Settings → Extensions → KitBox, turn on **Use demo data**. The widget and view show **Demo · Working**, partially connected observers and two synthetic active tasks. No presence network request occurs.
 3. To exercise opening Talk in demo mode, run `pnpm dev` from `web/` in another terminal. The demo launcher opens `http://127.0.0.1:5173/`, the local browser simulation. It never opens the configured live origin while demo is selected.
 4. To try other synthetic labels on the Mac, edit `src/lib/fixture.ts` during development and restore the sample afterward. Automated tests cover all state labels and failure paths.
 5. Turn off the demo preference and confirm the live origin before switching to real presence. The fixture setting is accepted only for a Raycast development invocation. Live failures always show a failure state, even if the server returns a fixture payload.
@@ -83,11 +83,23 @@ In Raycast Settings → Extensions, select the **Open Talk** command and record 
 | Check Talk access | Verify the Tailscale owner and existing HTTPS service access. Refresh Kit Status after access is restored. |
 | Connection failed / Request timed out | Check Tailscale connectivity and Talk availability. The open status view retries and the widget refreshes on its next execution. |
 | Invalid presence response | Confirm Talk is the intended service with its existing presence route and strict JSON schema. An unexpected redirect, fixture payload or invalid response never becomes an activity claim. |
-| Presence unavailable | Inspect feed, observer and tracking in Kit Status. A working Talk page alone does not prove the observer is connected. |
+| Presence unavailable | Inspect feed and observer connection in Kit Status. A working Talk page alone does not prove the observer is connected. |
 | Old widget timestamp | Open Check Presence for a fresh status. Widget scheduling and cache behavior depend on Raycast. |
 
-Remaining Mac checks: record OS, Raycast and SDK versions, Free account status, successful local loading and native widget layout at narrow widths. Compare live read-only presence with Talk during working and quiet states, including limited coverage when available. Exercise loss and recovery, wake, owner denial without changing server policy, refresh, both widget actions, keyboard shortcut and no automatic capture. Record observations without private identifiers or content. These are separate from the Linux fixture results.
+Remaining Mac checks: record OS, Raycast and SDK versions, Free account status, successful local loading and native widget layout at narrow widths. Compare live read-only presence with Talk during working and quiet states. Exercise loss and recovery, wake, owner denial without changing server policy, refresh, both widget actions, keyboard shortcut and no automatic capture. Record observations without private identifiers or content. These are separate from the Linux fixture results.
 
 ## Uninstall
 
 Remove Kit Presence in Manage Widgets, clear the Open Talk hotkey and alias in Extensions, then remove the locally installed KitBox extension using its extension settings or command action panel. Stop its development loader if still running. Remove the local source copy if no longer needed. This has no Talk deployment step and requires no host service restart.
+
+## Status design and refresh correction · 2026-12-19
+
+Replaced the diagnostic list with a native Detail view: activity first, bold active task count, compact observation metadata. Connection diagnostics are available through Actions → Connection Details. Native Raycast typography supplies the hierarchy; the extension does not control arbitrary font families or weights.
+
+The widget previously subscribed with continuous polling disabled. It read once even while visible. It now uses the same three-second polling and five-second expiry as Kit Status. The hidden interval remains one minute to limit background process launches. Raycast supports live effects/subscriptions while a widget is visible, then stops hidden widgets after a five-second grace period; its hidden interval starts a fresh snapshot run. See the [official lifecycle](https://developers.raycast.com/widgets/lifecycle.md). No host push endpoint or background socket was added.
+
+Observed on this Mac: the redesigned status page rendered a large Reply ready heading with supporting metadata. In Root Search, the widget observation time advanced by three seconds without reopening the card. This verifies visible polling; a controlled live Working → Reply ready transition, hidden scheduling, sleep and network recovery remain separate qualification checks.
+
+## UI policy · 2026-12-19
+
+The owner requested that coverage metadata remain internal across every interface, including diagnostics. No coverage warning, substitute limitation text or badge is displayed. The widget uses a single Stats item so status is bold on top and Last observed appears smaller and gray below. Native inspection confirmed this layout and an advancing timestamp. Internal tracking fields and actual offline, stale and unknown handling remain intact.

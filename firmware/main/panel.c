@@ -165,11 +165,10 @@ static void face(unsigned seconds) {
     if (profile_panel) {
       char active[16] = "unknown";
       if (state != '-' && profile_active <= 4096) snprintf(active, sizeof active, "%u", profile_active);
-      lv_label_set_text_fmt(detail, "Bridge: %s    Hermes: %s\nTracking: %s    Observed: %s%s",
+      lv_label_set_text_fmt(detail, "Bridge: %s    Hermes: %s\nObserved: %s%s",
         state == '-' ? "Offline" : "Connected",
         state == '-' || profile_link == 'N' ? "Unavailable" : profile_link == 'S' ? "Some connected" : "Connected",
-        state == '-' ? "Unavailable" : profile_tracking == 'C' ? "Current" :
-          profile_tracking == 'I' ? "Initializing" : "Limited", active,
+        active,
         state != '-' && profile_overflow ? "\nSome notices omitted" : "");
     } else lv_label_set_text(detail, state == '-' ? "No heartbeat  /  Waiting for host"
                                                   : "Host heartbeat received");
@@ -228,20 +227,19 @@ static void face(unsigned seconds) {
   }
   if (profile_panel) {
     // Healthy is just the dot; only exceptions spell out the reason.
-    const bool healthy = state != '-' && profile_link != 'N' && profile_tracking == 'C';
     lv_label_set_text(header, state == '-' ? "KIT / OFFLINE" : profile_link == 'N' ? "KIT / NO HERMES" :
-                              healthy ? "KIT" : "KIT / LIMITED");
+                              "KIT");
     if (state == '-') { headline = "Offline"; note = "Reconnecting..."; }
     else if (state == 'U') {
       headline = profile_link == 'N' ? "Waiting for Hermes" : "Standing by";
       note = profile_link == 'N' ? "Bridge connected" :
-        profile_tracking == 'C' ? "Hermes connected" : "Tracking new activity";
+        "Hermes connected";
     } else if (state == 'W' && !attention && profile_active > 1) {
       snprintf(count_text, sizeof count_text, "%u activities in progress", profile_active);
       note = count_text;
     }
     uint32_t link_color = state == '-' ? 0xacbac1 : profile_link == 'N' ? 0xffaba2 :
-      profile_tracking != 'C' ? 0xffcd91 : MINT;
+      MINT;
     lv_obj_set_style_bg_color(link_dot, lv_color_hex(link_color), 0);
     lv_obj_set_style_text_color(header, lv_color_hex(link_color), 0);
     lv_obj_update_layout(header);

@@ -1,6 +1,8 @@
 # KitBox · behavioral specification
 
 ## Boundary
+
+Coverage metadata is internal. Interfaces, including diagnostics, must not show coverage warnings, badges or replacement limitation copy. Prioritize activity and observation time while preserving genuine connection failures and unknown/stale states.
 Hermes runs on the Omarchy host. The Waveshare ESP32-S3-Touch-LCD-4B is a 480 × 480 USB presence display with optional Wi-Fi. Keep models, credentials for administrative access, chat history and shell access off the panel. Use one LVGL owner and bounded queues. Slow networking must never block touch or local audio controls.
 
 Panel Lab simulates the panel. KitBox Web is a separate planned application for private conversation and presence. The existing LAN preview remains microphone-disabled.

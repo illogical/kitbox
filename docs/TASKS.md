@@ -8,6 +8,7 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 ## 1 · Foundation and USB presence
 
+- [x] Revise the root README around cross-platform presence and live Hermes voice, remove personal deployment details, and distinguish implemented features from planned and unqualified work.
 - [x] Add root [AGENTS.md](../AGENTS.md), link it from README and reconcile the handoff with [deployment history](DEPLOYMENT.md).
 - [x] Record the separate roles of the physical display, Panel Lab and KitBox Web.
 - [ ] With authorization, verify USB ownership and live Working → Reply ready, unplug/reconnect, cold boot and bridge restart during activity. Check the actual transport when Wi-Fi is also available.
@@ -43,6 +44,16 @@ Check off work only with evidence. USB presence and web voice can progress indep
 - [ ] Verify Working → Reply ready for each intended Hermes route separately.
 
 ## 4 · Conversation experience
+
+- [x] Record the owner’s no-coverage-warning UI rule in AGENTS.md, remove coverage labels/badges from interface source, and verify a bold widget status above its gray observation timestamp in Raycast.
+- [ ] Validate panel source with LVGL/simulator prerequisites and separately release the interface cleanup to host/hardware if authorized.
+
+- [x] Redesign Raycast Kit Status around activity and type hierarchy; move diagnostics behind an action. Fix visible widget polling and observe its timestamp advancing in Root Search.
+
+- [x] Observe local Raycast Kit Status with synthetic and live presence, save the private origin outside Git, add Kit Presence through Manage Widgets, and observe native fixture Start/End. Full R1/R2 and M1 qualification remains open.
+
+- [x] Add the [Mac M1 synthetic target](../mac/KitBox/README.md), test generation invalidation and setup expiry on macOS, and build an ad-hoc signed local fixture app.
+- [ ] Finish native M1 UI/media qualification, then implement the origin-bound M2 adapter and M3 live toggle. Native automation timed out; no microphone or background-call qualification yet.
 
 - [x] Implement the [private Raycast extension](../web/apps/raycast/README.md) with Kit Presence, Kit Status and Open Talk, using the shared presence schema, synthetic fixtures and bounded owner-route fetching. Build and check it on Linux.
 - [ ] Qualify R1 and R2 from the [extension plan](plans/2026-12-19-raycast-extension.md) on Mac using Raycast Free. Verify local installation, widget layout and refresh, owner-only live presence, connection recovery and launch by global hotkey without starting audio.

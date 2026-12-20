@@ -1,0 +1,5 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>KitBox synthetic Talk</title><style>
+:root { color-scheme: dark; font: 18px system-ui; background: #12151b; color: #eef1f7 } body { padding: 2rem } h1 { font-size: 2rem } #wave { color: turquoise; font-size: 2rem; letter-spacing: .4rem } p { line-height: 1.6 }
+</style><h1>KitBox · Fixture</h1><p id="state" role="status">Ready · Microphone off</p><div id="wave" aria-hidden="true">············</div><p>Synthetic call owner. No microphone, network, playback or Hermes connection.</p><p>Use the native Start and End controls. Switching apps ends the fixture call.</p><script>
+window.fixtureState = phase => { document.querySelector('#state').textContent = phase + ' · Microphone off'; document.querySelector('#wave').textContent = phase === 'active' ? '·•·••·•·••·•' : '············'; };
+</script></html>

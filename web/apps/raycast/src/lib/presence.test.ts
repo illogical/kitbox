@@ -113,11 +113,10 @@ describe('presence formatting', () => {
       activity: 'Working',
       active: '2',
       observer: 'Partially connected',
-      coverage: 'Limited coverage',
       feed: 'Available',
     });
-    expect(result.subtitle).toContain('Limited coverage');
-    expect(result.subtitle).toContain('Observed');
+    expect(JSON.stringify(result)).not.toMatch(/limited|coverage/i);
+    expect(result.subtitle).toContain('Last observed');
   });
 
   it('keeps feed and observer loss distinct from activity', () => {
