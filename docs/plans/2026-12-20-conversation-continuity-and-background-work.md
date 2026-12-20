@@ -1,43 +1,130 @@
-# Talk conversation continuity and background work
+# Talk conversation continuity, work notes and background work
 
-**Status:** Owner priorities and discovery notes, not an approved implementation design. No runtime changes or deployment are authorized by this document.
+**Status:** Owner decisions and verified feasibility, 2026-12-20. Nothing here is implemented, released or authorized for live access. Each phase needs its own approval for deployment and for any live Hermes read.
 
-## Priority 1: Resume conversations
+## Owner decisions
 
-**Goal:** Let the owner return to an earlier conversation in Talk rather than always beginning from scratch. Agree on the experience before implementation, including how to choose a conversation and whether a quick resume of the latest one is desirable.
+- **Which chats are listed:** local Hermes chats, the set Hermes Web's sidebar shows (Talk, Hermes Web, desktop, CLI). Exclude Discord and other messaging lanes, hidden or archived chats and empty chats. Mark Talk-started chats where Hermes reports the client.
+- **Where the list lives:** the side-panel slot already used by call text. While idle, a **Conversations** button opens it: right column at 900 px and wider, bottom sheet below. Each row shows the title, then the last-activity time in gray. **New conversation** stays the primary button.
+- **Work notes:** one grouped row per request that updates in place ("Kit is working · 0:42", collapsed steps), settling to "Worked 1:12 · 5 steps".
+- **Prior text on resume:** the panel shows "Earlier in this chat" (about 20 recent Hermes messages), then this call's live text. Messages are read on demand, kept in memory and cleared on End.
+- **No Hermes source changes.** KitBox touches only Hermes configuration (`webapp.public_url`, the observer plugin, the gateway launcher override).
 
-### Current behavior and boundaries
+## Verified Hermes surface
 
-- The current Talk server starts a fresh Hermes session for each live call in [`web/apps/server/src/live.ts`](../../web/apps/server/src/live.ts). It passes delegated requests to that session.
-- GPT-Live voice and the Hermes chat are distinct contexts. Reconnecting a Hermes session alone does not establish what the new voice session knows; determine a safe, useful way to restore context without assuming the voice provider retains it.
-- Current-call conversation text is a client-side, in-memory display; it is not proof that the full voice transcript is persisted or resumable. Decide explicitly what continuity is available and how to communicate any limits.
+Inspected in the installed checkout `364f6582025` on 2026-12-20, which had no local modifications. This is source evidence, not a live observation.
 
-### Discovery and acceptance questions
+| Need | Hermes provides | Notes |
+| --- | --- | --- |
+| List chats | `session.list` with `scope: 'stored'`, `picker: true`, `limit` (max 200), `query`, `cursor` | Ordered by last activity. Rows carry `title`, `last_active_at`, `message_count`, `running`, `source`. Titles come from Hermes auto-titling. |
+| Resume | `session.resume` | Snapshot includes `messages`, `running`, `pending`, `prompts`, `execution_generation`, `info.client`. `session.detach` releases it. |
+| Voice memory | `history` on `/api/audio/voice-live/session` | Talk sends `[]` today. Hermes desktop sends the newest 24 text messages, 6,000 characters, 1,200 per message. |
+| Attribution | `client: {name, version, kind}` on `session.create` | Gateway advertises `session-client-v1`. |
+| Work events | `tool.start`, `tool.complete`, `tool.progress`, `subagent.start/complete`, `status.update` | Stamped with the admission and generation Talk already checks. Tool events carry human `labels[].text`. |
+| Overlapping work | A second `prompt.submit` on a running session returns `queued`; `prompt.steer_queued` and `prompt.replace_queued` exist | The one-request limit is Talk's, not Hermes's. |
 
-1. Inspect the installed Hermes gateway's supported session listing, retrieval and resume behavior, including authorization, active sessions and concurrent turns. Confirm against the deployed version; do not assume an endpoint or session semantics.
-2. Agree on a simple conversation-selection experience, how new conversations remain available, and what information is shown before a selection. Never expose private chat content through the presence feed.
-3. Determine which voice-only exchanges, delegated requests and results are retained, their source of truth, and what bounded context may be sent to a new voice session. Avoid claiming full continuity if the source does not support it; do not add recording or retention by default.
-4. Define behavior for unavailable, deleted, busy or unauthorized sessions, stale references, dropped connections and reconnects. Never silently resume or modify a different chat, and keep Hermes approvals intact.
-5. Test with synthetic sessions first: new versus selected session routing, context boundaries, unavailable and active sessions, disconnects, privacy and cancellation. Separately obtain approval for release and qualify the real owner flow, including what voice and Hermes each remember.
+**C0 result · 2026-12-20, live read-only probe.** With approval, Talk's deployment-token connection made one stored `session.list` (picker, 20 rows) and one `session.resume` of a non-running chat, twice in total because the first output was truncated. Only field names, counts and booleans were recorded. No titles, previews or message content were printed, and no turn was submitted.
 
-## Priority 2: Keep conversation available during background work
+- **Listing works for Talk's token.** 20 rows and a next-page cursor. Row fields: `id`, `session_id`, `resolved_id`, `title`, `source`, `started_at`, `message_count`, `model`, `running`, `preview`, `cwd`, `workspace`, `git_branch`, `last_active_at`, `pinned`, `last_reply`. Every row had `last_active_at`. 6 of 20 had a title, so an "Untitled conversation" fallback is needed.
+- **Empty chats are real and common.** 14 of 20 rows had `message_count` 0. This confirms the review finding: filter them out and create Talk's chat on the first delegation.
+- **Sources are mixed.** Rows were `local`, `gui` and `discord`. The list must filter by source to keep Discord out, as decided.
+- **Resume works.** Snapshot fields included `messages`, `running`, `pending`, `prompts`, `subscription_id`, `execution_generation` and `info`. Message roles were `user`, `assistant` and `tool`, so the history builder must keep only user and assistant text and skip tool rows. Message fields: `role`, `content`, `timestamp`, `message_id` and internal ones.
+- **No client label on that older chat** (`info.client` was null; its `info.source` was `gui`). Whether a Talk-created chat reports the label is unverified until C2.
+- **Detach needs the `subscription_id`** from the resume snapshot (`session_id` alone is refused). My probe omitted it and the call was rejected, so detach itself is untested. Closing the socket also ends the viewer.
 
-**Goal:** Let Kit continue a natural voice conversation while longer work proceeds, then deliver an appropriately timed result and accept corrections or cancellation for the intended task.
+Rows also carry `preview` and `last_reply`. Do not forward them to the client.
 
-### Current behavior and boundaries
+**Limit to state in the interface.** Hermes stores a voice-only exchange only when it is sent with a delegated request. Talk after the last delegation is not saved, and a resumed chat will not remember it.
 
-- Voice is a separate GPT-Live conversation; Hermes receives delegated work. Voice can respond independently, but the current Talk client and server permit only one outstanding delegated Hermes request per call. A second delegated request while one is active is rejected; steering and cancellation have separate paths. See [`live-voice.ts`](../../web/apps/client/src/live-voice.ts) and [`live.ts`](../../web/apps/server/src/live.ts).
-- Sub-agents or named agents are possible approaches, not an automatic fix for that single-request boundary. Confirm the installed runtime's actual delegation, delivery and cancellation semantics before choosing one. Process-local children may not survive their parent; durable work needs a separately verified lifecycle.
-- Presence reports activity, not necessarily the model, detailed task progress or permission to disclose its result. Keep agent identity separate from model identity and verify model attribution at the turn level.
+## Phases
 
-### Discovery and acceptance questions
+### C0 · Discovery with the live gateway (done 2026-12-20)
 
-1. After the conversation-resumption work, compare a background sub-agent, a separate named agent/session and other supported background execution options. Choose the smallest design that keeps voice responsive without unnecessarily splitting context.
-2. Define task ownership and correlation, status, safe result delivery, user-directed steering and cancellation, overlapping requests, errors and approvals. Decide what happens when a call ends, reconnects, or the parent process exits; do not imply durability unless proven.
-3. Preserve the owner's ability to interrupt spoken audio without automatically cancelling work. Distinguish normal conversation from an instruction to change or cancel a specific task, and ask when the target is ambiguous.
-4. Preserve privacy and access boundaries: no credentials or transcript content in presence, no unsolicited private results on shared displays, and no side effects beyond the user's authorization. Set explicit retention limits for task metadata and results.
-5. Exercise synthetic overlapping tasks, unrelated conversation, steering, cancellation, late and duplicate results, session loss and approval paths. Then qualify a real call separately, with the owner's approval, including responsiveness and correct result delivery.
+Completed read-only; see the result above. Remaining C0 questions move to C2: detach with `subscription_id`, whether a Talk-created chat reports its client label, and how a resumed chat behaves under a real turn.
 
-## Next handoff
+### C1 · Server list adapter
 
-Begin by investigating supported Hermes session resumption and proposing the owner-facing interaction. Background agents follow after that; do not treat either item as implemented or deployed.
+Add an owner-gated `GET /api/conversations?cursor=` backed by a short gateway connection. Return sanitized rows only: an opaque in-memory handle (10-minute lifetime, one profile, real IDs stay on the host, as in [R5](2026-12-19-raycast-extension.md#r5--continue-with-kit-later)), title or "Untitled conversation", `lastActiveAt`, `running` and `fromTalk`. Drop `preview` and `last_reply`. Page by 20. Strict Zod schemas in `packages/shared`. The simulation reuses the fixture chats.
+
+### C2 · Continue flow
+
+- `live-start` gains an optional `resume` handle (strict schema, old clients unaffected).
+- The server resumes instead of creating. It refuses a running chat, pending work or prompts ("busy"), and not-found or permission-denied, with no fallback to a new chat and no silent resume.
+- It keeps only user and assistant text messages (skipping tool rows) when building bounded `history` for `negotiate`, sends the client a bounded plain-text `live-history` of about 20 messages, and detaches on End using the snapshot's `subscription_id`.
+- The greeting acknowledges the continued chat. Hermes approvals stay in Hermes Web.
+- Create the Hermes chat on the first delegation rather than at Start, so calls with no request leave no empty chats. Pass `client: {name: 'kitbox-talk', kind: 'webapp'}` for attribution. The picker also hides `message_count == 0`.
+
+### C3 · Interface
+
+- Idle **Conversations** button opens the panel slot. Rows: title, gray time, a small Talk label, "In use" and disabled when running. Page 20 rows at a time.
+- Selecting a row asks for confirmation naming the title, with **Continue by voice**. Ordinary Start stays fresh.
+- Panel sections: "Earlier in this chat · from Hermes", then "This call". Update the current copy ("This call only… erased when the call ends") and say that voice-only talk is not saved.
+- Keyboard and screen-reader operation. The list stays in memory only.
+- Must pass the [device matrix](2026-12-18-web-interface.md#device-matrix), including the new tablet and breakpoint viewports.
+
+### W1 · Work notes, server
+
+Add opt-in `activity: true` on `live-start`, like `progress`. Map `tool.start/complete` and `subagent.start/complete` for the active admission to `live-activity {requestId, kind, label, phase}`. Labels come from `labels[].text` or a sanitized tool name, at most 60 characters. Never forward arguments, previews, context, results, reasoning or `message.interim`. Cap 50 steps per request and coalesce bursts. Keep it off presence and out of the voice path.
+
+### W2 · Work notes, client
+
+Add a transcript row source `work`: one row per request with steps, start and end. Elapsed time is a component-local timer. Announce only start and finish. Prove speech frames and delegation context are identical with activity on and off, extending `transcript.test.ts`.
+
+### B · Background work (after C and W)
+
+1. Investigate the call that ended as `lost` about three minutes into a Hermes wait (recorded in the handoff). Long tasks are that case, and work notes will help.
+2. Compare allowing a queued second admission (a turn map keyed by request, targeted steering and cancellation, Hermes queue semantics) with Hermes's own sub-agents (already visible through W1) and a separate session. Choose the smallest design that keeps voice responsive.
+3. Keep the existing questions: task ownership and correlation, result timing, ambiguity prompts, interruption of speech without cancelling work, retention limits, privacy and what happens when a call ends. Do not imply durability unless proven.
+
+Speaking while Kit works reaches only the voice model today. Only a cancel phrase cancels, and a new task gets "still working". Work notes should make this visible.
+
+## Acceptance and tests
+
+- **Automated (synthetic first):** gateway fixtures for list, resume, busy, deleted and unauthorized chats; wrong-handle and expired-handle rejection; history bounds; no fallback to a new chat; activity labels without arguments; identical speech and delegation with activity on and off; no list, title, history or activity text in presence, logs, URLs, storage or caches.
+- **Layout:** the device matrix plus 899/900 px, 200% zoom and both orientations, with End, mic state and notices never covered.
+- **Live, separately approved:** recall of a synthetic prior fact, isolation from a second chat, approvals still in Hermes Web, a real work note during a delegated task. Record outcomes only.
+- **After `hermes update`:** recheck the revision, advertised capabilities (`session-client-v1`, `session-list-picker-v1`) and the contract fixtures.
+
+## Privacy boundary
+
+Chat lists, titles, history and work notes travel only on the owner-authenticated Talk path. Never through presence, the bridge, the panel, Raycast, logs, caches or URLs. Retain nothing beyond the call except the short-lived handle table.
+
+## Coding handoff
+
+For a fresh session. Read [AGENTS.md](../../AGENTS.md), the [handoff](handoffs/CURRENT.md) and this plan first. Work in `web/`, source and synthetic fixtures only. No deploy, restart or live Hermes call without new approval. Keep each session small: **session 1 = C1–C3**, **session 2 = W1–W2**, **B later**.
+
+### Where the code is
+
+| Concern | File | Anchor |
+| --- | --- | --- |
+| Wire contracts (strict Zod, discriminated unions) | `web/packages/shared/src/index.ts` | `clientMessageSchema` (`live-start` has opt-in `progress`), `serverMessageSchema`, `chatSchema` |
+| Owner gate, routes, fixture chats, WebSocket | `web/apps/server/src/simulation.ts` | `onRequest` hook checks `tailscale-user-login`; fixture `chats` array; `GET/POST /api/chats` |
+| Hermes HTTP and gateway RPC | `web/apps/server/src/hermes.ts` | `connect()` (ticket, socket, `runtime.describe`), `negotiate()` sends `history: []`, `request()` caps 8 pending |
+| Live call state machine | `web/apps/server/src/live.ts` | `start()` calls `session.create`; `event()` filters by session, admission and generation; `delegate()`; `release()` |
+| Client call controller | `web/apps/client/src/call.ts` | `start()`, `end()`, `receive()`; owns `TranscriptLog` |
+| Provider data channel | `web/apps/client/src/live-voice.ts` | transcript hooks, `finishUtterance()` single-request guard |
+| Call text | `web/apps/client/src/transcript.ts`, `components/conversation-log.tsx` | reducer, row sources, panel copy |
+| Layout and panel slot | `web/apps/client/src/main.tsx`, `style.css` | `data-log="open"`, ≥900 px grid |
+| Time formatting | `web/packages/shared/src/presence-labels.ts` | `compactObservationTime` |
+| Tests | `web/apps/server/src/live.test.ts`, `hermes.test.ts`, client `*.test.ts`, `web/tests/conversation.spec.ts` | fake gateway, fake channels, fake clock |
+
+### Session 1 · C1–C3 steps
+
+1. **Contracts.** Add `conversationRowSchema` (`handle`, `title`, `lastActiveAt`, `running`, `fromTalk`), a page schema (`rows` ≤ 20, `nextCursor` optional) and an optional `resume` handle on `live-start`. Add server `live-history` (`callId`, messages ≤ 20 with role `you`/`kit`, plain text ≤ 4,000 each) and a `resume_unavailable` error code. Keep objects strict.
+2. **List adapter (`hermes.ts` or a new `conversations.ts`).** Add `listConversations(cursor)`, which runs `session.list {scope:'stored', picker:true, limit:20, cursor}` on a short connection and closes it. Keep only `source` in `local`/`gui`/`cli`/`tui`, with `message_count > 0`, not hidden or archived. Map to rows. Hold handle → `{sessionId, expires}` in a bounded in-memory map (10 min, ≤ 500 entries, random 128-bit handles). Pass the Hermes cursor through only when it is opaque; otherwise keep it host-side behind a handle too. Never log IDs or titles.
+3. **Route.** `GET /api/conversations` behind the existing owner hook, `Cache-Control: no-store`. Simulation mode serves the fixture chats as rows.
+4. **Continue (`live.ts`).** When `resume` is present, resolve the handle (single profile, unexpired) and call `session.resume`. Refuse when `running`, `pending.length`, `prompts.length` or the call fails, sending `resume_unavailable`. Never create a fallback chat. Use the returned `session_id` and keep `subscription_id` for `session.detach` in `release()`. Build `history` from `user`/`assistant` text only (newest 24, 6,000 total, 1,200 each, Hermes desktop's `toLiveHistory` shape) and pass it to `negotiate`. Emit `live-history`.
+5. **Lazy create.** For a fresh call, defer `session.create` (with `client: {name:'kitbox-talk', kind:'webapp'}`) to the first `live-delegate`, then submit. Keep the existing receipt and early-event handling. Update `live.test.ts`, which currently asserts create at start.
+6. **Client.** Add a `Conversations` button while idle that opens the panel slot with the list (fetch on open, memory only, page 20). Selecting a row asks for confirmation naming the title, then **Continue by voice** starts with `resume`. On `live-history`, the transcript gets an "Earlier in this chat · from Hermes" section before "This call". Update the panel note copy to say voice-only talk is not saved. Show refusal as "That conversation can't be continued here. Open it in Hermes Web." with no auto-start.
+7. **Tests.** Server: list filtering (Discord, empty, hidden dropped), handle expiry, replay and wrong-profile rejection, busy refusal without create, history bounds and tool-row skipping, detach with `subscription_id`, and lazy create (no `session.create` when nothing is delegated). Client: picker rendering, confirmation, history section, End clears both sections. Browser: add 744×1133, 834×1194, 1032×1376, their landscapes and 899/900 px. Check End and the mic state are never covered with the list open. Use distinctive synthetic markers and assert none reach presence, logs, storage or URLs.
+
+### Session 2 · W1–W2 steps
+
+1. **Contracts.** Opt-in `activity: true` on `live-start`. Add server `live-activity {callId, requestId, kind: 'tool'|'agent', label ≤ 60, phase: 'start'|'end'}`.
+2. **Server (`live.ts` `event()`).** After the existing admission and generation guard, map `tool.start`, `tool.complete`, `subagent.start` and `subagent.complete`. Take the label from `labels[0].text`, else a tool name matching `[a-z0-9_.-]{1,64}`, else "a tool". Drop arguments, preview, context, results, reasoning and `message.interim`. Cap 50 steps per request and coalesce repeats within 500 ms. Send only to clients that opted in.
+3. **Client.** Add transcript source `work`: one row per request, steps appended in place, settled on result, notice, cancel or failure. Elapsed time is a component timer while the row is open. Announce start and finish only. Render "Kit is working · m:ss" with collapsed steps, then "Worked m:ss · N steps".
+4. **Tests.** Payloads with hostile arguments never surface. Steps are capped. Rows from another admission are ignored. Speech frames and delegation context are identical with activity on and off. Browser shows the grouped row and keeps End reachable.
+
+### Gates
+
+From `web/`: `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm test:e2e` (WebKit cannot launch on this host; report it). Root: `python3 -B scripts/check_docs.py`, `git diff --check`. Update [TASKS](../TASKS.md), the handoff and the web README. Record any release only in [deployment history](../DEPLOYMENT.md), after separate approval and the scripted release workflow. The server changes, so the client-only deploy is not enough.

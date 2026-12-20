@@ -47,8 +47,16 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 **Next priorities:** First resume a previous Talk conversation; then explore background work that keeps voice available. The owner's goals, current constraints and acceptance questions are captured in [conversation continuity and background work](plans/2026-12-20-conversation-continuity-and-background-work.md).
 
-- [ ] Design and implement conversation resumption, including session selection, context continuity, privacy and safe behavior when the prior session is unavailable or already active.
-- [ ] After resumption, investigate background sub-agents or named agents and the Talk changes needed for responsive conversation, correctly targeted steering and cancellation, and safe result delivery.
+Phases are defined in the plan. Hermes was inspected on 2026-12-20 without modification; live behavior is unverified.
+
+- [x] **C0** With approval, ran one read-only stored `session.list` and one `session.resume` against the live gateway on 2026-12-20, recording field presence only. Listing and resume work for Talk's token; 14 of 20 rows were empty; sources included Discord; resume returns tool rows; detach needs `subscription_id`. See the [plan](plans/2026-12-20-conversation-continuity-and-background-work.md).
+- [ ] **C1** Owner-gated conversation list adapter with opaque handles and strict schemas. Synthetic fixtures first.
+- [ ] **C2** Continue flow: resume handle on start, busy and missing refusals without fallback, bounded voice history, lazy chat creation, `kitbox-talk` client label.
+- [ ] **C3** Conversations panel in the shared slot, confirmation, "Earlier in this chat" section and updated copy.
+- [ ] **W1–W2** Work notes: opt-in activity events from Hermes labels and timing, one grouped row per request, identical speech with activity on and off.
+- [ ] **B** Investigate the earlier `lost` call, then choose a background-work design (queued second request, Hermes sub-agents or a separate session) with targeted steering and cancellation.
+- [ ] Add tablet (744, 834, 1032 wide), 899/900 px and 200% zoom viewports to the Talk browser tests before the list shares the panel.
+- [ ] After each `hermes update`, recheck the revision, advertised capabilities and contract fixtures.
 
 - [x] Implement successful completion expiry after 20 seconds at the observer, with immediate permanent supersession by fresh work or attention, delayed cross-publisher event handling and regression tests. The Linux host fixture suite passed all 53 Node cases, including PTY pairing, plus C and Python checks.
 - [x] Separately approve and release the observer change on the host. Verified the bridge process, listener ports, served simulator and available Talk presence route.

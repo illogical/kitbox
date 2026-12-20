@@ -4,7 +4,7 @@
 
 ## Web ideas beyond the first call
 
-The [web interface](plans/2026-12-18-web-interface.md) starts with one conversation toggle, Kit chat selection and profile presence. On larger screens explore an optional transcript from Hermes, recent outcomes, elapsed time and an audio route check. Keep details collapsible on phones. Evaluate a separate mute button, push-to-talk, wake words and additional agents only after real use. Keep the retro experiments below focused on the Waveshare.
+The [web interface](plans/2026-12-18-web-interface.md) starts with one conversation toggle, Kit chat selection and profile presence. On larger screens explore recent outcomes, elapsed time and an audio route check. Keep details collapsible on phones. Earlier Hermes text on resume and work notes moved to [conversation continuity](plans/2026-12-20-conversation-continuity-and-background-work.md). Evaluate a separate mute button, push-to-talk, wake words and additional agents only after real use. Keep the retro experiments below focused on the Waveshare.
 
 ## Longer-term provider-neutral voice and opt-in camera · 2026-12-19
 

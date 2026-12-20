@@ -1,6 +1,6 @@
 # Talk and Mac · read a voice conversation
 
-Implementation plan · 2026-12-19 · No transcript UI implemented. Start with a client-only change. The browser and [Mac companion](2026-12-19-raycast-mac-call.md) can render the same conversation while audio continues. No Raycast AI account, new Hermes service or streaming gateway changes required for the first release.
+Implementation plan · 2026-12-19 · **Update 2026-12-20:** T1–T2 were implemented and released 2026-12-19 as `live-7a88d0d38cd065ba`, and the owner confirmed live transcription works. T3 streaming stays deferred. Prior Hermes text on resume and work notes are planned in [conversation continuity](2026-12-20-conversation-continuity-and-background-work.md). The text below is the original plan. Start with a client-only change. The browser and [Mac companion](2026-12-19-raycast-mac-call.md) can render the same conversation while audio continues. No Raycast AI account, new Hermes service or streaming gateway changes required for the first release.
 
 ## What the owner sees
 
@@ -63,4 +63,4 @@ If justified, add a negotiated, bounded display-only update to the existing Talk
 
 ## Deferred
 
-Seeing sessions started elsewhere requires new authorization and a scoped read or attach capability. Keep [continuation](2026-12-19-raycast-extension.md#r5--continue-with-kit-later) distinct from monitoring. A Hermes chat may contain only delegated work. Linking to an existing chat does not reconstruct every spoken exchange. No storage or presence policy change is needed here.
+Seeing sessions started elsewhere requires new authorization and a scoped read or attach capability. Keep [continuation](2026-12-19-raycast-extension.md#r5--continue-with-kit-later) distinct from monitoring. Resuming a chat and showing its earlier messages are now planned in [conversation continuity](2026-12-20-conversation-continuity-and-background-work.md). A Hermes chat may contain only delegated work. Linking to an existing chat does not reconstruct every spoken exchange. No storage or presence policy change is needed here.

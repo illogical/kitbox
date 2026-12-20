@@ -59,6 +59,8 @@ Use the [companion protocol](2026-12-19-raycast-mac-call.md). Display **Mac call
 
 ## R5 · Continue with Kit, later
 
+Talk's list and resume work (C1–C2 in [conversation continuity](2026-12-20-conversation-continuity-and-background-work.md)) is the foundation. Reuse its opaque selection handle rather than a second history path.
+
 1. Recheck the [fresh-chat requirement](../SPECIFICATION.md) before changing it. In a synthetic Kit profile verify that Hermes can list owner-authorized voice chats, distinguish them from unrelated sessions, attach and seed GPT-Live with supported context. Test what Hermes actually remembers about undelegated speech. A matching title or reopened Web thread is insufficient.
 2. Prototype a Raycast List with relative date, duration when known and optional private titles. Page 20 rows at a time. Filter locally without sending search terms. Keep rows in memory while open. No indexing, recents with titles, snippets, transcript search or background synchronization.
 3. If supported, design a separate owner-checked history adapter. Keep real IDs on the host. Exchange a short-lived selection handle in memory through an authenticated channel, bind it to owner, profile and intended operation, and recheck authorization on single use. Preserve Talk’s origin checks. If the channel cannot be established, move selection into the companion’s Talk window.

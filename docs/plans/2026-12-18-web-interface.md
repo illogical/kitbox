@@ -1,6 +1,6 @@
 # KitBox Web · responsive conversation interface
 
-**Simulation prototype · 2026-12-18.** One tap starts a fresh conversation. Keep Hermes profile activity visible even when no call is active. If conversation history returns, use a browsable list and avoid a dropdown.
+**Simulation prototype · 2026-12-18.** One tap starts a fresh conversation. Keep Hermes profile activity visible even when no call is active. Resuming a chat uses a browsable list in the side-panel slot, not a dropdown; see [conversation continuity](2026-12-20-conversation-continuity-and-background-work.md).
 
 ## Interaction
 
@@ -14,7 +14,26 @@
 
 Use a charcoal canvas, high-contrast text, mint activity accents and an unmistakable labeled end control. Reserve reactive waveforms for measured audio. Honor reduced motion. Use native buttons, visible keyboard focus, polite announcements for meaningful transitions, at least 44 CSS px touch targets and WCAG AA contrast. Keep controls clear of safe areas and browser chrome.
 
-Center the toggle beneath presence across phone, tablet and desktop widths. Switch to side-by-side presence and call controls in short landscape windows. Check the iPhone 15 Pro, TCL NXTPAPER 70 Pro, iPad mini, 11-inch and 13-inch iPads, split views and desktop windows. Test both orientations and zoom. Keep End accessible without horizontal scrolling.
+Center the toggle beneath presence across phone, tablet and desktop widths. Switch to side-by-side presence and call controls in short landscape windows. Keep End accessible without horizontal scrolling. Test both orientations, split views and zoom.
+
+### Device matrix
+
+CSS viewport sizes in portrait. Test each in both orientations and confirm real values on the device before recording a result.
+
+| Device | Portrait viewport | Notes |
+| --- | --- | --- |
+| iPhone 15 Pro | 393 × 852 | Safe areas and Dynamic Island |
+| TCL NXTPAPER 70 Pro | confirm on device | Android, Chrome; slow-refresh display |
+| iPad mini | 744 × 1133 | Split view |
+| 11-inch iPad | 834 × 1194 (Pro) or 820 × 1180 (Air) | Split view |
+| 13-inch iPad | 1032 × 1376 (Pro) or 1024 × 1366 (Air) | Split view |
+| Desktop windows | 1280 and wider, plus narrow side-by-side windows | Mac Vivaldi first |
+
+Also cover 320 px, 899/900 px, 200% zoom and large text.
+
+### Layout budget
+
+Secondary features (call text, the conversation list, later work detail) share one panel slot. Below 900 px it is a bottom sheet; at 900 px and wider it is the right column. Only one occupies the slot at a time. Never cover End, the microphone state or notices, and never add horizontal scrolling.
 
 ## Installable PWA
 
