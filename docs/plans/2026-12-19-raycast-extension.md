@@ -59,6 +59,8 @@ Use the [companion protocol](2026-12-19-raycast-mac-call.md). Display **Mac call
 
 ## R5 · Continue with Kit, later
 
+**Superseded · 2026-12-21:** steps 1–4 below are replaced by the [Raycast conversations plan](2026-12-21-raycast-conversations.md), which reuses Talk's shipped list, read and continue routes.
+
 Talk's list and resume work (C1–C2 in [conversation continuity](2026-12-20-conversation-continuity-and-background-work.md)) is the foundation. Reuse its opaque selection handle rather than a second history path.
 
 1. Recheck the [fresh-chat requirement](../SPECIFICATION.md) before changing it. In a synthetic Kit profile verify that Hermes can list owner-authorized voice chats, distinguish them from unrelated sessions, attach and seed GPT-Live with supported context. Test what Hermes actually remembers about undelegated speech. A matching title or reopened Web thread is insufficient.
