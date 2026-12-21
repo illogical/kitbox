@@ -2,6 +2,8 @@
 
 Research and proposed sequence · 2026-12-19 · No implementation or device qualification yet.
 
+**Owner direction · 2026-12-21:** The one-shortcut goal is now met in a simpler way: **Talk to Kit** in Raycast opens Talk on a fresh conversation with Start focused, and one press starts the call. The Mac companion is paused. Conversations follow the [Raycast conversations plan](2026-12-21-raycast-conversations.md). Starting and ending with headset play/pause buttons is a separate later item in [tasks](../TASKS.md). The research below is kept for reference.
+
 **Start with Raycast on the Mac.** Put Kit’s activity in Root Search and make one global shortcut start a fresh conversation or end the one on this Mac. Keep talking while working in another app. Keep the Waveshare as a USB presence display on the headless host. Neither the panel nor a watch needs to be in the audio path.
 
 The first useful release can ship independently of background audio. It gives us a **Kit Presence** widget and **Open Talk** hotkey. Opening Talk still requires pressing Start. Call the command **Toggle Kit Voice** only once one press really starts or stops audio after setup. Defer resuming conversations.

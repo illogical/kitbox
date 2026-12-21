@@ -1,5 +1,7 @@
 # KitBox Mac · synthetic M1 target
 
+**Paused · 2026-12-21, owner decision.** Voice on the Mac goes through Talk for now; see the [Raycast conversations plan](../../docs/plans/2026-12-21-raycast-conversations.md). This target is kept as it is and may be revisited.
+
 This initial Swift/AppKit executable owns a resizable WKWebView and persistent menu bar item. It runs an embedded synthetic page and a fake asynchronous call owner. It does **not** connect to Talk, play audio or capture a microphone. All WebKit media permission requests are denied. No dependency downloads are needed.
 
 Build a local ad-hoc signed app with `./mac/KitBox/build-app.sh`, then open `/tmp/kitbox-mac/KitBox.app`. Build artifacts stay outside Git. This signature is for local testing; upgrade identity, distribution signing and microphone entitlements remain open. No login item is installed. Quit through the menu bar; remove that app directory to uninstall.

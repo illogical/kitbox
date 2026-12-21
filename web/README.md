@@ -75,7 +75,7 @@ pnpm deploy:talk --dry-run
 pnpm deploy:talk --apply
 ```
 
-Run `--apply` only after release-specific approval and between calls. The command uses the already-tested `apps/client/dist` and does not build anything. The restart loads the installed unit's existing server output, so don't use this workflow to publish unreviewed server changes. Dry run is the default and leaves the running service and files unchanged. It verifies the current release and reports the candidate ID. Apply makes a private backup of `preview.env`, publishes a fingerprinted client snapshot, atomically changes only `KITBOX_WEB_ASSETS_DIR`, and restarts only Talk. It checks that anonymous requests are denied, the served HTML and referenced JS/CSS match the snapshot, and live mode and Hermes presence are available without starting a call.
+While Talk is in [hot-reload dev mode](#talk-hot-reload-dev-mode), follow [Freeze a release](#freeze-a-release) instead. Run `--apply` only after release-specific approval and between calls. The command uses the already-tested `apps/client/dist` and does not build anything. The restart loads the installed unit's existing server output, so don't use this workflow to publish unreviewed server changes. Dry run is the default and leaves the running service and files unchanged. It verifies the current release and reports the candidate ID. Apply makes a private backup of `preview.env`, publishes a fingerprinted client snapshot, atomically changes only `KITBOX_WEB_ASSETS_DIR`, and restarts only Talk. It checks that anonymous requests are denied, the served HTML and referenced JS/CSS match the snapshot, and live mode and Hermes presence are available without starting a call.
 
 If restart or verification fails, the command exits unsuccessfully and attempts to restore and verify the previous release. If recovery can't be verified, inspect `systemctl --user status kitbox-web-preview.service` and the private backup before taking further action. The command never removes old snapshots. For a separately approved manual rollback, set `KITBOX_WEB_ASSETS_DIR` to the previous snapshot's `client` directory, restart Talk and verify the release. A workspace build alone does not change served client assets.
 
@@ -90,6 +90,49 @@ tailscale serve get-config --all
 The owner confirmed Talk was reachable over the tailnet before the persistent unit was installed. The enabled unit, local response and both Serve mappings were verified after installation. Full reboot and post-reboot access remain to be checked. Verify both Hermes and Talk from an authorized tailnet client before retiring the original Hermes device mapping. Talk now serves the approved live GPT-Live pilot through its existing HTTPS Service. Real conversation qualification awaits the owner's call.
 
 The Hermes gateway uses `webapp.public_url` in `~/.hermes/config.yaml` to validate the browser-facing hostname and origin. Set it to your Hermes HTTPS origin and restart `hermes-gateway.service` after changing the HTTPS name. A check of `/login?next=%2F` must return the HTML login page (HTTP 200). Checking the root redirect alone can miss a Host rejection on the login route.
+
+## Talk hot-reload dev mode
+
+Since 2026-12-21 the owner's Talk origin serves the working tree with hot reload instead of a release snapshot, so client edits show up on every device right away. The owner chose speed over a stable release and relies on Git history to go back. The drop-in [`deploy/talk-dev.conf`](deploy/talk-dev.conf), installed as `~/.config/systemd/user/kitbox-web-preview.service.d/talk-dev.conf`, runs [`scripts/talk-dev.mjs`](scripts/talk-dev.mjs), which starts three processes under the same unit and private environment:
+
+- Vite with [`vite.talk-dev.config.ts`](apps/client/vite.talk-dev.config.ts) on `127.0.0.1:17117`, the port Tailscale serve forwards. It requires the owner's Tailscale identity for every page and source request, allows `microphone=(self)` and sends its hot-reload socket over `wss` on port 443.
+- Fastify in `--live --dev-client` mode under `tsx watch` on loopback `127.0.0.1:17119`. Vite proxies `/api` and `/events` to it, and Fastify still checks Host, Origin and the owner identity. A server edit restarts it, which ends any active call.
+- `tsc -w` for `@kitbox/shared`, so shared edits reach both of them.
+
+A client edit usually updates in place. Edits that force a full reload also end the call. This mode serves unminified source without the release build's checks. `pnpm deploy:talk` checks that Talk is running `--live --assets`, so it refuses to run in dev mode instead of publishing a snapshot that would never be served.
+
+### Freeze a release
+
+Use this when you want a minified, verified snapshot that you can roll back to. Do it between calls, because each restart ends any active call.
+
+1. From `web/`, build and test the exact tree. Release mode runs the compiled server from `apps/server/dist`, which dev mode never rebuilds, so skipping the build would restore an old server.
+
+   ```sh
+   pnpm typecheck && pnpm test && pnpm build && pnpm test:e2e
+   ```
+
+2. Leave dev mode. Talk then serves the previous release snapshot and the freshly built server.
+
+   ```sh
+   rm ~/.config/systemd/user/kitbox-web-preview.service.d/talk-dev.conf
+   systemctl --user daemon-reload && systemctl --user restart kitbox-web-preview.service
+   ```
+
+3. Publish the new build as a snapshot with the [release command above](#tailscale-preview-service). The dry run verifies the running release and reports the candidate. Apply backs up the configuration, keeps the previous snapshot for rollback, restarts Talk and checks the result.
+
+   ```sh
+   pnpm deploy:talk --dry-run
+   pnpm deploy:talk --apply
+   ```
+
+4. Record the release ID and rollback snapshot in the [deployment history](../docs/DEPLOYMENT.md).
+
+5. To resume hot reload, reinstall the drop-in and restart Talk. The snapshot stays on disk.
+
+   ```sh
+   cp deploy/talk-dev.conf ~/.config/systemd/user/kitbox-web-preview.service.d/talk-dev.conf
+   systemctl --user daemon-reload && systemctl --user restart kitbox-web-preview.service
+   ```
 
 ## Live presence preview
 

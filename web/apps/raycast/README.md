@@ -2,6 +2,8 @@
 
 A private, locally installed Raycast extension for Mac. **Kit Presence** shows a dated observation in Root Search, **Kit Status** opens a detailed native view, and **Open Talk** opens KitBox Talk in the default browser. Opening Talk leaves Start under the user's control.
 
+**Planned · 2026-12-21** ([plan](../../../docs/plans/2026-12-21-raycast-conversations.md), not implemented): **Search Hermes Chats** lists, searches and reads chats; give it a Raycast alias such as `hermes` so `hermes <term>` searches titles on the Talk server. Each chat gets **Open in Talk** (the chat opens with Continue ready) and **Open in Hermes Web** (a Talk redirect, so the chat ID and Hermes address never reach the extension). **Talk to Kit** opens a fresh conversation with Start focused. Raycast never starts a call. Once this ships, owner-authenticated views will show chat titles and text, kept in view state only: no cache, clipboard, widget or logs. The widget stays presence-only. The Mac companion is paused.
+
 ## Architecture
 
 The three entry points use the extension's private Talk origin preference. The widget and status view share formatting, expiry and HTTP logic in `src/lib/`, including the existing strict `@kitbox/shared` presence schema. Raycast hooks, actions and views use the native SDK. The workspace builds Talk separately, and the extension's explicit build packages the shared validator for Raycast.
@@ -102,7 +104,7 @@ Observed on this Mac: the redesigned status page rendered a large Reply ready he
 
 ## Parity with Talk
 
-Activity and connection wording comes from `@kitbox/shared`, so Raycast and Talk describe a snapshot identically. Call text stays inside the Talk document. A later `show-conversation` command (R4) only brings the companion window forward, where Talk's own conversation panel renders it. Raycast never receives the text.
+Activity and connection wording comes from `@kitbox/shared`, so Raycast and Talk describe a snapshot identically. Call text stays inside the Talk document; Raycast never receives live call text. The planned conversation commands read stored chats over the owner-authenticated routes only (see above). The earlier `show-conversation` command for the Mac companion is replaced by Open in Talk while the companion is paused.
 
 ## UI policy · 2026-12-19
 

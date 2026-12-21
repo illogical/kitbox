@@ -1,5 +1,7 @@
 # Mac voice companion · one-key implementation
 
+**Paused · 2026-12-21, owner decision.** For now Raycast opens Talk (**Talk to Kit**, then one press on Start) and conversations come from the [Raycast conversations plan](2026-12-21-raycast-conversations.md). The M1 synthetic target in `mac/KitBox` stays. M2–M4 below are kept as written and may be revisited if the companion keeps proving useful.
+
 Proposed R3–R4 · 2026-12-19 · Follows the [extension plan](2026-12-19-raycast-extension.md). The Mac owns the shortcut and media lifetime by default. Raycast provides discovery, presence and a way back to the call. This choice delivers the desired keystroke without trusting every way a Raycast command can be invoked.
 
 ## M1 · Prove the window before building the integration

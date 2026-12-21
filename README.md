@@ -21,8 +21,8 @@ KitBox is under active development. Implemented features and platform goals have
 | Surface | Purpose | Status |
 | --- | --- | --- |
 | **Web · Talk** | Presence and live Hermes voice in a responsive interface for phones, tablets and computers. | Live adapter implemented; successful voice conversations and tool use are recorded. Broader browser, mobile and audio-route qualification remains open. Installable PWA support is planned. |
-| **Raycast · macOS** | Glanceable presence, a status view and a shortcut to open Talk. | Private extension implemented and fixture-tested; Mac installation and live qualification remain open. Opening Talk does not start a call. |
-| **Mac companion** | A local call shortcut, persistent End control and a private conversation window. | Planned integration with initial local prototype work; background calling and media behavior remain unqualified. |
+| **Raycast · macOS** | Glanceable presence, a status view and a shortcut to open Talk. Searching chats and opening one in Talk or Hermes Web is planned. | Private extension implemented and fixture-tested; Mac installation and live qualification remain open. Opening Talk does not start a call. |
+| **Mac companion** | A local call shortcut, persistent End control and a private conversation window. | Paused (2026-12-21): voice on the Mac goes through Talk for now. A synthetic prototype exists; background calling and media behavior are unqualified. |
 | **Dedicated display** | Ambient presence without keeping a conversation window open. | Firmware and host bridge implemented, with USB presence demonstrated. USB is preferred; optional Wi-Fi reliability remains under investigation. |
 | **Panel Lab** | Develop and explore the display interface without physical hardware. | Simulator available with live observer and synthetic Replay modes. No browser microphone access. |
 
@@ -71,7 +71,7 @@ For web changes, run `pnpm typecheck`, `pnpm test`, `pnpm build` and `pnpm test:
 - [Specification](docs/SPECIFICATION.md) · intended behavior and acceptance criteria
 - [Web guide](web/README.md) · simulation, private access and live voice setup
 - [Raycast guide](web/apps/raycast/README.md) · local extension setup and qualification
-- [Mac companion plan](docs/plans/2026-12-19-raycast-mac-call.md) · proposed native call experience
+- [Mac companion plan](docs/plans/2026-12-19-raycast-mac-call.md) · paused native call experience
 - [Display guide](docs/PANEL.md) · firmware and USB integration
 - [Build workflow](docs/BUILD.md) · reproducible builds
 - [Recovery review](docs/RECOVERY-REVIEW.md) · physical deployment safeguards

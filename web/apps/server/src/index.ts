@@ -11,6 +11,11 @@ const live = process.argv.includes('--live');
 if (simulate === live) throw new Error('Select exactly one mode: --simulate or --live.');
 const port = Number(process.env.KITBOX_WEB_PORT ?? 17117);
 const lanPreview = process.argv.includes('--lan-preview');
+// --dev-client: the owner's hot-reload Vite server on loopback serves the client and proxies /api and
+// /events here, so this process serves no files. It stands in for --assets in the HTTPS checks below.
+const devClient = process.argv.includes('--dev-client');
+if (devClient && (lanPreview || process.argv.includes('--assets'))) throw new Error('--dev-client excludes --assets and --lan-preview.');
+const served = devClient || process.argv.includes('--assets');
 const host = lanPreview ? process.env.KITBOX_LAN_PREVIEW_IP ?? '' : '127.0.0.1';
 const privateAddress = isIPv4(host) && /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(host);
 if (lanPreview && (!simulate || !privateAddress || !process.argv.includes('--assets'))) {
@@ -20,7 +25,7 @@ if (lanPreview && (!simulate || !privateAddress || !process.argv.includes('--ass
 const httpsOrigin = process.env.KITBOX_HTTPS_PREVIEW_ORIGIN;
 if (httpsOrigin) {
   const url = new URL(httpsOrigin);
-  if (lanPreview || !process.argv.includes('--assets') || url.protocol !== 'https:' ||
+  if (lanPreview || !served || url.protocol !== 'https:' ||
       !url.hostname.endsWith('.ts.net') || url.origin !== httpsOrigin) {
     console.error('HTTPS preview requires loopback, built fixture assets and an exact Tailscale HTTPS origin.');
     process.exit(1);
@@ -28,7 +33,7 @@ if (httpsOrigin) {
 }
 const origin = httpsOrigin ?? `http://${host}:${lanPreview ? port : process.env.KITBOX_CLIENT_PORT ?? port}`;
 const publishedAssets = process.env.KITBOX_WEB_ASSETS_DIR;
-if (publishedAssets && (!isAbsolute(publishedAssets) || !process.argv.includes('--assets'))) {
+if (publishedAssets && !devClient && (!isAbsolute(publishedAssets) || !process.argv.includes('--assets'))) {
   throw new Error('Published assets require an absolute directory and --assets.');
 }
 const assets = process.argv.includes('--assets')
@@ -36,7 +41,7 @@ const assets = process.argv.includes('--assets')
   : undefined;
 const bridge = process.env.KITBOX_PRESENCE_BRIDGE_URL;
 const owner = process.env.KITBOX_TAILSCALE_OWNER;
-if ((bridge || owner) && (!bridge || !owner?.trim() || !httpsOrigin || lanPreview || !assets)) {
+if ((bridge || owner) && (!bridge || !owner?.trim() || !httpsOrigin || lanPreview || !served)) {
   throw new Error('Live presence requires a bridge URL, owner login, and built loopback HTTPS preview.');
 }
 const url = bridge ? bridgeUrl(bridge) : undefined;
@@ -45,7 +50,7 @@ if (localMeter && !url) throw new Error('Local meter requires the owner-only HTT
 const livePresence = url && owner ? { owner, localMeter, read: (signal: AbortSignal) => readPresence(url, signal) } : undefined;
 let liveVoice;
 if (live) {
-  if (!livePresence || !httpsOrigin || !assets || lanPreview) throw new Error('Live voice requires the owner-only HTTPS service.');
+  if (!livePresence || !httpsOrigin || !served || lanPreview) throw new Error('Live voice requires the owner-only HTTPS service.');
   const profileHome = await realpath(process.env.KITBOX_HERMES_PROFILE_HOME ?? '');
   liveVoice = createHermesVoice({
     origin: process.env.KITBOX_HERMES_ORIGIN ?? '',

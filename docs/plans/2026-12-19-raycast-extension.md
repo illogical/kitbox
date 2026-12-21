@@ -2,6 +2,8 @@
 
 Proposed work · 2026-12-19 · Start here for the [one-shortcut experience](2026-12-19-raycast-voice.md). The first change is a working private extension against canned responses. No Mac installation, access tier or SDK version has been verified.
 
+**Owner direction · 2026-12-21:** R3–R4 are paused with the [Mac companion](2026-12-19-raycast-mac-call.md). R5 is replaced by the [Raycast conversations plan](2026-12-21-raycast-conversations.md): search and read chats in Raycast, then **Open in Talk** or **Open in Hermes Web**. **Talk to Kit** opens a fresh conversation with Start focused, and **Show Conversation** becomes Open in Talk.
+
 **Owner UI correction · 2026-12-19:** Coverage fields remain internal. Do not display coverage warnings, substitute limitation copy or badges, including in diagnostics. This supersedes the coverage display requirements in the historical plan below. Status and observation time take priority.
 
 ## Delivery order
