@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Bot, Check, FileText, Globe, PencilLine, Search, SquareTerminal, Wrench, X } from 'lucide-react';
 import { easternTime } from '@kitbox/shared';
 import { PresenceWave } from '../presence-wave';
-import type { Category, HistoryTurn, Run, Snapshot, Source, Step, StepStatus, Tier } from './model';
+import type { Category, HistoryTurn, PlanWindow, Run, Snapshot, Source, Step, StepStatus, Tier } from './model';
 import { activeRuns, elapsed, headline, headlineText, sourceName, tierNeeds } from './model';
 
 const glyphs = { file: FileText, search: Search, web: Globe, run: SquareTerminal, edit: PencilLine, generic: Wrench, agent: Bot };
@@ -156,6 +156,22 @@ export function Meter({ label, value, max = 100, unit = '%', tone }: { label: st
       <span className="meter-bar"><span style={{ width: `${Math.min(100, value / max * 100)}%`, ...(tone ? { background: tone } : {}) }} /></span>
     </div>
   );
+}
+
+// ChatGPT Codex plan windows, shown as what is left (like ChatGPT's own usage view), with the reset time.
+export function resetPhrase(at: number, now: number) {
+  const zone = { timeZone: 'America/New_York' } as const;
+  const time = new Date(at).toLocaleTimeString(undefined, { ...zone, hour: 'numeric', minute: '2-digit' });
+  return at - now < 20 * 3_600_000 ? time : `${new Date(at).toLocaleDateString(undefined, { ...zone, weekday: 'short' })} ${time}`;
+}
+export function PlanMeters({ snapshot, only }: { snapshot: Snapshot; only?: PlanWindow['label'] }) {
+  if (!snapshot.plan) return null;
+  return <>{snapshot.plan.windows.filter(w => !only || w.label === only).map(w => (
+    <div key={w.label} className="plan-meter">
+      <Meter label={`${w.label} left`} value={100 - w.usedPct} tone={w.usedPct >= 80 ? 'var(--coral)' : w.usedPct >= 50 ? 'var(--gold)' : 'var(--peach)'} />
+      <p className="tokens num">resets {resetPhrase(w.resetsAt, snapshot.now)}</p>
+    </div>
+  ))}</>;
 }
 
 export function LinkLine({ snapshot }: { snapshot: Snapshot }) {

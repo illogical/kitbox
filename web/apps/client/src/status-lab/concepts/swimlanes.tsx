@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { easternTime } from '@kitbox/shared';
 import type { HistoryTurn, Run, Snapshot } from '../model';
 import { activeRuns, elapsed, headline, sourceName } from '../model';
-import { Clock, Gated, Glyph, LinkLine, Meter, SourceChip, StateWord, StepMark, StepRow, nowLine, tally } from '../parts';
+import { Clock, Gated, Glyph, LinkLine, Meter, PlanMeters, SourceChip, StateWord, StepMark, StepRow, nowLine, tally } from '../parts';
 
 type Window = 'auto' | '10m' | '1h' | 'today';
 const fitSteps = [2, 5, 10, 30, 60];
@@ -100,12 +100,12 @@ export function Swimlanes({ snapshot }: { snapshot: Snapshot }) {
             <div><dt>Busy</dt><dd className="num">{snapshot.tier ? elapsed(0, today.busyMs) : '—'}</dd></div>
             <div><dt>Problems</dt><dd className="num" data-bad={today.problems > 0 || undefined}>{snapshot.tier ? today.problems : '—'}</dd></div>
           </dl>
-          <Gated need={3} tier={snapshot.tier} className="c5-meters" label="Model">
-            {usage ? <><Meter label="Context" value={usage.contextPct} /><Meter label="Cache" value={usage.cacheHit} tone="var(--violet)" />
-              <p className="tokens num">{usage.model} · {usage.tps} t/s</p></> : <p className="empty">No usage for this lane.</p>}
+          <Gated need={2} tier={snapshot.tier} className="c5-meters" label="Model">
+            <p className="tokens num">{runs[0]?.model ?? 'idle'}</p>
+            {usage ? <Meter label="Context" value={usage.contextPct} /> : null}
           </Gated>
-          <Gated need={2} tier={snapshot.tier} className="c5-meters" label="Plan">
-            {snapshot.plan && <Meter label={`Plan · ${snapshot.plan.window}`} value={snapshot.plan.usedPct} tone="var(--peach)" />}
+          <Gated need={2} tier={snapshot.tier} className="c5-meters" label="Codex plan">
+            <PlanMeters snapshot={snapshot} />
           </Gated>
         </div>
       </section>

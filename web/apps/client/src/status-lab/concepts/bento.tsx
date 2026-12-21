@@ -1,7 +1,7 @@
 import { easternTime } from '@kitbox/shared';
 import type { Snapshot } from '../model';
 import { activeRuns, currentStep, elapsed, headline } from '../model';
-import { Clock, Gated, Glyph, LinkLine, Meter, Ribbon, SourceChip, StateWord, StepMark, StepRow, WaveBand, categoryTotals, nowLine, tally } from '../parts';
+import { Clock, Gated, Glyph, LinkLine, Ribbon, resetPhrase, SourceChip, StateWord, StepMark, StepRow, WaveBand, categoryTotals, nowLine, tally } from '../parts';
 
 export function Bento({ snapshot }: { snapshot: Snapshot }) {
   const h = headline(snapshot);
@@ -14,6 +14,7 @@ export function Bento({ snapshot }: { snapshot: Snapshot }) {
   const cats = categoryTotals(snapshot);
   const total = Math.max(1, cats.reduce((sum, [, n]) => sum + n, 0));
   const attention = runs.find(run => run.attention);
+  const pace = snapshot.runs.reduce((sum, run) => sum + run.steps.filter(step => step.startedAt > snapshot.now - 600_000).length, 0);
   const day = new Date(snapshot.now).toLocaleDateString(undefined, { timeZone: 'America/New_York', weekday: 'long', month: 'long', day: 'numeric' });
   return (
     <main className="c2" data-h={h}>
@@ -75,20 +76,20 @@ export function Bento({ snapshot }: { snapshot: Snapshot }) {
         </ul>
       </Gated>
 
-      <Gated need={3} tier={snapshot.tier} className="tile t-metric m1" label="Context">
-        <h2 className="eyebrow">Context</h2>
-        <Ring value={usage?.contextPct} />
-        <p className="num">{usage ? `${(usage.tokensIn / 1000).toFixed(0)}k tokens` : 'idle'}</p>
-      </Gated>
-      <Gated need={3} tier={snapshot.tier} className="tile t-metric m2" label="Speed">
-        <h2 className="eyebrow">Speed</h2>
-        <p className="big num">{usage?.tps ?? '—'}<small> t/s</small></p>
-        <p className="num">{usage ? `${usage.cacheHit}% cache · ${usage.model}` : 'idle'}</p>
-      </Gated>
-      <Gated need={2} tier={snapshot.tier} className="tile t-metric m3" label="Plan">
-        <h2 className="eyebrow">Plan</h2>
-        <Ring value={snapshot.plan?.usedPct} tone="var(--peach)" />
-        <p className="num">{snapshot.plan ? `${snapshot.plan.window} · resets ${Math.floor(snapshot.plan.resetsInMin / 60)}h ${snapshot.plan.resetsInMin % 60}m` : ''}</p>
+      {(['5-hour', 'Weekly'] as const).map((label, index) => {
+        const w = snapshot.plan?.windows.find(item => item.label === label);
+        return (
+          <Gated key={label} need={2} tier={snapshot.tier} className={`tile t-metric m${index + 1}`} label={label}>
+            <h2 className="eyebrow">{label} left</h2>
+            <Ring value={w ? 100 - w.usedPct : undefined} tone={w && w.usedPct >= 80 ? 'var(--coral)' : 'var(--peach)'} />
+            <p className="num">{w ? `resets ${resetPhrase(w.resetsAt, snapshot.now)}` : ''}</p>
+          </Gated>
+        );
+      })}
+      <Gated need={1} tier={snapshot.tier} className="tile t-metric m3" label="Pace">
+        <h2 className="eyebrow">Pace</h2>
+        <p className="big num">{pace}<small> tools / 10 min</small></p>
+        <p className="num">{runs[0]?.model ?? (usage ? `context ${usage.contextPct}%` : 'idle')}{usage && runs[0]?.model ? ` · context ${usage.contextPct}%` : ''}</p>
       </Gated>
 
       <Gated need={1} tier={snapshot.tier} className="tile t-cats" label="Tools">

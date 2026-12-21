@@ -1,4 +1,4 @@
-// KitBox Status lab: five dashboard concepts on synthetic data. Dev-only; never built into Talk.
+// KitBox Status lab: four dashboard concepts (Orbit retired 2026-12-21) on synthetic data. Dev-only; never built into Talk.
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ChevronDown, ChevronUp, Pause, Play, RotateCcw } from 'lucide-react';
@@ -13,7 +13,7 @@ function param(name: string, fallback: string) {
 }
 
 function Lab() {
-  const [concept, setConcept] = useState(() => Math.min(5, Math.max(1, Number(param('c', '1')) || 1)));
+  const [concept, setConcept] = useState(() => Math.min(concepts.length, Math.max(1, Number(param('c', '1')) || 1)));
   const [scenario, setScenario] = useState(() => scripts.find(item => item.id === param('s', 'tour'))?.id ?? 'tour');
   const [tier, setTier] = useState<Tier>(() => Math.min(3, Math.max(0, Number(param('t', '3')))) as Tier);
   const [speed, setSpeed] = useState(() => Number(param('speed', '1')) || 1);
@@ -49,7 +49,7 @@ function Lab() {
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       if (event.target instanceof HTMLSelectElement || event.target instanceof HTMLInputElement) return;
-      if (/^[1-5]$/.test(event.key)) setConcept(Number(event.key));
+      if (new RegExp(`^[1-${concepts.length}]$`).test(event.key)) setConcept(Number(event.key));
       else if (event.key === ' ') { event.preventDefault(); setPlaying(value => !value); }
       else if (event.key === 'ArrowRight') setT(value => Math.min(script.length - .01, value + 5));
       else if (event.key === 'ArrowLeft') setT(value => Math.max(0, value - 5));

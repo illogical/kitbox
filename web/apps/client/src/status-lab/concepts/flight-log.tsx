@@ -1,7 +1,7 @@
 import { easternTime } from '@kitbox/shared';
 import type { Snapshot } from '../model';
 import { activeRuns, elapsed, headline, sourceName } from '../model';
-import { Clock, Gated, Glyph, LinkLine, Meter, Ribbon, StateWord, StepMark, categoryTotals, nowLine, tally } from '../parts';
+import { Clock, Gated, Glyph, LinkLine, Meter, PlanMeters, Ribbon, StateWord, StepMark, categoryTotals, nowLine, tally } from '../parts';
 
 export function FlightLog({ snapshot }: { snapshot: Snapshot }) {
   const h = headline(snapshot);
@@ -88,15 +88,10 @@ export function FlightLog({ snapshot }: { snapshot: Snapshot }) {
         <Gated need={1} tier={snapshot.tier} className="c3-cats" label="This turn">
           {cats.map(([c, n]) => <span key={c} data-cat={c} data-zero={n === 0 || undefined}><Glyph category={c} size={13} /><b className="num">{n}</b></span>)}
         </Gated>
-        <Gated need={3} tier={snapshot.tier} className="c3-meters" label="Model">
-          {usage ? <>
-            <p className="model num">{usage.model} · {usage.tps} t/s</p>
-            <Meter label="Context" value={usage.contextPct} />
-            <Meter label="Cache" value={usage.cacheHit} tone="var(--violet)" />
-          </> : <p className="empty">No turn running.</p>}
-        </Gated>
-        <Gated need={2} tier={snapshot.tier} className="c3-meters" label="Plan">
-          {snapshot.plan && <Meter label={`Plan · ${snapshot.plan.window}`} value={snapshot.plan.usedPct} tone="var(--peach)" />}
+        <Gated need={2} tier={snapshot.tier} className="c3-meters" label="Model">
+          <p className="model num">{runs[0]?.model ?? 'idle'}{snapshot.background ? ` · ${snapshot.background} bg` : ''}</p>
+          {usage ? <Meter label="Context" value={usage.contextPct} /> : null}
+          <PlanMeters snapshot={snapshot} />
         </Gated>
         <div className="c3-foot" data-level="5">
           <Gated need={1} tier={snapshot.tier} label="Today"><Ribbon snapshot={snapshot} compact /></Gated>

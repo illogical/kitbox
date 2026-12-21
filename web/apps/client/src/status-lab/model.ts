@@ -7,8 +7,8 @@ export type Tier = 0 | 1 | 2 | 3;
 export const tierNames: Record<Tier, string> = {
   0: 'Today: presence only',
   1: '+ Bridge: steps, timers, attention',
-  2: '+ Hermes RPC: chats, helpers, plan',
-  3: '+ Viewer: every label, usage',
+  2: '+ Hermes RPC: chats, helpers, model, Codex plan',
+  3: '+ Viewer spike: every label, context',
 };
 export const tierNeeds: Record<Exclude<Tier, 0>, string> = { 1: 'needs bridge', 2: 'needs Hermes RPC', 3: 'needs viewer' };
 
@@ -40,11 +40,15 @@ export interface Helper {
   tools?: number; // tier 3
   lastTool?: string; // tier 3
 }
-export interface Usage { model: string; contextPct: number; tps: number; cacheHit: number; tokensIn: number; tokensOut: number }
+// Context fill comes from `session.usage`, which needs an attached session: Talk's own calls, or a
+// future viewer attachment. Speed and cache hit are deliberately not modelled (see the plan's gaps).
+export interface Usage { contextPct: number; tokensIn: number }
+export interface PlanWindow { label: '5-hour' | 'Weekly'; usedPct: number; resetsAt: number }
 export interface Run {
   id: string;
   title?: string; // tier 2
   source?: Source; // tier 2
+  model?: string; // tier 2 (session.active_list)
   startedAt: number;
   endedAt?: number;
   outcome?: Outcome;
@@ -72,10 +76,14 @@ export interface Snapshot {
   // Tier 0 has no turn ages: the page can only time from when it first saw work.
   workingSince?: number;
   runs: Run[]; // active and just-ended (tier 1+)
+  // The most recent ended turn with its steps, kept as dim history while idle (tier 1+). The server
+  // keeps it bounded in memory: timings and categories only, labels only where the tier allows.
+  lastRun?: Run;
   cue?: { endedAt: number; tookMs: number; title?: string }; // at most 20 s after the actual completion
   notice?: { outcome: Exclude<Outcome, 'finished'>; at: number; title?: string };
   history: HistoryTurn[]; // today; tier 1 for timing and outcome, titles at 2
-  plan?: { usedPct: number; window: string; resetsInMin: number }; // tier 2
+  // ChatGPT Codex plan windows Hermes already fetches (model.options usage rows), tier 2.
+  plan?: { name: string; windows: PlanWindow[] };
   background: number; // background processes, tier 2
   link: { observer: Presence['connection']; feed: Presence['feed']; panel: 'usb' | 'wifi' | 'offline' };
   agent: { name: string; monogram: string; hue: number };

@@ -1,22 +1,23 @@
 import { easternTime } from '@kitbox/shared';
 import type { Snapshot } from '../model';
 import { activeRuns, currentStep, elapsed, headline } from '../model';
-import { Clock, Gated, Glyph, LinkLine, Meter, Ribbon, RunHeader, SourceChip, StateWord, StepMark, StepRow, WaveBand, categoryTotals, nowLine, tally } from '../parts';
+import { Clock, Gated, Glyph, LinkLine, Meter, PlanMeters, Ribbon, RunHeader, SourceChip, StateWord, StepMark, StepRow, WaveBand, categoryTotals, nowLine, tally } from '../parts';
 
 export function Observatory({ snapshot }: { snapshot: Snapshot }) {
   const h = headline(snapshot);
   const runs = activeRuns(snapshot);
-  const ambient = h === 'standing_by' || h === 'connecting' || (h === 'unknown' && !snapshot.workingSince);
   const line = nowLine(snapshot);
   const today = tally(snapshot);
   const lead = runs[0];
   const usage = runs.find(run => run.usage)?.usage;
-  const shown = snapshot.runs.slice(-3);
+  // Idle keeps this layout: the last turn's steps stay as dim, timestamped history (never a cue).
+  const shown = snapshot.runs.length ? snapshot.runs.slice(-3) : snapshot.lastRun ? [snapshot.lastRun] : [];
+  const resting = snapshot.runs.length === 0 && shown.length > 0;
   const helpers = snapshot.runs.flatMap(run => run.helpers.map(helper => ({ helper, run })));
   const cats = categoryTotals(snapshot);
   const maxCat = Math.max(1, ...cats.map(([, n]) => n));
   return (
-    <main className="c1" data-h={h} data-mode={ambient ? 'ambient' : 'active'}>
+    <main className="c1" data-h={h}>
       <header className="c1-top">
         <span className="eyebrow agent-mark"><b>{snapshot.agent.monogram}</b>{snapshot.agent.name} · Status</span>
         <LinkLine snapshot={snapshot} />
@@ -32,24 +33,16 @@ export function Observatory({ snapshot }: { snapshot: Snapshot }) {
             <span>{line.text}</span>
           </p>
           {lead?.title && <p className="c1-chat" data-level="2"><SourceChip {...(lead.source ? { source: lead.source } : {})} />{lead.title}{runs.length > 1 && <em> + {runs.length - 1} more</em>}</p>}
-          {ambient && snapshot.tier > 0 && (
-            <dl className="c1-today" data-level="4">
-              <div><dt>Turns today</dt><dd className="num">{today.turns}</dd></div>
-              <div><dt>Steps</dt><dd className="num">{today.steps}</dd></div>
-              <div><dt>Busy</dt><dd className="num">{elapsed(0, today.busyMs)}</dd></div>
-              <div><dt>Problems</dt><dd className="num" data-bad={today.problems > 0 || undefined}>{today.problems}</dd></div>
-            </dl>
-          )}
         </div>
       </section>
 
       <section className="c1-cols">
         <Gated need={1} tier={snapshot.tier} className="panel c1-steps" label="Steps">
-          <h2 className="eyebrow">Steps</h2>
+          <h2 className="eyebrow">{resting ? `Last turn · ended ${easternTime(shown[0]!.endedAt!)}` : 'Steps'}</h2>
           <div className="scroll" data-level="3">
             {shown.length === 0 && <p className="empty">No steps yet. They appear here as Kit uses tools.</p>}
             {shown.map(run => (
-              <section key={run.id} className="run" data-ended={run.endedAt !== undefined || undefined}>
+              <section key={run.id} className="run" data-ended={run.endedAt !== undefined || undefined} data-resting={resting || undefined}>
                 <RunHeader run={run} now={snapshot.now} />
                 <ol>{run.steps.slice(-8).map(step => <StepRow key={step.id} step={step} now={snapshot.now} />)}</ol>
                 {run.steps.length > 8 && <p className="more">+ {run.steps.length - 8} earlier</p>}
@@ -106,19 +99,12 @@ export function Observatory({ snapshot }: { snapshot: Snapshot }) {
               <div key={c} className="cat-row"><Glyph category={c} size={13} /><span className="cat-bar"><span data-cat={c} style={{ width: `${n / maxCat * 100}%` }} /></span><span className="num">{n}</span></div>
             ))}
           </Gated>
-          <Gated need={3} tier={snapshot.tier} className="meters" label="Model">
-            {usage && <>
-              <p className="model num">{usage.model}</p>
-              <Meter label="Context" value={usage.contextPct} />
-              <Meter label="Cache hit" value={usage.cacheHit} tone="var(--violet)" />
-              <Meter label="Speed" value={usage.tps} max={120} unit=" t/s" tone="var(--blue)" />
-              <p className="tokens num">{(usage.tokensIn / 1000).toFixed(1)}k in · {(usage.tokensOut / 1000).toFixed(1)}k out</p>
-            </>}
-            {!usage && <p className="empty">Usage appears during a turn.</p>}
+          <Gated need={2} tier={snapshot.tier} className="meters" label="Model">
+            <p className="model num">{lead?.model ?? 'Idle'}{snapshot.background ? ` · ${snapshot.background} background` : ''}</p>
+            {usage ? <Meter label="Context" value={usage.contextPct} /> : null}
           </Gated>
-          <Gated need={2} tier={snapshot.tier} className="meters" label="Plan">
-            {snapshot.plan && <Meter label={`Plan · ${snapshot.plan.window}`} value={snapshot.plan.usedPct} tone="var(--peach)" />}
-            {snapshot.plan && <p className="tokens num">resets in {Math.floor(snapshot.plan.resetsInMin / 60)}h {snapshot.plan.resetsInMin % 60}m · {snapshot.background} background</p>}
+          <Gated need={2} tier={snapshot.tier} className="meters" label="Codex plan">
+            <PlanMeters snapshot={snapshot} />
           </Gated>
           <p className="tokens num">Observed {snapshot.observedAt ? easternTime(snapshot.observedAt, true) : '—'} · panel {snapshot.link.panel}</p>
         </aside>

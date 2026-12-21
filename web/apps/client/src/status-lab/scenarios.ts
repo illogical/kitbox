@@ -114,6 +114,7 @@ export function snapshotAt(script: Script, t: number, tier: Tier, epoch: number,
   const runs: Run[] = [];
   const history: HistoryTurn[] = [...seed];
   let lastEnd: { run: ScriptRun; end: number } | undefined;
+  let lastRun: Run | undefined;
   for (const run of script.runs) {
     if (t < run.at) continue;
     const end = runEnd(run);
@@ -146,22 +147,31 @@ export function snapshotAt(script: Script, t: number, tier: Tier, epoch: number,
     const live: Run = {
       id: run.id, startedAt: wall(run.at), steps,
       helpers: tier >= 2 ? helpers : [],
-      ...(tier >= 2 ? { title: run.title, source: run.source } : {}),
+      ...(tier >= 2 ? { title: run.title, source: run.source, model: run.model ?? 'gpt-5.5' } : {}),
       ...(ended ? { endedAt: wall(end), outcome: run.outcome } : {}),
       ...(attention ? { attention } : {}),
-      ...(tier >= 3 ? { usage: { model: run.model ?? 'gpt-5.5', contextPct: Math.min(92, 9 + done * 6 + Math.round((t - run.at) * .4)),
-        tps: Math.round(52 + 18 * Math.sin(t * .7 + run.at)), cacheHit: Math.min(94, 40 + done * 7),
-        tokensIn: 4200 + Math.round((t - run.at) * 1830), tokensOut: 310 + Math.round((t - run.at) * 96) } } : {}),
+      ...(tier >= 3 || (tier >= 2 && run.source === 'talk') ? { usage: { contextPct: Math.min(92, 9 + done * 6 + Math.round((t - run.at) * .4)),
+        tokensIn: 4200 + Math.round((t - run.at) * 1830) } } : {}),
     };
     if (ended) {
       history.push({ startedAt: wall(run.at), endedAt: wall(end), outcome: run.outcome, title: run.title, source: run.source,
         steps: run.steps.length, categories: counts });
-      if (!lastEnd || end > lastEnd.end) lastEnd = { run, end };
+      if (!lastEnd || end > lastEnd.end) { lastEnd = { run, end }; lastRun = live; }
       // Ended runs stay listed briefly so a ladder can settle with its final check marks.
       if (t - end < 20) runs.push(live);
     } else runs.push(live);
   }
   const active = runs.filter(run => run.endedAt === undefined);
+  // Before any scripted turn has ended, the last seeded turn stands in, its steps spread evenly.
+  const prior = seed.filter(turn => turn.endedAt <= now).at(-1);
+  if (!lastRun && prior) {
+    const cats = Object.entries(prior.categories).flatMap(([c, n]) => Array<Category>(n).fill(c as Category));
+    const each = (prior.endedAt - prior.startedAt) / Math.max(1, cats.length);
+    lastRun = { id: 'prior', startedAt: prior.startedAt, endedAt: prior.endedAt, outcome: prior.outcome, helpers: [],
+      ...(tier >= 2 && prior.title && prior.source ? { title: prior.title, source: prior.source } : {}),
+      steps: cats.map((c, i) => ({ id: `prior-${i}`, category: c, label: categoryCaption[c], startedAt: prior.startedAt + i * each,
+        endedAt: prior.startedAt + (i + 1) * each, status: i === cats.length - 1 && prior.outcome !== 'finished' ? 'failed' : 'done' })) };
+  }
   // Presence: the bridge projection, with the 20 s success cue and its immediate replacement.
   let state: Presence['state'] = 'quiet';
   let cue: Snapshot['cue'];
@@ -187,10 +197,14 @@ export function snapshotAt(script: Script, t: number, tier: Tier, epoch: number,
     now, tier, presence, observedAt,
     ...(workingSince !== undefined && !lost ? { workingSince } : {}),
     runs: lost || tier === 0 ? [] : runs,
+    ...(lastRun && tier > 0 && !lost ? { lastRun } : {}),
     ...(cue && !lost ? { cue } : {}),
     ...(notice && !lost ? { notice } : {}),
     history: tier === 0 ? [] : history.map(turn => tier >= 2 ? turn : { ...turn, title: undefined, source: undefined } as HistoryTurn),
-    ...(tier >= 2 ? { plan: { usedPct: Math.min(99, 31 + Math.floor(stepsToday / 9)), window: '5-hour', resetsInMin: 132 - Math.floor(t / 60) } } : {}),
+    ...(tier >= 2 ? { plan: { name: 'ChatGPT Pro', windows: [
+      { label: '5-hour', usedPct: Math.min(99, 31 + Math.floor(stepsToday / 9)), resetsAt: epoch + 132 * 60_000 },
+      { label: 'Weekly', usedPct: Math.min(99, 18 + Math.floor(stepsToday / 40)), resetsAt: epoch + 3 * 86_400_000 + 5 * 3_600_000 },
+    ] } } : {}),
     background: tier >= 2 ? active.reduce((sum, run) => sum + run.steps.filter(step => step.status === 'running' && step.category === 'run').length, 0) : 0,
     link: { observer: presence.connection, feed: presence.feed, panel: 'usb' },
     agent: agentKit,
