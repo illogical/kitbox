@@ -88,7 +88,7 @@ i {
 .headline > span { display: block; animation: headline-in .22s ease-out both; }
 .profile .meta { min-height: 1.5em; flex-wrap: wrap; }
 .meta { font-size: .93rem; color: var(--muted); gap: 0 12px; }
-.observed { min-height: 1.4em; margin-top: 4px; font-size: .75rem; color: #7f9199; }
+.observed { min-height: 1.4em; margin: 4px 0 14px; font-size: .75rem; color: #7f9199; }
 .profile { position: relative; }
 /* Hermes work sits in the gap under the profile, so starting or finishing it never moves End. */
 .work-line {

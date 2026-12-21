@@ -27,6 +27,7 @@ function fixture(snapshot: Record<string, unknown> | Error = idleSnapshot, now =
     if (method === 'session.create') return Promise.resolve({ session_id: 'new-hermes-chat', running: false, pending: [], prompts: [] });
     if (method === 'session.resume') return snapshot instanceof Error ? Promise.reject(snapshot) : Promise.resolve(snapshot);
     if (method === 'session.detach') return Promise.resolve({ detached: true });
+    if (method === 'session.close') return Promise.resolve({ closed: true });
     if (method === 'prompt.submit') return admission.promise;
     return Promise.resolve({ status: 'queued' });
   });
@@ -84,7 +85,9 @@ describe('live voice reservation and canonical delegation', () => {
         voice_context: 'User: Check the time', surface: 'voice-live' }],
     ]);
     f.live.release(f.first);
-    expect(f.close).toHaveBeenCalledOnce();
+    // Talk's own finished chat is closed so Hermes lists it at once instead of after its orphan reap.
+    expect(f.request).toHaveBeenLastCalledWith('session.close', { session_id: 'new-hermes-chat' });
+    await expect.poll(() => f.close).toHaveBeenCalledOnce();
     expect(f.messages.map(item => item.message)).toContainEqual({ type: 'live-progress', callId: 'first', stage: 'request_accepted' });
     expect(f.log.mock.calls.map(([entry]) => entry.event)).toContain('settled');
     expect(JSON.stringify(f.log.mock.calls)).not.toMatch(/first|task|admission|Check the time|fixture-answer/);
@@ -108,6 +111,8 @@ describe('live voice reservation and canonical delegation', () => {
     f.live.command(f.first, { type: 'end', callId: 'first' });
     f.finish();
     expect(f.close).toHaveBeenCalledOnce();
+    // A request still running is never closed under; Hermes reaps that chat later.
+    expect(f.methods()).not.toContain('session.close');
     expect(f.messages.some(item => item.message.type === 'live-result')).toBe(false);
     expect(f.request.mock.calls.filter(([method]) => method === 'prompt.cancel')).toHaveLength(1);
   });
@@ -196,6 +201,22 @@ describe('continuing a prior chat', () => {
     expect(f.request).toHaveBeenLastCalledWith('session.detach', { session_id: 'prior-hermes-chat', subscription_id: 'fixture-subscription' });
     await expect.poll(() => f.close).toHaveBeenCalledOnce();
     expect(JSON.stringify(f.log.mock.calls)).not.toMatch(/SYNTHETIC|prior-hermes-chat|fixture-subscription|first/);
+  });
+
+  it('closes a continued chat Talk created once it is detached and idle, but only detaches others', async () => {
+    const own = fixture({ ...idleSnapshot, info: { client: { name: 'kitbox-talk' } } });
+    own.resume(own.handles.chat('prior-hermes-chat', '/fixture/kit'));
+    await expect.poll(() => own.messages.some(item => item.message.type === 'live-answer')).toBe(true);
+    own.live.command(own.first, { type: 'end', callId: 'first' });
+    await expect.poll(() => own.methods()).toEqual(['session.resume', 'session.detach', 'session.close']);
+    expect(own.request).toHaveBeenLastCalledWith('session.close', { session_id: 'prior-hermes-chat' });
+
+    const other = fixture();
+    other.resume(other.handles.chat('prior-hermes-chat', '/fixture/kit'));
+    await expect.poll(() => other.messages.some(item => item.message.type === 'live-answer')).toBe(true);
+    other.live.command(other.first, { type: 'end', callId: 'first' });
+    await expect.poll(() => other.close).toHaveBeenCalledOnce();
+    expect(other.methods()).not.toContain('session.close');
   });
 
   for (const [name, snapshot] of [

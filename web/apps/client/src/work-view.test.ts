@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { Presence } from '@kitbox/shared';
 import { profileView } from './profile-view';
-import { elapsed, stepCount, voiceLabel, workHeading, workStatus } from './work-view';
+import { clock, elapsed, workTimes, stepCount, voiceLabel, workHeading, workStatus } from './work-view';
 
 const running = { requestId: 'r', startedAt: 1_000, steps: [] };
 const working: Presence = { state: 'working', connection: 'all', tracking: 'limited', active: 1, source: 'hermes', feed: 'available' };
@@ -35,4 +35,14 @@ it('keeps the call state as the headline while this call’s own request runs', 
   expect(view).toMatchObject({ headline: 'Listening', callIsHeadline: true, secondaryPresence: '', phaseDetail: 'Live mic' });
   // Hermes' own count and link detail stay; no coverage wording appears in any of it.
   expect(JSON.stringify([view, workStatus(0, 0), workHeading(running, 0)])).not.toMatch(/limited|coverage/i);
+});
+
+it('shows when work started and, once settled, when it finished', () => {
+  const start = new Date(2026, 11, 20, 21, 7, 15).getTime();
+  const work = { ...running, startedAt: start };
+  expect(workTimes(work)).toBe(`Started ${clock(start)}`);
+  const end = start + 14_000;
+  expect(workTimes({ ...work, outcome: 'done', endedAt: end })).toBe(`Started ${clock(start)} · Finished ${clock(end)}`);
+  // A settled row with no end time never invents one.
+  expect(workTimes({ ...work, outcome: 'failed' })).toBe(`Started ${clock(start)}`);
 });

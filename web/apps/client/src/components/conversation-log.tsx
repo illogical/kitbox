@@ -2,7 +2,7 @@ import { Component, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useStore } from 'zustand';
 import type { Row, TranscriptLog } from '../transcript';
-import { stepCount, workHeading } from '../work-view';
+import { stepCount, workHeading, workTimes } from '../work-view';
 
 const labels = { you: 'You · recognized', voice: 'Voice · generated', kit: 'Kit · reply', notice: 'Notice', work: 'Work' };
 const previewUnits = 280;
@@ -27,6 +27,7 @@ function Work({ row }: { row: Row }) {
     <h3>{labels.work}</h3>
     {/* Plain text only: a step label is never markup. */}
     <p>{workHeading(work, now)}</p>
+    <small>{workTimes(work)}</small>
     {work.steps.length > 0 && <details>
       <summary>{work.outcome ? 'Show steps' : `${stepCount(work.steps.length)} so far`}</summary>
       <ol>{work.steps.map((step, index) => <li key={index} data-done={step.done || undefined}>

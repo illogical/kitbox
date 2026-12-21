@@ -6,6 +6,15 @@ export function elapsed(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
+export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+
+// Wall-clock start, and the settle time once the request ends. Display only.
+export function workTimes(work: Work) {
+  const parts = [`Started ${clock(work.startedAt)}`];
+  if (work.outcome && work.endedAt !== undefined) parts.push(`Finished ${clock(work.endedAt)}`);
+  return parts.join(' · ');
+}
+
 const outcomes: Record<WorkOutcome, string> = { done: 'done', failed: 'failed', cancelled: 'cancelled' };
 export const stepCount = (count: number) => `${count} ${count === 1 ? 'step' : 'steps'}`;
 

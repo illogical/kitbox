@@ -28,6 +28,8 @@ interface Call {
   sessionId?: string;
   resumeId?: string;
   attached?: { sessionId: string; subscriptionId: string };
+  // A continued chat that Talk itself created, so Talk may close it on End.
+  ownChat?: boolean;
   turn?: Turn;
   requests: Set<string>;
   ready: boolean;
@@ -85,13 +87,21 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
     active = undefined;
     call.lifetime.abort();
     const { gateway, attached } = call;
-    if (!gateway || !attached) {
+    // A chat Talk created stays "live" in Hermes, and out of its stored list, until Hermes reaps it
+    // minutes later. Close it once the call has no request in flight so it is listed straight away.
+    // A running request is never interrupted: that chat is simply reaped later.
+    const closing = gateway && !attached && call.sessionId && !call.turn
+      ? gateway.request('session.close', { session_id: call.sessionId }) : undefined;
+    if (!gateway || (!attached && !closing)) {
       call.link.abort();
       gateway?.close();
       return;
     }
     // A continued chat is released by its subscription. Closing the socket ends the viewer anyway.
-    const detach = gateway.request('session.detach', { session_id: attached.sessionId, subscription_id: attached.subscriptionId });
+    // A continued chat Talk created is also closed once detached, so it is listed straight away. One
+    // started elsewhere (Hermes Web, CLI) is only detached.
+    const detach = closing ?? gateway.request('session.detach', { session_id: attached!.sessionId, subscription_id: attached!.subscriptionId })
+      .then(() => call.ownChat && !call.turn ? gateway.request('session.close', { session_id: attached!.sessionId }) : undefined);
     void Promise.race([detach, new Promise(resolve => setTimeout(resolve, 3000))]).catch(() => {}).finally(() => {
       call.link.abort();
       gateway.close();
@@ -192,6 +202,8 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       throw new VoiceError('resume_unavailable');
     }
     call.sessionId = resumedId;
+    const info = snapshot.info as { client?: { name?: unknown } | null } | null | undefined;
+    call.ownChat = info?.client?.name === 'kitbox-talk';
     return resumedHistory(snapshot.messages);
   }
   async function start(call: Call, sdp: string) {
