@@ -89,17 +89,20 @@ describe('transcript log', () => {
   });
 });
 
-async function session(sink: TranscriptSink) {
+async function session(sink: TranscriptSink, activity = false) {
   const wire: unknown[] = [];
   const sent: ClientMessage[] = [];
   const channel = Object.assign(new EventTarget(), {
     readyState: 'open', bufferedAmount: 0, send: (raw: string) => wire.push(JSON.parse(raw)), close() {},
   });
-  const peer = Object.assign(new EventTarget(), { createDataChannel: () => channel, getReceivers: () => [], close() {} });
+  const peer = Object.assign(new EventTarget(), { createDataChannel: () => channel, getReceivers: () => [], close() {},
+    addTrack() {}, createOffer: async () => ({ type: 'offer', sdp: 'v=0\r\n' }), setLocalDescription: async () => {},
+    localDescription: { type: 'offer', sdp: 'v=0\r\n' }, iceGatheringState: 'complete' });
   vi.stubGlobal('RTCPeerConnection', function () { return peer; });
-  const voiceSession = new LiveVoiceSession({ stream: {} as MediaStream, context: {} as AudioContext }, 'call',
+  const voiceSession = new LiveVoiceSession({ stream: { getAudioTracks: () => [] } as unknown as MediaStream, context: {} as AudioContext }, 'call',
     message => { sent.push(message); return true; }, () => {}, () => {}, () => {}, undefined, undefined, sink);
   const event = (payload: object) => channel.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(payload) }));
+  await voiceSession.start(new AbortController().signal, undefined, activity);
   event({ type: 'session.started' });
   event({ type: 'input_transcript.added', item: { text: 'SYNTHETIC-MARKER' } });
   event({ type: 'input_transcript.added', item: { text: ' ' } });
@@ -107,6 +110,12 @@ async function session(sink: TranscriptSink) {
   event({ type: 'delegation.created', item: { type: 'delegation', target: 'client', id: 'task' } });
   await vi.advanceTimersByTimeAsync(1600);
   event({ type: 'output_transcript.added', item: { text: 'SYNTHETIC-SPOKEN' } });
+  // Work notes for this request and for another one. The second must never show.
+  const step = (requestId: string, label: string, phase: 'start' | 'end') =>
+    voiceSession.receive({ type: 'live-activity', callId: 'call', requestId, kind: 'tool', label, phase });
+  await step('task', 'SYNTHETIC-STEP', 'start');
+  await step('other-task', 'SYNTHETIC-OTHER', 'start');
+  await step('task', 'SYNTHETIC-STEP', 'end');
   await voiceSession.receive({ type: 'live-notice', callId: 'call', requestId: 'task', notice: 'approval' });
   await voiceSession.receive({ type: 'live-notice', callId: 'call', requestId: 'task', notice: 'resolved' });
   await voiceSession.receive({ type: 'live-result', callId: 'call', requestId: 'task', text: 'SYNTHETIC-REPLY' });
@@ -123,7 +132,7 @@ it('records a live call once without changing what is spoken or delegated', asyn
   const plain = await session(silentSink);
   expect(recorded).toEqual(plain);
   expect(shape(log.store.getState())).toEqual([
-    ['you', 'SYNTHETIC-MARKER question', 'settled'], ['voice', 'SYNTHETIC-SPOKEN', 'settled'],
+    ['you', 'SYNTHETIC-MARKER question', 'settled'], ['work', '', 'settled'], ['voice', 'SYNTHETIC-SPOKEN', 'settled'],
     ['notice', 'Kit needs approval in Hermes Web.', 'settled'], ['kit', 'SYNTHETIC-REPLY', 'settled'],
   ]);
   // Spoken words reach Hermes only through the existing delegation path.
@@ -182,5 +191,88 @@ describe('earlier text from a continued chat', () => {
     controller.receive({ type: 'error', callId: 'id', code: 'resume_unavailable' });
     expect(controller.state.getState()).toMatchObject({ phase: 'idle', error: 'That conversation can’t be continued here. Open it in Hermes Web.' });
     expect(sent.map(message => message.type)).toEqual(['start', 'end', 'start', 'end']);
+  });
+});
+
+describe('work notes in the call text', () => {
+  it('sends identical speech frames and delegation context with activity on and off', async () => {
+    vi.useFakeTimers();
+    const log = new TranscriptLog();
+    const on = await session(log.open(), true);
+    const off = await session(silentSink, false);
+    expect(on.wire).toEqual(off.wire);
+    // Only the opt-in flag on live-start may differ; every other message is identical.
+    expect(on.sent[0]).toEqual({ ...off.sent[0], activity: true });
+    expect(on.sent.slice(1)).toEqual(off.sent.slice(1));
+    expect(on.sent.filter(message => message.type === 'live-delegate')).toHaveLength(1);
+    // Step labels never reach the voice or the delegation context.
+    expect(JSON.stringify([on.wire, on.sent])).not.toMatch(/SYNTHETIC-(STEP|OTHER)/);
+  });
+
+  it('shows one settled row per request with its steps, and ignores steps of another request', async () => {
+    vi.useFakeTimers();
+    const log = new TranscriptLog();
+    await session(log.open(), true);
+    const rows = log.store.getState().rows.filter(row => row.work);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.work).toMatchObject({ requestId: 'task', outcome: 'done', steps: [{ kind: 'tool', label: 'SYNTHETIC-STEP', done: true }] });
+    expect(JSON.stringify(log.store.getState())).not.toContain('SYNTHETIC-OTHER');
+  });
+
+  it('keeps the row, with its times and outcome but no steps, when activity is off', async () => {
+    vi.useFakeTimers();
+    const log = new TranscriptLog();
+    await session(log.open(), false);
+    const work = log.store.getState().rows.find(row => row.work)!.work!;
+    expect(work).toMatchObject({ requestId: 'task', outcome: 'done', steps: [] });
+    expect(work.endedAt).toBeGreaterThanOrEqual(work.startedAt);
+  });
+
+  it('settles as failed or cancelled and then ignores late steps', async () => {
+    const start = (requestId: string) => run({ type: 'work-start', requestId, at: 1000 });
+    for (const outcome of ['failed', 'cancelled'] as const) {
+      let log = start('r');
+      log = reduceTranscript(log, { type: 'work-step', requestId: 'r', kind: 'agent', label: 'Helper agent', phase: 'start' });
+      log = reduceTranscript(log, { type: 'work-settle', requestId: 'r', outcome, at: 73_000 });
+      log = reduceTranscript(log, { type: 'work-step', requestId: 'r', kind: 'tool', label: 'late', phase: 'start' });
+      expect(log.rows).toHaveLength(1);
+      expect(log.rows[0]!.work).toMatchObject({ outcome, endedAt: 73_000, steps: [{ label: 'Helper agent', done: true }] });
+    }
+  });
+
+  it('caps steps at 50, ignores an end with no open step and never adds a second row for a request', () => {
+    let log = run({ type: 'work-start', requestId: 'r', at: 0 }, { type: 'work-start', requestId: 'r', at: 5 });
+    for (let index = 0; index < 70; index++) log = reduceTranscript(log, { type: 'work-step', requestId: 'r', kind: 'tool', label: `s${index}`, phase: 'start' });
+    log = reduceTranscript(log, { type: 'work-step', requestId: 'r', kind: 'tool', label: 'unknown', phase: 'end' });
+    expect(log.rows).toHaveLength(1);
+    expect(log.rows[0]!.work!.steps).toHaveLength(50);
+    expect(log.rows[0]!.work!.steps.every(step => !step.done)).toBe(true);
+  });
+
+  it('never evicts a request that is still running', () => {
+    let log = run({ type: 'work-start', requestId: 'r', at: 0 });
+    for (let i = 0; i <= limits.rows + 5; i++) log = reduceTranscript(log, { type: 'reply', text: `${i}`, at: 0 });
+    expect(log.rows.some(row => row.work?.requestId === 'r')).toBe(true);
+    expect(log.rows.length).toBeLessThanOrEqual(limits.rows);
+  });
+
+  it('drives the call status even when the text log is off, and clears on settle and on End', async () => {
+    vi.useFakeTimers();
+    const log = new TranscriptLog(false);
+    const controller = new CallController(() => true, async () => 'chat', async () => ({ dispose() {} }), () => 'id', log, false);
+    await controller.start('grant');
+    const sink = controller['workSink'](controller['text']!, 'id');
+    expect(controller.state.getState().workStartedAt).toBeUndefined();
+    sink.workStart('r');
+    expect(controller.state.getState().workStartedAt).toBeTypeOf('number');
+    sink.workSettle('r', 'failed');
+    expect(controller.state.getState().workStartedAt).toBeUndefined();
+    expect(log.store.getState().rows).toEqual([]);
+    sink.workStart('r2');
+    controller.end();
+    expect(controller.state.getState().workStartedAt).toBeUndefined();
+    // A sink from the ended call can no longer start the status.
+    sink.workStart('late');
+    expect(controller.state.getState().workStartedAt).toBeUndefined();
   });
 });

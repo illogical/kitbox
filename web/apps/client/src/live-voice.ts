@@ -3,7 +3,7 @@ import { speechLevel } from './level';
 import { silentSink } from './transcript';
 import type { TranscriptSink } from './transcript';
 
-type LiveMessage = Extract<ServerMessage, { type: 'live-answer' | 'live-result' | 'live-notice' }>;
+type LiveMessage = Extract<ServerMessage, { type: 'live-answer' | 'live-result' | 'live-notice' | 'live-activity' }>;
 type CallMedia = { stream: MediaStream; context: AudioContext };
 type Fragment = { speaker: 'user' | 'assistant'; text: string };
 export type VoiceDiagnostic = 'connection' | 'input' | 'request' | 'output';
@@ -72,6 +72,7 @@ export class LiveVoiceSession {
   private sink?: HTMLAudioElement;
   private silentCheck?: ReturnType<typeof setTimeout>;
   private readonly reported = new Set<LiveReport>();
+  private activity = false;
 
   constructor(private readonly media: CallMedia, private readonly callId: string,
     private readonly send: (message: ClientMessage) => boolean,
@@ -180,7 +181,8 @@ export class LiveVoiceSession {
     this.send({ type: 'live-report', callId: this.callId, event });
   }
 
-  async start(signal: AbortSignal, resume?: string) {
+  async start(signal: AbortSignal, resume?: string, activity = false) {
+    this.activity = activity;
     for (const track of this.media.stream.getAudioTracks()) this.peer.addTrack(track, this.media.stream);
     await this.peer.setLocalDescription(await this.peer.createOffer());
     if (this.peer.iceGatheringState !== 'complete') {
@@ -200,7 +202,7 @@ export class LiveVoiceSession {
     }
     signal.throwIfAborted();
     const sdp = this.peer.localDescription?.sdp;
-    if (!sdp || !this.send({ type: 'live-start', callId: this.callId, sdp, progress: true, ...(resume ? { resume } : {}) })) {
+    if (!sdp || !this.send({ type: 'live-start', callId: this.callId, sdp, progress: true, ...(activity ? { activity: true } : {}), ...(resume ? { resume } : {}) })) {
       throw new Error('Voice setup failed');
     }
   }
@@ -272,6 +274,7 @@ export class LiveVoiceSession {
     this.report('request_sent');
     this.diagnostic('request', 'Sending request to Hermes.');
     if (!this.send({ type: 'live-delegate', callId: this.callId, requestId, text, context })) this.lost('Control connection lost.');
+    else this.log.workStart(requestId);
   }
 
   private receiveProvider(raw: string) {
@@ -370,8 +373,14 @@ export class LiveVoiceSession {
       return;
     }
     if (message.requestId !== this.activeId) return;
+    if (message.type === 'live-activity') {
+      // Labels only, and only for the request this call is waiting on.
+      if (this.activity) this.log.workStep(message.requestId, message.kind, message.label, message.phase);
+      return;
+    }
     if (message.type === 'live-result') {
       this.activeId = undefined;
+      this.log.workSettle(message.requestId, 'done');
       this.report('request_completed');
       this.diagnostic('request', 'Hermes completed the request.');
       this.notify('');
@@ -396,6 +405,7 @@ export class LiveVoiceSession {
     if (message.notice === 'resolved') this.log.resolve();
     else this.log.notice(note, message.notice === 'approval' || message.notice === 'clarification');
     if (message.notice === 'cancelled' || message.notice === 'failed') {
+      this.log.workSettle(message.requestId, message.notice);
       this.activeId = undefined;
       this.phase('listening');
     }

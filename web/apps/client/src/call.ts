@@ -2,7 +2,7 @@ import { LiveVoiceSession } from './live-voice';
 import type { ReplyCue, VoiceDiagnostic } from './live-voice';
 import { openMeter } from './level';
 import { TranscriptLog } from './transcript';
-import type { TranscriptSink } from './transcript';
+import type { TranscriptSink, WorkOutcome } from './transcript';
 import { createStore } from 'zustand/vanilla';
 import type { CallPhase, ClientMessage, ServerMessage } from '@kitbox/shared';
 
@@ -15,8 +15,10 @@ interface CallState {
   error: string;
   replyCue: ReplyCue;
   diagnostics: Record<VoiceDiagnostic, string>;
+  // When this call's Hermes request began, while it runs. The request's steps live in the call text.
+  workStartedAt?: number;
 }
-const initial: CallState = { phase: 'idle', input: false, result: '', error: '', replyCue: 'none', diagnostics: {
+const initial: CallState = { phase: 'idle', input: false, result: '', error: '', replyCue: 'none', workStartedAt: undefined, diagnostics: {
   connection: 'Preparing microphone.', input: 'No speech recognized yet.',
   request: 'No request sent to Hermes.', output: 'No output track yet.',
 } };
@@ -57,6 +59,8 @@ export class CallController {
     private readonly identifier: () => string = () =>
       Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''),
     readonly transcript = new TranscriptLog(),
+    // Ask the server for work-note labels. Without them the request is still shown, with its times.
+    private readonly activity = true,
   ) {}
 
   readonly readLevel = () => this.input?.readLevel?.() ?? 0;
@@ -101,8 +105,8 @@ export class CallController {
           if (this.callId === callId) this.state.setState(state => ({
             diagnostics: state.diagnostics[field] === value ? state.diagnostics : { ...state.diagnostics, [field]: value },
           }));
-        }, replyCue => { if (this.callId === callId) this.state.setState({ replyCue }); }, text);
-        await this.live.start(lifetime.signal, resume);
+        }, replyCue => { if (this.callId === callId) this.state.setState({ replyCue }); }, this.workSink(text, callId));
+        await this.live.start(lifetime.signal, resume, this.activity);
       } catch { if (this.callId === callId) this.end('Could not connect GPT-Live. Try again.'); }
       return;
     }
@@ -117,6 +121,20 @@ export class CallController {
     } catch {
       if (this.callId === callId) this.end('Could not start a new conversation. Try again.');
     }
+  }
+
+  // The text log may be off or erased, but the status above Start and End still follows the request.
+  private workSink(text: TranscriptSink, callId: string): TranscriptSink {
+    return { ...text,
+      workStart: requestId => {
+        text.workStart(requestId);
+        if (this.callId === callId) this.state.setState({ workStartedAt: Date.now() });
+      },
+      workSettle: (requestId: string, outcome: WorkOutcome) => {
+        text.workSettle(requestId, outcome);
+        if (this.callId === callId) this.state.setState({ workStartedAt: undefined });
+      },
+    };
   }
 
   end(error = '') {
@@ -178,7 +196,7 @@ export class CallController {
       if (this.resuming) this.text?.history(message.messages);
       return;
     }
-    if (message.type === 'live-answer' || message.type === 'live-result' || message.type === 'live-notice') {
+    if (message.type === 'live-answer' || message.type === 'live-result' || message.type === 'live-notice' || message.type === 'live-activity') {
       void this.live?.receive(message);
       return;
     }

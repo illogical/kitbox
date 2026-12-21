@@ -44,6 +44,8 @@ export const bridgePresenceSchema = z.object({
 });
 export type Presence = z.infer<typeof presenceSchema>;
 export const unavailablePresence: Presence = { state: 'unknown', connection: 'none', tracking: 'unavailable', active: 0, source: 'pending', feed: 'unavailable' };
+export const activityLabelMax = 60;
+export const activityStepLimit = 50;
 export const callPhaseSchema = z.enum(['listening', 'thinking', 'speaking', 'interrupted']);
 export type CallPhase = z.infer<typeof callPhaseSchema>;
 // Coarse browser-side milestones for the server log. They never carry content.
@@ -59,7 +61,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('delegate'), callId: id, requestId: id }).strict(),
   z.object({ type: z.literal('interrupt'), callId: id }).strict(),
   z.object({ type: z.literal('live-start'), callId: id, sdp: z.string().min(1).max(262144),
-    progress: z.literal(true).optional(), resume: conversationHandleSchema.optional() }).strict(),
+    progress: z.literal(true).optional(), activity: z.literal(true).optional(), resume: conversationHandleSchema.optional() }).strict(),
   z.object({ type: z.literal('live-delegate'), callId: id, requestId: id, text: z.string().min(1).max(12000),
     context: z.string().max(12000) }).strict(),
   z.object({ type: z.literal('live-steer'), callId: id, requestId: id, text: z.string().min(1).max(12000) }).strict(),
@@ -79,6 +81,9 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('live-history'), callId: id, messages: z.array(historyMessageSchema).max(20) }).strict(),
   z.object({ type: z.literal('live-result'), callId: id, requestId: id, text: z.string().max(16000) }).strict(),
   z.object({ type: z.literal('live-notice'), callId: id, requestId: id, notice: z.enum(['approval', 'clarification', 'resolved', 'steered', 'steer_failed', 'cancelled', 'failed']) }).strict(),
+  // Work notes for the admitted request: a label and a phase, never arguments, results or reasoning.
+  z.object({ type: z.literal('live-activity'), callId: id, requestId: id, kind: z.enum(['tool', 'agent']),
+    label: z.string().min(1).max(activityLabelMax), phase: z.enum(['start', 'end']) }).strict(),
   z.object({ type: z.literal('presence'), presence: presenceSchema }).strict(),
   z.object({ type: z.literal('phase'), callId: id, phase: callPhaseSchema }).strict(),
   z.object({ type: z.literal('result'), callId: id, requestId: id, text: z.string().max(300) }).strict(),

@@ -10,6 +10,7 @@ import type { ClientMessage, ConversationRow, Presence } from '@kitbox/shared';
 import { CallController } from './call';
 import type { PermissionFixture } from './call';
 import { profileView } from './profile-view';
+import { voiceLabel, workStatus } from './work-view';
 import { TranscriptLog } from './transcript';
 import { ConversationLog } from './components/conversation-log';
 import { ConversationPicker } from './components/conversation-picker';
@@ -18,6 +19,8 @@ import './style.css';
 
 // Build with VITE_KITBOX_CONVERSATION_LOG=0 to stop collecting and showing call text.
 const conversationLog = import.meta.env.VITE_KITBOX_CONVERSATION_LOG !== '0';
+// Build with VITE_KITBOX_WORK_NOTES=0 to stop asking for step labels. The request is still shown with its times.
+const workNotes = import.meta.env.VITE_KITBOX_WORK_NOTES !== '0';
 
 async function createChat(signal: AbortSignal) {
   const response = await fetch('/api/chats', { method: 'POST', cache: 'no-store', signal });
@@ -38,7 +41,7 @@ function useControl() {
       socket.current.send(JSON.stringify(message));
       return true;
     } catch { return false; }
-  }, createChat, undefined, undefined, new TranscriptLog(conversationLog)), []);
+  }, createChat, undefined, undefined, new TranscriptLog(conversationLog), workNotes), []);
   useEffect(() => {
     let disposed = false;
     let retry: ReturnType<typeof setTimeout>;
@@ -127,10 +130,34 @@ function useControl() {
 }
 
 const phases = { idle: '', permission: 'Allow mic', connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted' };
-function Profile({ status, callLabel, setup, micNote, replyGenerated, observedAt }: {
-  status: Presence; callLabel: string; setup: boolean; micNote: string; replyGenerated: boolean; observedAt?: number;
+// Hermes work is its own line, outside the status region, so its clock is never announced.
+// Only the start and the finish are.
+function WorkLine({ startedAt }: { startedAt?: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  const [said, setSaid] = useState('');
+  const was = useRef(false);
+  useEffect(() => {
+    if (startedAt === undefined) return;
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [startedAt]);
+  useEffect(() => {
+    const running = startedAt !== undefined;
+    if (running !== was.current) setSaid(running ? 'Kit started working. You can keep talking.' : 'Kit finished working.');
+    was.current = running;
+  }, [startedAt]);
+  const line = workStatus(startedAt, now);
+  return <>
+    {line && <p className="work-line" data-testid="work-status"><span>{line.work}</span><span>{line.voice}</span></p>}
+    <p className="sr-only" role="status">{said}</p>
+  </>;
+}
+
+function Profile({ status, callLabel, setup, micNote, replyGenerated, observedAt, workStartedAt }: {
+  status: Presence; callLabel: string; setup: boolean; micNote: string; replyGenerated: boolean; observedAt?: number; workStartedAt?: number;
 }) {
-  const { callIsHeadline, headline, phaseDetail, secondaryPresence, metadata } = profileView(status, callLabel, setup, micNote);
+  const { callIsHeadline, headline, phaseDetail, secondaryPresence, metadata } = profileView(status, callLabel, setup, micNote, workStartedAt !== undefined);
   // The timestamp sits outside the status region so each refresh is not announced.
   return <div className="profile">
     <section aria-label="Hermes presence" role="status">
@@ -145,6 +172,7 @@ function Profile({ status, callLabel, setup, micNote, replyGenerated, observedAt
         {metadata && <span>{metadata}</span>}
       </div>
     </section>
+    <WorkLine startedAt={workStartedAt} />
     <p className="observed">{observedLabel(observedAt)}</p>
   </div>;
 }
@@ -185,7 +213,8 @@ function Conversation() {
     </header>
     <div className="stage">
       <Profile status={status} setup={starting || !connected}
-        callLabel={connected ? phases[call.phase] : 'Reconnecting'}
+        callLabel={connected ? voiceLabel(phases[call.phase], call.workStartedAt !== undefined) : 'Reconnecting'}
+        workStartedAt={call.workStartedAt}
         micNote={useMeter && active && !starting && call.input ? (live ? 'Live mic' : 'Local mic') : ''}
         replyGenerated={call.replyCue === 'generated'} observedAt={observedAt} />
       <div className="dial" data-mode={starting ? 'starting' : active ? 'active' : 'idle'}>
@@ -216,7 +245,7 @@ function Conversation() {
       <div><h2 id="continue-title">Continue “{chosen?.title}”?</h2>
         <button aria-label="Close" onClick={() => confirm.current?.close()}><X /></button>
       </div>
-      <p id="continue-note">Kit hears the recent text of this Hermes chat. Requests you make are added to it. Other voice talk is not saved.</p>
+      <p id="continue-note">Kit will read the recent messages from this Hermes chat for context. Requests you make by voice are added to the chat. Anything else you say isn’t saved.</p>
       <Button className="secondary primary" disabled={!chosen || !connected || active} onClick={() => {
         const handle = chosen?.handle;
         confirm.current?.close();

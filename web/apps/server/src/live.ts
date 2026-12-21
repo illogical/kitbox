@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
+import { activityLabelMax, activityStepLimit } from '@kitbox/shared';
 import type { ClientMessage, LiveReport, ServerMessage } from '@kitbox/shared';
 import { createConversationHandles, resumedHistory } from './conversations.js';
 import type { ConversationHandles } from './conversations.js';
@@ -14,6 +15,8 @@ interface Turn {
   early: Frame[];
   controlling: boolean;
   pendingControl?: Extract<ClientMessage, { type: 'live-steer' | 'live-cancel' }>;
+  // Work notes: labels only. `open` maps a step's internal key to its forwarded start.
+  work: { steps: number; open: Map<string, number>; last?: { kind: string; label: string; at: number }; early: Frame[] };
 }
 interface Call {
   socket: WebSocket;
@@ -29,6 +32,7 @@ interface Call {
   requests: Set<string>;
   ready: boolean;
   progress: boolean;
+  activity: boolean;
   stage: VoiceStage;
   startedAt: number;
   logCount: number;
@@ -40,6 +44,21 @@ export type VoiceLog = { component: 'voice'; event: 'started' | 'progress' | 'se
 
 // Talk names itself on the chats it creates, so a viewer can tell where they came from.
 export const talkClient = { name: 'kitbox-talk', kind: 'webapp' } as const;
+
+const activityTypes = new Set(['tool.start', 'tool.complete', 'subagent.start', 'subagent.complete']);
+
+// A label Hermes wrote for the call, else a plain tool name, else a generic phrase. At most 60 characters.
+function activityLabel(kind: 'tool' | 'agent', payload: Frame) {
+  if (kind === 'agent') return 'Helper agent';
+  const labels = payload.labels;
+  const text = Array.isArray(labels) && labels[0] && typeof labels[0] === 'object' ? (labels[0] as Frame).text : undefined;
+  if (typeof text === 'string') {
+    const clean = text.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim();
+    if (clean) return clean.slice(0, activityLabelMax).replace(/[\ud800-\udbff]$/, '');
+  }
+  if (typeof payload.name === 'string' && /^[a-z0-9_.-]{1,64}$/.test(payload.name)) return payload.name.replaceAll('_', ' ');
+  return 'a tool';
+}
 
 export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, message: ServerMessage) => void,
   log: (event: VoiceLog) => void, handles: ConversationHandles = createConversationHandles()) {
@@ -88,6 +107,27 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
   function notice(call: Call, turn: Turn, value: Extract<ServerMessage, { type: 'live-notice' }>['notice']) {
     emit(call, { type: 'live-notice', callId: call.id, requestId: turn.requestId, notice: value });
   }
+  // Only a label, a kind and a phase leave here. Arguments, previews, context, results, summaries,
+  // reasoning and interim text are never read.
+  function activity(call: Call, turn: Turn, frame: Frame, payload: Frame) {
+    const [kind, phase] = ({ 'tool.start': ['tool', 'start'], 'tool.complete': ['tool', 'end'],
+      'subagent.start': ['agent', 'start'], 'subagent.complete': ['agent', 'end'] } as const)[frame.type as string] ?? [];
+    if (!kind || !phase) return;
+    const label = activityLabel(kind, payload);
+    const identity = kind === 'tool' ? payload.tool_id : payload.subagent_id;
+    const key = `${kind}:${typeof identity === 'string' && identity.length <= 120 ? identity : label}`;
+    const work = turn.work;
+    if (phase === 'start') {
+      const now = Date.now();
+      if (work.steps >= activityStepLimit || work.open.has(key)) return;
+      // A burst of the same step collapses into one.
+      if (work.last && work.last.kind === kind && work.last.label === label && now - work.last.at < 500) return;
+      work.steps++;
+      work.last = { kind, label, at: now };
+      work.open.set(key, 1);
+    } else if (!work.open.delete(key)) return;
+    emit(call, { type: 'live-activity', callId: call.id, requestId: turn.requestId, kind, label, phase });
+  }
   function event(call: Call, frame: Frame) {
     if (active !== call || !call.sessionId || frame.session_id !== call.sessionId) return;
     if (frame.type === 'session.replay_gap') return fail(call, new VoiceError('hermes_unavailable'));
@@ -98,6 +138,7 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
     const admissionId = frame.admission_id ?? payload.admission_id;
     if (typeof admissionId !== 'string') return;
     if (!turn.admissionId) {
+      if (call.activity && activityTypes.has(String(frame.type)) && turn.work.early.length < 32) turn.work.early.push(frame);
       // The authority can publish a completion before the submit receipt arrives.
       if (['message.complete', 'approval.request', 'clarify.request', 'approval.settled', 'clarify.settled', 'message.start'].includes(String(frame.type))) {
         if (turn.early.length >= 32) return fail(call, new VoiceError('hermes_unavailable'));
@@ -112,6 +153,12 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       turn.generation = generation;
     }
     switch (frame.type) {
+      case 'tool.start':
+      case 'tool.complete':
+      case 'subagent.start':
+      case 'subagent.complete':
+        if (call.activity) activity(call, turn, frame, payload);
+        break;
       case 'approval.request': notice(call, turn, 'approval'); break;
       case 'clarify.request': notice(call, turn, 'clarification'); break;
       case 'approval.settled':
@@ -201,6 +248,8 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       progress(call, 'request_accepted');
       for (const early of turn.early) event(call, early);
       turn.early = [];
+      for (const early of turn.work.early) event(call, early);
+      turn.work.early = [];
       if (call.turn === turn && turn.pendingControl) {
         const pending = turn.pendingControl;
         turn.pendingControl = undefined;
@@ -250,7 +299,7 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       const resumeId = message.resume === undefined ? undefined : handles.takeChat(message.resume, hermes.profileHome);
       if (message.resume !== undefined && !resumeId) return send(socket, { type: 'error', callId: message.callId, code: 'resume_unavailable' });
       const call: Call = { socket, id: message.callId, lifetime: new AbortController(), link: new AbortController(), requests: new Set(),
-        ready: false, progress: message.progress === true, stage: 'connecting_hermes', startedAt: performance.now(), logCount: 0,
+        ready: false, progress: message.progress === true, activity: message.activity === true, stage: 'connecting_hermes', startedAt: performance.now(), logCount: 0,
         ...(resumeId ? { resumeId } : {}) };
       active = call;
       record(call, 'started');
@@ -271,7 +320,8 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
           text: 'A Hermes request is still in progress. Ask to change or cancel it first.' });
         return;
       }
-      const turn: Turn = { requestId: message.requestId, early: [], controlling: false };
+      const turn: Turn = { requestId: message.requestId, early: [], controlling: false,
+        work: { steps: 0, open: new Map(), early: [] } };
       call.turn = turn;
       call.stage = 'submitting';
       void delegate(call, turn, message.text, message.context);

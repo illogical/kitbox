@@ -38,10 +38,12 @@ function fixture(snapshot: Record<string, unknown> | Error = idleSnapshot, now =
   };
   const handles = createConversationHandles(now);
   const live = createLiveCalls(hermes, (socket, message) => messages.push({ socket, message }), log, handles);
-  const start = () => live.command(first, { type: 'live-start', callId: 'first', sdp: 'v=0\r\nfixture-offer\r\n', progress: true });
+  const start = (activity = false) => live.command(first, { type: 'live-start', callId: 'first', sdp: 'v=0\r\nfixture-offer\r\n', progress: true,
+    ...(activity ? { activity: true as const } : {}) });
+  const emit = (frame: Record<string, unknown>) => event(frame);
   const delegate = () => live.command(first, { type: 'live-delegate', callId: 'first', requestId: 'task',
     text: 'Check the time', context: 'User: Check the time' });
-  const ready = async () => { start(); await expect.poll(() => messages.some(item => item.message.type === 'live-answer')).toBe(true); };
+  const ready = async (activity = false) => { start(activity); await expect.poll(() => messages.some(item => item.message.type === 'live-answer')).toBe(true); };
   const receipt = () => admission.resolve({ admission_id: 'admission', ref: { session_id: 'new-hermes-chat', profile_id: profileHome },
     status: 'started', execution_generation: 2 });
   const finish = (session_id = 'new-hermes-chat', admission_id = 'admission') => event({
@@ -50,7 +52,7 @@ function fixture(snapshot: Record<string, unknown> | Error = idleSnapshot, now =
   const resume = (handle: string) => live.command(first, { type: 'live-start', callId: 'first', sdp: 'v=0\r\nfixture-offer\r\n',
     progress: true, resume: handle });
   const methods = () => request.mock.calls.map(([method]) => method);
-  return { first, other, messages, live, request, close, start, delegate, ready, receipt, finish, hermes, log, handles, resume, methods };
+  return { first, other, messages, live, request, close, start, delegate, ready, receipt, finish, hermes, log, handles, resume, methods, emit };
 }
 
 describe('live voice reservation and canonical delegation', () => {
@@ -247,5 +249,114 @@ describe('continuing a prior chat', () => {
     expect(f.messages).toContainEqual({ socket: f.other, message: { type: 'error', callId: 'other', code: 'busy' } });
     expect(f.handles.takeChat(handle, '/fixture/kit')).toBe('prior-hermes-chat');
     f.live.release(f.first);
+  });
+});
+
+describe('work notes', () => {
+  const hostile = ['SYNTHETIC-ARGS', 'SYNTHETIC-PREVIEW', 'SYNTHETIC-CONTEXT', 'SYNTHETIC-RESULT', 'SYNTHETIC-SUMMARY',
+    'SYNTHETIC-REASONING', 'SYNTHETIC-INTERIM', 'SYNTHETIC-GOAL', 'SYNTHETIC-LABEL-PREVIEW', 'SYNTHETIC-DIFF'];
+  const base = { session_id: 'new-hermes-chat', admission_id: 'admission', execution_generation: 2 };
+  const tool = (type: string, id: string, payload: Record<string, unknown> = {}, frame: Record<string, unknown> = {}) => ({
+    type, ...base, ...frame, payload: { tool_id: id, name: 'search_files', args: { secret: 'SYNTHETIC-ARGS' }, args_text: 'SYNTHETIC-ARGS',
+      preview: 'SYNTHETIC-PREVIEW', context: 'SYNTHETIC-CONTEXT', result: 'SYNTHETIC-RESULT', summary: 'SYNTHETIC-SUMMARY',
+      result_text: 'SYNTHETIC-RESULT', inline_diff: 'SYNTHETIC-DIFF', reasoning: 'SYNTHETIC-REASONING', ...payload },
+  });
+  const activity = (f: ReturnType<typeof fixture>) => f.messages.map(item => item.message).filter(message => message.type === 'live-activity');
+  async function admitted(opts: { activity?: boolean } = {}) {
+    const f = fixture();
+    await f.ready(opts.activity ?? true);
+    f.delegate();
+    f.receipt();
+    await expect.poll(() => f.messages.some(item => item.message.type === 'live-progress' && item.message.stage === 'request_accepted')).toBe(true);
+    return f;
+  }
+
+  it('forwards labels only, never arguments, previews, context, results, reasoning or interim text', async () => {
+    const f = await admitted();
+    f.emit(tool('tool.start', 't1', { labels: [{ kind: 'connector', app: 'Mail', action: 'Search', emoji: 'x', text: 'Search mail', name: 'mail', preview: 'SYNTHETIC-LABEL-PREVIEW' }] }));
+    f.emit(tool('tool.complete', 't1', { labels: [{ text: 'Search mail', preview: 'SYNTHETIC-LABEL-PREVIEW' }] }));
+    f.emit({ type: 'subagent.start', ...base, payload: { goal: 'SYNTHETIC-GOAL', subagent_id: 's1', summary: 'SYNTHETIC-SUMMARY', text: 'SYNTHETIC-INTERIM' } });
+    f.emit({ type: 'subagent.complete', ...base, payload: { goal: 'SYNTHETIC-GOAL', subagent_id: 's1', summary: 'SYNTHETIC-SUMMARY' } });
+    f.emit({ type: 'message.interim', ...base, payload: { text: 'SYNTHETIC-INTERIM' } });
+    f.emit({ type: 'reasoning.delta', ...base, payload: { text: 'SYNTHETIC-REASONING' } });
+    expect(activity(f)).toEqual([
+      { type: 'live-activity', callId: 'first', requestId: 'task', kind: 'tool', label: 'Search mail', phase: 'start' },
+      { type: 'live-activity', callId: 'first', requestId: 'task', kind: 'tool', label: 'Search mail', phase: 'end' },
+      { type: 'live-activity', callId: 'first', requestId: 'task', kind: 'agent', label: 'Helper agent', phase: 'start' },
+      { type: 'live-activity', callId: 'first', requestId: 'task', kind: 'agent', label: 'Helper agent', phase: 'end' },
+    ]);
+    const text = JSON.stringify([f.messages.map(item => item.message), f.log.mock.calls]);
+    for (const marker of hostile) expect(text).not.toContain(marker);
+  });
+
+  it('builds labels from a sanitized tool name or a generic phrase and bounds them to 60 characters', async () => {
+    const f = await admitted();
+    f.emit(tool('tool.start', 'a'));
+    f.emit(tool('tool.start', 'b', { name: 'Bad Name; rm -rf SYNTHETIC-ARGS', labels: [] }));
+    f.emit(tool('tool.start', 'c', { labels: [{ text: ` \u0007\n${'x'.repeat(100)}\u202e` }] }));
+    f.emit(tool('tool.start', 'd', { labels: [{ text: '🌎'.repeat(40) }] }));
+    const labels = activity(f).map(message => message.label);
+    expect(labels.slice(0, 2)).toEqual(['search files', 'a tool']);
+    expect(labels[2]).toBe('x'.repeat(60));
+    expect(labels[3]!.length).toBeLessThanOrEqual(60);
+    expect(labels[3]).not.toMatch(/[\ud800-\udbff]$/);
+    expect(JSON.stringify(labels)).not.toContain('SYNTHETIC-ARGS');
+  });
+
+  it('caps a request at 50 steps and only closes steps it opened', async () => {
+    const f = await admitted();
+    for (let index = 0; index < 80; index++) f.emit(tool('tool.start', `id-${index}`, { name: `tool_${index}` }));
+    for (let index = 0; index < 80; index++) f.emit(tool('tool.complete', `id-${index}`, { name: `tool_${index}` }));
+    f.emit(tool('tool.complete', 'never-started'));
+    const messages = activity(f);
+    expect(messages.filter(message => message.phase === 'start')).toHaveLength(50);
+    expect(messages.filter(message => message.phase === 'end')).toHaveLength(50);
+    expect(messages.at(-1)).toMatchObject({ label: 'tool 49', phase: 'end' });
+  });
+
+  it('coalesces a burst of the same step within 500 ms', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const f = await admitted();
+      f.emit(tool('tool.start', 'one'));
+      f.emit(tool('tool.start', 'two'));
+      vi.advanceTimersByTime(600);
+      f.emit(tool('tool.start', 'three'));
+      f.emit(tool('tool.complete', 'two'));
+      expect(activity(f).map(message => `${message.phase}:${message.label}`)).toEqual(['start:search files', 'start:search files']);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('ignores events from another session, admission or generation', async () => {
+    const f = await admitted();
+    f.emit(tool('tool.start', 'x1', {}, { session_id: 'foreign-chat' }));
+    f.emit(tool('tool.start', 'x2', {}, { admission_id: 'foreign-admission' }));
+    f.emit(tool('tool.start', 'x3', {}, { execution_generation: 9 }));
+    f.emit({ ...tool('tool.start', 'x4'), admission_id: undefined });
+    expect(activity(f)).toEqual([]);
+    f.emit(tool('tool.start', 'ok'));
+    expect(activity(f)).toHaveLength(1);
+  });
+
+  it('replays steps that arrive before the submit receipt, but only for the admitted request', async () => {
+    const f = fixture();
+    await f.ready(true);
+    f.delegate();
+    await expect.poll(() => f.methods()).toContain('prompt.submit');
+    f.emit(tool('tool.start', 'early'));
+    f.emit(tool('tool.start', 'other', {}, { admission_id: 'foreign-admission' }));
+    expect(activity(f)).toEqual([]);
+    f.receipt();
+    await expect.poll(() => activity(f)).toHaveLength(1);
+  });
+
+  it('sends nothing to a client that did not opt in, and stops after the request settles', async () => {
+    const quiet = await admitted({ activity: false });
+    quiet.emit(tool('tool.start', 't1'));
+    expect(activity(quiet)).toEqual([]);
+    const f = await admitted();
+    f.finish();
+    f.emit(tool('tool.start', 'late'));
+    expect(activity(f)).toEqual([]);
   });
 });

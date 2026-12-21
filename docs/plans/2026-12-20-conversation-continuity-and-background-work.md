@@ -1,6 +1,6 @@
 # Talk conversation continuity, work notes and background work
 
-**Status:** Owner decisions and verified feasibility, 2026-12-20. Nothing here is implemented, released or authorized for live access. Each phase needs its own approval for deployment and for any live Hermes read.
+**Status:** Owner decisions and verified feasibility, 2026-12-20. C1–C3 are released; W1–W2 are implemented in source and synthetic fixtures only (not deployed). The rest is not implemented. Nothing here is authorized for live access. Each phase needs its own approval for deployment and for any live Hermes read.
 
 ## Owner decisions
 
@@ -9,6 +9,16 @@
 - **Work notes:** one grouped row per request that updates in place ("Kit is working · 0:42", collapsed steps), settling to "Worked 1:12 · 5 steps".
 - **Prior text on resume:** the panel shows "Earlier in this chat" (about 20 recent Hermes messages), then this call's live text. Messages are read on demand, kept in memory and cleared on End.
 - **No Hermes source changes.** KitBox touches only Hermes configuration (`webapp.public_url`, the observer plugin, the gateway launcher override).
+
+## Owner clarification · 2026-12-20 (live call work view)
+
+The goal of W1–W2 is **one live view, not two threads**. During a call, the transcript should merge what was said with when Hermes was working and when it finished, so the owner can see at a glance that the voice side is ready to talk while Hermes works in the background.
+
+- **Display only.** Activity is shown during the call and is not persisted. It is erased on End like call text. No tool arguments, results, reasoning or full turn text are needed; labels, start and finish times and outcome are enough. Fuller detail is optional and not a goal.
+- **Status clarity.** The status above Start and End does not say that the voice is ready to continue while a Hermes request is still running. W1–W2 must separate the two states, for example voice listening while "Kit is working · 0:42". The grouped work row in the transcript is the log of when work began, which steps ran and when it finished, failed or was cancelled.
+- **Living log.** The transcript behaves like a VS Code agent log: rows appear as actions happen, stay after they finish, and the log keeps scrolling as it does now. When work settles, the row stays behind with a short outcome line (duration, step count and a brief completion message built from what Hermes returned). Hermes's full reply remains its own Kit row.
+- **Mid-work speech (open questions to settle with the owner).** Today anything said while a request runs reaches only the voice model, unless it begins with a steer word ("actually", "instead", "also", "wait", "use", "change", "make that", "correction", "no") or is an exact cancel phrase. A new delegation gets "still working" and is dropped. The work view should make this visible, and B should decide whether a later refinement is queued as a follow-up instead of dropped.
+- **Constraints.** Hermes emits `tool.start/complete`, `subagent.start/complete` and `status.update` only for the admitted request, and only labels may cross to the client (see W1). Summaries and reasoning are not streamed as live text. Talk allows one Hermes request per call, so a second request gets "still working" until the first settles. Coverage metadata stays out of every interface, and activity never travels through presence, logs or storage. Live behavior of these events is unverified until the owner's call.
 
 ## Verified Hermes surface
 
@@ -70,10 +80,19 @@ Add opt-in `activity: true` on `live-start`, like `progress`. Map `tool.start/co
 
 Add a transcript row source `work`: one row per request with steps, start and end. Elapsed time is a component-local timer. Announce only start and finish. Prove speech frames and delegation context are identical with activity on and off, extending `transcript.test.ts`.
 
+### Later · Long-running work after the call ends (needs its own planning)
+
+Owner concern, 2026-12-20: a long Hermes task should not require leaving a voice session open. The owner may end the call while work is still active in that Hermes chat and still wants the result. Candidate direction, not a decision: owner-only notifications in the web app (and possibly the installed client) that bring attention to a chat whose work finished or needs approval after the call ended. Open questions: how Talk learns of completion with no call open (a presence-style signal versus a chat-level poll), how the owner returns to that chat (resume from the Conversations list), what may be shown without exposing chat content (titles stay on the owner-authenticated Talk path), retention, and whether End should keep or cancel running work (End currently leaves submitted work running). Plan this separately after W1–W2 and B step 1; do not imply durability until proven.
+
+Owner direction, same day: a central view may eventually belong on the **main Talk page** (around Start/End), not inside a call. While Hermes is busy, show what is being worked on and any queued requests, each with **Discard**, so ending a call that leaves work or queued requests running stays transparent and controllable. Constraints: this detail must travel on the owner-authenticated Talk path, never through presence (AGENTS.md). Whether Talk can read and cancel another chat's queue (resume `pending` / `prompts`, `prompt.cancel` by admission) without taking over the chat is unverified.
+
+**Owner decision on order, 2026-12-20:** future, not next. Requests from several voice sessions create several work streams (each fresh call is its own Hermes chat, and chats run in parallel), so design for that. Build the queue **per conversation first** (B step 2), and only after it works well consider a central dashboard of every running chat and its queue.
+
 ### B · Background work (after C and W)
 
 1. Investigate the call that ended as `lost` about three minutes into a Hermes wait (recorded in the handoff). Long tasks are that case, and work notes will help.
 2. Compare allowing a queued second admission (a turn map keyed by request, targeted steering and cancellation, Hermes queue semantics) with Hermes's own sub-agents (already visible through W1) and a separate session. Choose the smallest design that keeps voice responsive.
+   - **Owner request, 2026-12-20: visible, cancellable queue (like VS Code).** A request made while Hermes works should be queued, not dropped. Each queued request appears in the call log with its own **Cancel**, and a change of intent can replace a queued request. Hermes already supports this: a second `prompt.submit` returns `queued`, `prompt.cancel` targets one admission even while queued, and `prompt.steer_queued` / `prompt.replace_queued` exist. Decide what End does to queued requests (they would keep running today), and never let the voice model claim a change it did not send.
 3. Keep the existing questions: task ownership and correlation, result timing, ambiguity prompts, interruption of speech without cancelling work, retention limits, privacy and what happens when a call ends. Do not imply durability unless proven.
 
 Speaking while Kit works reaches only the voice model today. Only a cancel phrase cancels, and a new task gets "still working". Work notes should make this visible.
@@ -123,7 +142,8 @@ For a fresh session. Read [AGENTS.md](../../AGENTS.md), the [handoff](handoffs/C
 1. **Contracts.** Opt-in `activity: true` on `live-start`. Add server `live-activity {callId, requestId, kind: 'tool'|'agent', label ≤ 60, phase: 'start'|'end'}`.
 2. **Server (`live.ts` `event()`).** After the existing admission and generation guard, map `tool.start`, `tool.complete`, `subagent.start` and `subagent.complete`. Take the label from `labels[0].text`, else a tool name matching `[a-z0-9_.-]{1,64}`, else "a tool". Drop arguments, preview, context, results, reasoning and `message.interim`. Cap 50 steps per request and coalesce repeats within 500 ms. Send only to clients that opted in.
 3. **Client.** Add transcript source `work`: one row per request, steps appended in place, settled on result, notice, cancel or failure. Elapsed time is a component timer while the row is open. Announce start and finish only. Render "Kit is working · m:ss" with collapsed steps, then "Worked m:ss · N steps".
-4. **Tests.** Payloads with hostile arguments never surface. Steps are capped. Rows from another admission are ignored. Speech frames and delegation context are identical with activity on and off. Browser shows the grouped row and keeps End reachable.
+4. **Status and outcome (owner refinement).** The status above Start and End must show voice readiness and Hermes work separately, so it is clear the voice can keep talking while a request runs (for example the call phase plus "Kit is working · 0:42"). Status wording lives in `web/apps/client/src/profile-view.ts` and `packages/shared/src/presence-labels.ts`; keep call state distinct from profile presence and never add coverage wording. When the work row settles it stays in the log with a short outcome line (elapsed time, step count, and done, failed or cancelled); Hermes's reply remains its own Kit row. Keep the existing scrolling behavior of the call text.
+5. **Tests.** Payloads with hostile arguments never surface. Steps are capped. Rows from another admission are ignored. Speech frames and delegation context are identical with activity on and off. Browser shows the grouped row and keeps End reachable.
 
 ### Gates
 

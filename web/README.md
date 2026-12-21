@@ -113,6 +113,16 @@ Talk and the Raycast extension take their presence words from [packages/shared/s
 
 During a call, **Show Conversation** opens the text of that call: recognized speech, generated voice words, Kit's written replies and notices. It starts collapsed, lives only in the page's memory and is erased when the call ends. It is never written to storage, logs or presence. Simulation fills it with synthetic rows when you delegate a fixture task. To release without it, build with `VITE_KITBOX_CONVERSATION_LOG=0`.
 
+## Work notes
+
+During a call, Hermes work reads like an agent log in the call text. Each Hermes request gets one grouped row: **Kit is working · m:ss** with collapsed steps while it runs, then a short outcome line that stays in the log, such as **Worked 1:12 · 5 steps · done** (or failed or cancelled). Hermes's reply stays its own Kit row. The status above Start and End shows the voice and the work separately: the call state ("Listening") as the headline and a line below it, "Kit is working · 0:42 · You can keep talking." The line sits outside the live region, so only the start and the finish are announced. Talk still allows one request per call, so a second request gets "still working".
+
+- Display only. Nothing is persisted, and the row and status are erased on End. A request's start and finish times come from the browser clock.
+- `live-start` carries opt-in `activity: true`. For the admitted request only (session, admission and generation as for results) the server maps `tool.start/complete` and `subagent.start/complete` to `live-activity {requestId, kind, label, phase}`. The label is Hermes's `labels[0].text`, else a plain tool name matching `[a-z0-9_.-]{1,64}`, else "a tool", and "Helper agent" for sub-agents. Labels are stripped of control characters and cut to 60 characters. Arguments, previews, context, results, summaries, reasoning and `message.interim` are never read. At most 50 steps per request; repeats of the same step within 500 ms collapse. Events that arrive before the submit receipt are held (up to 32) and replayed for the matching admission only.
+- Without `activity` (build with `VITE_KITBOX_WORK_NOTES=0`) the row and status still show times and the outcome, without steps. Speech frames and delegation context are identical either way, tested in [transcript.test.ts](apps/client/src/transcript.test.ts).
+- While the request runs, the voice label "Thinking" reads "Listening", because the voice is not waiting on Hermes. The wording lives in [work-view.ts](apps/client/src/work-view.ts) and [profile-view.ts](apps/client/src/profile-view.ts). Activity never travels through presence, logs, storage or URLs, and no coverage wording appears.
+- Live behavior of these Hermes events is unverified until the owner's call.
+
 ## Conversations
 
 While idle, **Conversations** opens the shared panel slot (right column at 900 px and wider, bottom sheet below) with local Hermes chats, most recent first: title, then last activity in gray, a **Talk** tag where Hermes reports Talk's client label, and **In use** (disabled) while a chat is running. Choosing one asks for confirmation; **Continue by voice** then starts a call in that chat. **New conversation** stays a fresh chat.
@@ -122,6 +132,26 @@ While idle, **Conversations** opens the shared panel slot (right column at 900 p
 - `live-start` with `resume` runs `session.resume`. A running chat, pending work, open prompts, not-found or refused chats end the call with `resume_unavailable` ("That conversation can't be continued here. Open it in Hermes Web."). Talk never falls back to a new chat or restarts on its own. The voice model gets Hermes desktop's history shape: user and assistant text only, newest 24 messages, 6,000 characters, 1,200 each. Tool rows are skipped. The client gets `live-history` (at most 20 messages of 4,000 characters), shown as "Earlier in this chat · from Hermes" above "This call" in the call text and erased on End. End sends `session.detach` with the snapshot's `subscription_id`.
 - A fresh call creates its Hermes chat on the first delegated request, with `client: {name: 'kitbox-talk', kind: 'webapp'}`, so a call with no request leaves no empty chat. Hermes saves voice talk only when it is delegated, so the panel says other voice talk is not saved.
 - Simulation serves 24 synthetic chats (one running, one untitled) and continues them through the fixture `start` message with `resume`.
+
+## How the voice and Hermes work together
+
+A call runs two models side by side. GPT-Live talks with you. Hermes does the work in the real chat. They run at the same time, and talking with GPT-Live never pauses Hermes. Talk allows one Hermes request per call at a time.
+
+While a request is running, Talk checks each thing you say ([`finishUtterance`](apps/client/src/live-voice.ts)):
+
+| You say | What happens |
+| --- | --- |
+| An exact cancel phrase ("cancel", "stop that") | The running request is cancelled. |
+| Something starting with a steer word: "actually", "instead", "also", "wait", "use", "change", "make that", "correction", "no" | Hermes receives it as steering for the running request. The work does not pause; Hermes applies the correction when it can. |
+| Anything else | Only GPT-Live responds. If it tries to hand Hermes a new request, Kit says it is still working and the new request is dropped. |
+
+**Example.** You brainstorm, then ask Kit to save the ideas as a note in your Obsidian vault, which takes about 30 seconds. While Hermes writes, you keep talking. Your new ideas go to GPT-Live only. They are not added to the note and not saved in the Hermes chat. GPT-Live includes up to 12,000 characters of recent talk with your next request, so a later "update the note with what we just discussed" can pick them up. To add an idea to the note being written, start with "Also add…" or "Actually include…". The result is read out at the next pause, not over you.
+
+**Known gaps.** Steering is chosen by the first word, so "Also, about lunch…" steers the running work and a real refinement without a steer word does not. Requests made during work are dropped rather than queued. Hermes can queue a second request; the [background work plan](../docs/plans/2026-12-20-conversation-continuity-and-background-work.md) covers both.
+
+**Ending a call during work.** End does not cancel a running request. It releases the voice and closes Talk's connection to Hermes; the work continues in the Hermes chat and its reply is saved there. To see it, open the chat in Hermes Web or continue it from **Conversations** once it no longer shows **In use**. Profile presence still shows Working, then a brief completion cue or a retained failure notice, but without naming the chat. Telling you which chat finished is planned separately (see the plan's "Later" section). Whether Hermes always completes a turn after the gateway socket closes has not been verified live.
+
+**Several chats at once.** Each **New conversation** gets its own Hermes chat, so work started in a later call runs in parallel with work left running from an earlier one. It does not wait for it. Hermes queues requests only within one chat, and Talk cannot add to a busy chat: **Continue** refuses a chat marked **In use**. Today nothing is queued anywhere through Talk. Profile presence counts active work but never names chats. Parallel runs of two Talk-started chats have not been verified live.
 
 ## Hermes live voice
 

@@ -1,9 +1,14 @@
 // The text of the current call, for display only. It lives in memory, is erased when
 // the call ends and never feeds delegation context, presence, diagnostics or storage.
 import { createStore } from 'zustand/vanilla';
+import { activityLabelMax, activityStepLimit } from '@kitbox/shared';
 import type { HistoryMessage } from '@kitbox/shared';
 
-export type RowSource = 'you' | 'voice' | 'kit' | 'notice';
+export type RowSource = 'you' | 'voice' | 'kit' | 'notice' | 'work';
+export type WorkOutcome = 'done' | 'failed' | 'cancelled';
+// One Hermes request: when it began, the labelled steps it ran and how it ended. Display only.
+export interface WorkStep { kind: 'tool' | 'agent'; label: string; done: boolean }
+export interface Work { requestId: string; startedAt: number; endedAt?: number; outcome?: WorkOutcome; steps: WorkStep[] }
 export type RowState = 'growing' | 'settled' | 'interrupted' | 'unavailable';
 export interface Row {
   key: number;
@@ -14,6 +19,7 @@ export interface Row {
   clipped?: boolean;
   // A notice still waiting on the owner in Hermes Web, or one they have answered.
   attention?: 'pending' | 'resolved';
+  work?: Work;
 }
 // earlier: recent text of a continued Hermes chat, read on demand and shown before this call's rows.
 export interface Transcript { rows: Row[]; trimmed: boolean; nextKey: number; earlier: HistoryMessage[] }
@@ -31,7 +37,10 @@ export type TranscriptEvent =
   | { type: 'settle'; source?: 'you' | 'voice' }
   | { type: 'interrupt' }
   | { type: 'resolve' }
-  | { type: 'history'; messages: readonly HistoryMessage[] };
+  | { type: 'history'; messages: readonly HistoryMessage[] }
+  | { type: 'work-start'; requestId: string; at: number }
+  | { type: 'work-step'; requestId: string; kind: WorkStep['kind']; label: string; phase: 'start' | 'end' }
+  | { type: 'work-settle'; requestId: string; outcome: WorkOutcome; at: number };
 
 // Never split a surrogate pair when cutting.
 function clip(text: string, units: number) {
@@ -45,7 +54,7 @@ function bounded(state: Transcript): Transcript {
   let total = rows.reduce((sum, row) => sum + row.text.length, 0);
   let trimmed = state.trimmed;
   while (rows.length > 1 && (rows.length > limits.rows || total > limits.totalUnits)) {
-    const complete = rows.findIndex(row => row.state !== 'growing');
+    const complete = rows.findIndex(row => row.state !== 'growing' && (!row.work || row.work.outcome));
     const index = complete < 0 ? 0 : complete;
     total -= rows[index]!.text.length;
     rows = rows.toSpliced(index, 1);
@@ -94,6 +103,32 @@ export function reduceTranscript(state: Transcript, event: TranscriptEvent): Tra
     }
     case 'resolve':
       return { ...state, rows: state.rows.map(row => row.attention === 'pending' ? { ...row, attention: 'resolved' as const } : row) };
+    case 'work-start':
+      if (state.rows.some(row => row.work?.requestId === event.requestId)) return state;
+      return add(state, { source: 'work', text: '', state: 'settled', at: event.at, work: { requestId: event.requestId, startedAt: event.at, steps: [] } });
+    case 'work-step': {
+      const index = state.rows.findLastIndex(row => row.work?.requestId === event.requestId && !row.work.outcome);
+      if (index < 0) return state;
+      const work = state.rows[index]!.work!;
+      const label = clip(event.label, activityLabelMax);
+      let steps = work.steps;
+      if (event.phase === 'start') {
+        if (steps.length >= activityStepLimit) return state;
+        steps = [...steps, { kind: event.kind, label, done: false }];
+      } else {
+        const open = steps.findLastIndex(step => !step.done && step.kind === event.kind && step.label === label);
+        if (open < 0) return state;
+        steps = steps.with(open, { ...steps[open]!, done: true });
+      }
+      return { ...state, rows: state.rows.with(index, { ...state.rows[index]!, work: { ...work, steps } }) };
+    }
+    case 'work-settle': {
+      const index = state.rows.findLastIndex(row => row.work?.requestId === event.requestId && !row.work.outcome);
+      if (index < 0) return state;
+      const work = state.rows[index]!.work!;
+      const settled: Work = { ...work, outcome: event.outcome, endedAt: event.at, steps: work.steps.map(step => ({ ...step, done: true })) };
+      return { ...state, rows: state.rows.with(index, { ...state.rows[index]!, work: settled, at: event.at }) };
+    }
     case 'history':
       // Set once per call; a repeat cannot replace or grow it.
       if (state.earlier.length || !event.messages.length) return state;
@@ -109,10 +144,14 @@ export interface TranscriptSink {
   notice(text: string, attention?: boolean): void;
   resolve(): void;
   history(messages: readonly HistoryMessage[]): void;
+  workStart(requestId: string): void;
+  workStep(requestId: string, kind: WorkStep['kind'], label: string, phase: 'start' | 'end'): void;
+  workSettle(requestId: string, outcome: WorkOutcome): void;
 }
 
 export const silentSink: TranscriptSink = {
   fragment() {}, settle() {}, interrupt() {}, reply() {}, notice() {}, resolve() {}, history() {},
+  workStart() {}, workStep() {}, workSettle() {},
 };
 
 export class TranscriptLog {
@@ -153,6 +192,9 @@ export class TranscriptLog {
       notice: (text, attention = false) => apply({ type: 'notice', text, at: Date.now(), attention }),
       resolve: () => apply({ type: 'resolve' }),
       history: messages => apply({ type: 'history', messages }),
+      workStart: requestId => apply({ type: 'work-start', requestId, at: Date.now() }),
+      workStep: (requestId, kind, label, phase) => apply({ type: 'work-step', requestId, kind, label, phase }),
+      workSettle: (requestId, outcome) => apply({ type: 'work-settle', requestId, outcome, at: Date.now() }),
     };
   }
 

@@ -89,6 +89,14 @@ i {
 .profile .meta { min-height: 1.5em; flex-wrap: wrap; }
 .meta { font-size: .93rem; color: var(--muted); gap: 0 12px; }
 .observed { min-height: 1.4em; margin-top: 4px; font-size: .75rem; color: #7f9199; }
+.profile { position: relative; }
+/* Hermes work sits in the gap under the profile, so starting or finishing it never moves End. */
+.work-line {
+  position: absolute; inset: 100% 0 auto; margin-top: 6px;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px;
+  font-size: .85rem; color: var(--mint);
+}
+.work-line span:last-child { color: var(--muted); }
 .dial {
   transition: --tone .55s ease;
   --size: clamp(136px, min(47vw, 25svh), 235px);
@@ -262,6 +270,13 @@ main[data-log="open"] .dial { --size: clamp(76px, 13svh, 130px); }
 main[data-log="open"] .log { flex: 1; }
 main[data-log="open"] .log-toggle { position: static; translate: none; align-self: center; margin-bottom: 10px; }
 main[data-log="open"] .call-notices { margin-top: 40px; }
+main[data-log="open"] .work-line { position: static; margin-top: 8px; }
+.log li[data-source="work"] p { color: var(--mint); }
+.log li[data-source="work"][data-outcome="failed"] p, .log li[data-source="work"][data-outcome="cancelled"] p { color: #ffc09e; }
+.log li[data-source="work"][data-outcome="done"] p { color: var(--muted); }
+.log li[data-source="work"] summary { font-size: .8rem; color: #8b9da5; cursor: pointer; padding: 4px 0; min-height: 24px; }
+.log li[data-source="work"] details ol { padding-left: 4px; }
+.log li[data-source="work"] details li { padding: 2px 0; border: 0; font-size: .82rem; color: #a9b8bf; overflow-wrap: anywhere; }
 @media (min-width: 900px) {
   main[data-log="open"] { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) minmax(320px, 420px); }
   main[data-log="open"] header { grid-column: 1; }
