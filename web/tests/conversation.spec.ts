@@ -47,7 +47,7 @@ test('delegated result, interruption, hangup and independent presence', async ({
   await expect(page.getByText('Working', { exact: true })).toBeVisible();
   await expect(page.getByText('Speaking')).toBeVisible();
   await settings.click();
-  await expect(page.getByText('Fixture task completed in the new chat.')).toBeVisible();
+  await expect(page.getByRole('dialog').getByText('Fixture task completed in the new chat.')).toBeVisible();
   await page.getByRole('button', { name: 'Interrupt speech' }).click();
   await expect(page.getByText('Interrupted', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'End conversation' }).click();
@@ -63,7 +63,7 @@ test('denied and late permission', async ({ page }) => {
     await page.getByRole('button', { name: 'New conversation' }).click();
     if (fixture === 'deny') await expect(page.getByRole('alert')).toContainText('permission denied');
   }
-  await expect(page.locator('.headline')).toHaveText('Allow mic');
+  await expect(page.locator('#phase')).toHaveText('Allow mic');
   await page.getByRole('button', { name: 'Cancel setup' }).click();
   await page.waitForTimeout(2000);
   await expect(page.getByText('Mic off')).toBeHidden();
@@ -174,8 +174,8 @@ test('local meter follows synthetic sound only after start and releases the trac
     } });
   });
   await page.getByRole('button', { name: 'New conversation' }).click();
-  await expect(page.locator('.headline')).toHaveText('Listening');
-  await expect(page.getByText('Local mic', { exact: true })).toBeVisible();
+  await expect(page.locator('#phase')).toHaveText('Listening');
+  await expect(page.getByText('Local mic', { exact: true })).toHaveCount(0);
   const frame = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL());
   await page.waitForTimeout(1700);
   const silence = await frame();
@@ -218,6 +218,7 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   const start = page.getByRole('button', { name: 'New conversation' });
   const stop = page.getByRole('button', { name: 'End conversation' });
   const headline = page.locator('.headline');
+  const voice = page.locator('#phase');
   const wave = page.locator('canvas');
   await expect(start).toBeEnabled();
   await expect(headline).toHaveText('Standing by');
@@ -278,7 +279,9 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   const cancelSetup = page.getByRole('button', { name: 'Cancel setup' });
   await expect(cancelSetup).toBeVisible();
   await expect(cancelSetup).toHaveAccessibleDescription('Connecting');
-  await expect(headline).toHaveText('Connecting');
+  // The voice speaks for itself under the button; the area above stays Hermes.
+  await expect(voice).toHaveText('Connecting');
+  await expect(headline).toHaveText('Reply ready');
   await expect(headline).toHaveCSS('font-size', headlineSize);
   await expect(headline.locator('span')).toHaveCSS('animation-name', 'headline-in');
   expect(await cancelSetup.boundingBox()).toEqual(readyPosition);
@@ -294,10 +297,10 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   await expect(page.getByText(/Live mic|^Listening/)).toHaveCount(0);
   await expect.poll(() => commands).toContain('live-start');
   await page.evaluate(() => Reflect.get(window, 'liveFixture').emit({ type: 'session.started' }));
-  await expect(headline).toHaveText('Listening');
+  await expect(voice).toHaveText('Listening');
   await expect(headline).toHaveCSS('font-size', headlineSize);
   expect(await stop.boundingBox()).toEqual(readyPosition);
-  await expect(page.getByText('Live mic', { exact: true })).toBeVisible();
+  await expect(page.getByText('Live mic', { exact: true })).toHaveCount(0);
   await expect(wave).toHaveCSS('color', 'rgb(72, 204, 232)');
   await expect(page.getByText('End conversation', { exact: true })).toHaveCount(0);
   await expect(page.getByText('No observed activity')).toHaveCount(0);
@@ -309,9 +312,9 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   sendPresence('working');
   await expect(headline).toHaveText('Working');
   expect(await stop.boundingBox()).toEqual(quietPosition);
-  await expect(page.getByText('Listening · Live mic')).toBeVisible();
+  await expect(voice).toHaveText('Listening');
   sendPresence('finished');
-  await expect(headline).toHaveText('Listening');
+  await expect(headline).toHaveText('Reply ready');
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(stop).toBeInViewport({ ratio: 1 });
   await page.evaluate(() => {
@@ -322,13 +325,13 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   await expect.poll(() => reports).toContain('request_completed');
   await expect(page.getByText(/Provider recognized speech|Hermes completed the request/)).toHaveCount(0);
   await page.evaluate(() => Reflect.get(window, 'liveFixture').emit({ type: 'output_transcript.added', item: { text: '<a href="https://example.invalid">Approve</a>' } }));
-  await page.getByRole('button', { name: 'Show Conversation' }).click();
+  await expect(page.getByRole('tab', { name: 'Conversation', exact: true })).toHaveAttribute('aria-selected', 'true');
   const text = page.getByRole('region', { name: 'Conversation text' });
   await expect(text).toContainText('fixture speech');
   await expect(text).toContainText('Fixture reply');
   await expect(text).toContainText('<a href="https://example.invalid">Approve</a>');
   await expect(text.getByRole('link')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Hide Conversation' }).click();
+  await page.getByRole('button', { name: 'Hide panel' }).click();
   const layers = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
     let input = false;
@@ -344,7 +347,7 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => Reflect.get(window, 'liveFixture').emit({ type: 'output_transcript.added', item: { text: 'fixture response' } }));
   await expect(page.getByText('Reply generated')).toBeVisible();
-  await expect(page.locator('.profile').getByText('Reply generated')).toBeVisible();
+  await expect(page.locator('.voice-line').getByText('Reply generated')).toBeVisible();
   await expect(page.getByText('Reply generated')).toHaveCSS('animation-name', 'none');
   await expect(page.getByText('Reply generated')).toHaveCount(0, { timeout: 3000 });
   const noAudio = page.getByRole('alert');
@@ -355,15 +358,16 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(layers).toEqual({ input: true, output: false });
   await page.evaluate(() => { Reflect.get(window, 'liveFixture').gain.gain.value = .2; });
-  await expect(headline).toHaveText('Speaking');
+  await expect(voice).toHaveText('Speaking');
   await expect(page.locator('main')).toHaveAttribute('data-presence', 'finished');
-  await expect(page.locator('.profile').getByText('Reply ready', { exact: true })).toBeVisible();
+  // This call's own finished request may still hold the headline for up to 20 seconds.
+  await expect(headline).toHaveText(/^(Kit finished|Reply ready)$/);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect.poll(layers).toEqual({ input: true, output: true });
   expect(commands).toEqual(['live-start', 'live-delegate']);
   expect(reports).toEqual(expect.arrayContaining(['session_started', 'speech_recognized', 'output_track', 'audio_detected', 'request_sent', 'request_completed', 'no_audio_after_response']));
   await page.evaluate(() => Reflect.get(window, 'liveFixture').emit({ type: 'input_transcript.added', item: { text: 'fixture interruption' } }));
-  await expect(headline).toHaveText('Interrupted');
+  await expect(voice).toHaveText('Interrupted');
   await expect.poll(layers).toEqual({ input: true, output: false });
   await stop.focus();
   await stop.press('Enter');
@@ -377,16 +381,56 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   })).toEqual({ closed: true, requests: 1, track: 'ended' });
 });
 
-test('conversation text is opt-in, inert, bounded to the call and keeps End reachable', async ({ page }) => {
-  const toggle = page.getByRole('button', { name: 'Show Conversation' });
-  await expect(toggle).toHaveCount(0);
+test('the header toggle opens the panel where it fits, its tabs follow the keyboard and Escape closes it', async ({ page }) => {
+  // 1280 px wide: open on load, on Activity.
+  const hide = page.getByRole('button', { name: 'Hide panel' });
+  await expect(hide).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('tab')).toHaveText(['Activity', 'Conversations']);
+  const activity = page.getByRole('tab', { name: 'Activity' });
+  await expect(activity).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('list', { name: 'Activity log' })).toContainText('Hermes: ');
+  await activity.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Conversations' })).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'Conversations' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('region', { name: 'Conversation list' })).toBeVisible();
+  await page.keyboard.press('Home');
+  await expect(activity).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#side-panel')).toHaveCount(0);
+  const show = page.getByRole('button', { name: 'Show panel' });
+  await expect(show).toBeFocused();
+  await expect(show).toHaveAttribute('aria-expanded', 'false');
+  // There is no panel button at the bottom of the page any more.
+  await expect(page.getByRole('button', { name: /Conversation/ })).toHaveCount(0);
+
+  // Narrow portrait starts closed; the toggle stays in the header.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(show).toHaveAttribute('aria-expanded', 'false');
+  await expect(show).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#side-panel')).toHaveCount(0);
+  // The owner's choice holds across a call, which opens on its text; Activity outlives End.
+  await show.click();
   await page.getByRole('button', { name: 'New conversation' }).click();
-  await expect(page.getByText('Listening')).toBeVisible();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('tab', { name: 'Conversation', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('button', { name: 'End conversation' }).click();
+  await expect(activity).toHaveAttribute('aria-selected', 'true');
+  const lines = page.getByRole('list', { name: 'Activity log' });
+  await expect(lines).toContainText('Voice call started');
+  await expect(lines).toContainText('Voice call ended');
+  await page.getByRole('button', { name: 'Clear' }).click();
+  await expect(lines).toHaveText('No Hermes activity seen in this tab yet.');
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+});
+
+test('call text is inert, bounded to the call and keeps End reachable', async ({ page }) => {
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await expect(page.locator('#phase')).toHaveText('Listening');
+  await expect(page.getByRole('tab', { name: 'Conversation', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'Simulation' }).click();
   await page.getByRole('button', { name: 'Delegate fixture task' }).click();
-  await expect(page.locator('.headline')).toHaveText('Speaking');
-  await toggle.click();
+  await expect(page.locator('#phase')).toHaveText('Speaking');
   const log = page.getByRole('region', { name: 'Conversation text' });
   await expect(log.getByRole('listitem')).toHaveText([
     /You · recognized.*Which fixture tests failed\?/, /Voice · generated.*I’ll check with Kit\./,
@@ -405,20 +449,18 @@ test('conversation text is opt-in, inert, bounded to the call and keeps End reac
   }
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, location.href.includes('fixture')])).toEqual([0, 0, false]);
   await end.press('Enter');
-  await expect(page.locator('.log')).toHaveCount(0);
+  await expect(log).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Activity log' })).not.toContainText(/fixture tests|Fixture task completed/);
   await page.getByRole('button', { name: 'New conversation' }).click();
-  await toggle.click();
   await expect(log).toContainText('Nothing yet.');
 });
 
 const markers = /SYNTHETIC|Morning planning|fixture calendar/;
 
-test('a prior chat continues only after confirmation and shows its earlier text before this call', async ({ page }) => {
+test('a prior chat opens for reading without a call, continues from the big button and is read again after End', async ({ page }) => {
   const posts: string[] = [];
   page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
-  const open = page.getByRole('button', { name: 'Conversations', exact: true });
-  await expect(open).toHaveAttribute('aria-expanded', 'false');
-  await open.click();
+  await page.getByRole('tab', { name: 'Conversations' }).click();
   const list = page.getByRole('region', { name: 'Conversation list' });
   const rows = list.getByRole('listitem');
   await expect(rows).toHaveCount(20);
@@ -431,25 +473,30 @@ test('a prior chat continues only after confirmation and shows its earlier text 
   await expect(rows).toHaveCount(24);
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
 
-  // Keyboard selection asks first; Escape leaves everything as it was.
+  // Opening a chat only reads it: nothing asks first and no call starts.
   await rows.nth(0).getByRole('button').focus();
   await page.keyboard.press('Enter');
-  const confirm = page.getByRole('dialog', { name: 'Continue “Morning planning”?' });
-  await expect(confirm).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(confirm).toBeHidden();
-  await expect(page.getByText('Listening')).toHaveCount(0);
+  const reader = page.getByRole('region', { name: 'Chat text' });
+  await expect(reader).toContainText('SYNTHETIC-HISTORY-MARKER');
+  await expect(page.getByRole('heading', { name: 'Morning planning' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('#phase')).toHaveCount(0);
+  const resume = page.getByRole('button', { name: 'Continue this conversation' });
+  await expect(resume).toHaveAccessibleDescription('Continues “Morning planning”');
+  // Back returns to the whole list, and the button starts a new conversation again.
+  await page.getByRole('button', { name: 'Back to conversations' }).first().click();
+  await expect(rows).toHaveCount(20);
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
 
   await rows.nth(0).getByRole('button').click();
-  await confirm.getByRole('button', { name: 'Continue by voice' }).click();
-  await expect(page.getByText('Listening')).toBeVisible();
-  await expect(list).toHaveCount(0);
-  await page.getByRole('button', { name: 'Show Conversation' }).click();
+  await resume.click();
+  await expect(page.locator('#phase')).toHaveText('Listening');
+  await expect(page.getByRole('tab', { name: 'Conversation', exact: true })).toHaveAttribute('aria-selected', 'true');
   const text = page.getByRole('region', { name: 'Conversation text' });
   await expect(text.getByRole('heading', { name: 'Earlier in this chat · from Hermes' })).toBeVisible();
   await expect(text).toContainText('SYNTHETIC-HISTORY-MARKER');
   await expect(text.getByRole('heading', { name: 'This call' })).toBeVisible();
-  await expect(page.locator('.log-note').first()).toContainText('other voice talk is not');
+  await expect(page.locator('#conversation-log .log-note').first()).toContainText('other voice talk is not');
   await page.getByRole('button', { name: 'Simulation' }).click();
   await page.getByRole('button', { name: 'Delegate fixture task' }).click();
   await expect(text.locator('li:not([data-earlier])')).toHaveCount(4);
@@ -457,11 +504,20 @@ test('a prior chat continues only after confirmation and shows its earlier text 
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, location.href, document.cookie]))
     .toEqual([0, 0, 'http://127.0.0.1:15173/', '']);
   expect(await (await page.request.get('/api/presence')).text()).not.toMatch(markers);
+  await expect(page.getByRole('list', { name: 'Activity log' })).toHaveCount(0);
 
+  // After End the chat stays open, read again from Hermes, with a way back to the list.
   await page.getByRole('button', { name: 'End conversation' }).press('Enter');
-  await expect(page.locator('.log')).toHaveCount(0);
+  await expect(text).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Conversations' })).toHaveAttribute('aria-selected', 'true');
+  await expect(reader).toContainText('SYNTHETIC-HISTORY-MARKER');
+  await expect(resume).toBeEnabled();
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  await expect(page.getByRole('list', { name: 'Activity log' })).not.toContainText(markers);
+  await page.getByRole('tab', { name: 'Conversations' }).click();
+  await page.getByRole('button', { name: 'Back to conversations' }).last().click();
+  await expect(rows).toHaveCount(20);
   await page.getByRole('button', { name: 'New conversation' }).click();
-  await page.getByRole('button', { name: 'Show Conversation' }).click();
   await expect(text).toContainText('Nothing yet.');
   await expect(text).not.toContainText('Earlier in this chat');
   await page.getByRole('button', { name: 'End conversation' }).click();
@@ -474,19 +530,40 @@ test('a refused continuation explains itself and never starts a new chat', async
   await page.route('**/api/conversations', route => route.fulfill({ json: { rows: [
     { handle: 'U'.repeat(22), title: 'Removed fixture chat', lastActiveAt: Date.now() - 60_000, running: false, fromTalk: false },
   ] } }));
-  await page.getByRole('button', { name: 'Conversations', exact: true }).click();
+  // The chat reads, but the server no longer knows it when the call starts.
+  await page.route('**/api/conversations/*', route => route.fulfill({ json: {
+    messages: [{ role: 'you', text: 'Removed fixture question' }], handle: 'V'.repeat(22), continueHandle: 'W'.repeat(22) } }));
+  await page.getByRole('tab', { name: 'Conversations' }).click();
   await page.getByRole('button', { name: /Removed fixture chat/ }).click();
-  await page.getByRole('button', { name: 'Continue by voice' }).click();
+  await page.getByRole('button', { name: 'Continue this conversation' }).click();
   await expect(page.getByRole('alert')).toHaveText('That conversation can’t be continued here. Open it in Hermes Web.');
   await page.waitForTimeout(1000);
-  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
-  await expect(page.getByText('Listening')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^(Continue this conversation|New conversation)$/ })).toBeEnabled();
+  await expect(page.locator('#phase')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Chat text' })).toContainText('Removed fixture question');
   expect(posts).toEqual([]);
+});
+
+test('a chat that is in use or expired explains itself and never starts a call', async ({ page }) => {
+  await page.route('**/api/conversations', route => route.fulfill({ json: { rows: [
+    { handle: 'U'.repeat(22), title: 'Busy fixture chat', lastActiveAt: Date.now() - 60_000, running: false, fromTalk: false },
+  ] } }));
+  let status = 409;
+  await page.route('**/api/conversations/*', route => route.fulfill({ status, json: { error: 'x' } }));
+  await page.getByRole('tab', { name: 'Conversations' }).click();
+  await page.getByRole('button', { name: /Busy fixture chat/ }).click();
+  await expect(page.getByRole('alert')).toContainText('This chat is in use.');
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Back to conversations' }).first().click();
+  status = 410;
+  await page.getByRole('button', { name: /Busy fixture chat/ }).click();
+  await expect(page.getByRole('alert')).toContainText('This list has expired.');
+  await expect(page.locator('#phase')).toHaveCount(0);
 });
 
 test('the list is unavailable without hiding New conversation', async ({ page }) => {
   await page.route('**/api/conversations', route => route.fulfill({ status: 503, json: { error: 'Conversations unavailable' } }));
-  await page.getByRole('button', { name: 'Conversations', exact: true }).click();
+  await page.getByRole('tab', { name: 'Conversations' }).click();
   await expect(page.getByRole('alert')).toHaveText('Conversations are unavailable right now.');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
@@ -508,28 +585,35 @@ async function clearOfPanel(page: import('@playwright/test').Page, control: impo
 
 test('the list and continued call text fit the device matrix without covering End or the call state', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.getByRole('button', { name: 'Conversations', exact: true }).click();
+  await page.getByRole('tab', { name: 'Conversations' }).click();
   await expect(page.getByRole('region', { name: 'Conversation list' }).getByRole('listitem')).toHaveCount(20);
   for (const [width, height] of matrix) {
     await page.setViewportSize({ width, height });
     const label = `idle list at ${width}x${height}`;
     expect(await page.evaluate(() => document.documentElement.scrollWidth), label).toBe(width);
     const panel = await clearOfPanel(page, page.getByRole('button', { name: 'New conversation' }), label);
-    await clearOfPanel(page, page.getByRole('button', { name: 'Hide Conversations' }), label);
+    await clearOfPanel(page, page.getByRole('button', { name: 'Hide panel' }), label);
     if (width >= 900) expect(panel.x, `${label} uses the right column`).toBeGreaterThan(width / 2);
     else expect(panel.width, `${label} uses the bottom sheet`).toBe(width);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: /Morning planning/ }).click();
-  await page.getByRole('button', { name: 'Continue by voice' }).click();
-  await expect(page.getByText('Listening')).toBeVisible();
-  await page.getByRole('button', { name: 'Show Conversation' }).click();
+  for (const [width, height] of matrix) {
+    await page.setViewportSize({ width, height });
+    const label = `open chat at ${width}x${height}`;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), label).toBe(width);
+    await clearOfPanel(page, page.getByRole('button', { name: 'Continue this conversation' }), label);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Continue this conversation' }).click();
+  await expect(page.locator('#phase')).toHaveText('Listening');
   await expect(page.getByRole('heading', { name: 'Earlier in this chat · from Hermes' })).toBeVisible();
   for (const [width, height] of matrix) {
     await page.setViewportSize({ width, height });
     const label = `continued call at ${width}x${height}`;
     expect(await page.evaluate(() => document.documentElement.scrollWidth), label).toBe(width);
     await clearOfPanel(page, page.getByRole('button', { name: 'End conversation' }), label);
-    await clearOfPanel(page, page.locator('.headline'), `${label} call state`);
+    await clearOfPanel(page, page.locator('.headline'), `${label} Hermes state`);
+    await clearOfPanel(page, page.locator('#phase'), `${label} voice state`);
   }
 });

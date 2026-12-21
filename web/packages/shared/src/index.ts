@@ -24,6 +24,13 @@ export const conversationPageSchema = z.object({
 export type ConversationPage = z.infer<typeof conversationPageSchema>;
 export const historyMessageSchema = z.object({ role: z.enum(['you', 'kit']), text: z.string().min(1).max(4000) }).strict();
 export type HistoryMessage = z.infer<typeof historyMessageSchema>;
+// One prior chat opened for reading. handle reads it again; continueHandle starts one call with it, once.
+export const conversationViewSchema = z.object({
+  messages: z.array(historyMessageSchema).max(20),
+  handle: conversationHandleSchema,
+  continueHandle: conversationHandleSchema,
+}).strict();
+export type ConversationView = z.infer<typeof conversationViewSchema>;
 export const presenceSchema = z.object({
   state: z.enum(['unknown', 'standing_by', 'working', 'finished', 'interrupted', 'failed', 'quiet', 'notice', 'initializing']),
   connection: z.enum(['none', 'some', 'all']),

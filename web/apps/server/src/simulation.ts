@@ -3,9 +3,9 @@ import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import type { WebSocket } from 'ws';
 import {
-  clientMessageSchema, chatsSchema, chatSchema, conversationHandleSchema, conversationPageSchema, presenceSchema, serverMessageSchema,
+  clientMessageSchema, chatsSchema, chatSchema, conversationHandleSchema, conversationPageSchema, conversationViewSchema, presenceSchema, serverMessageSchema,
 } from '@kitbox/shared';
-import { ConversationCursorError, createConversationHandles, listConversations } from './conversations.js';
+import { ConversationBusyError, ConversationCursorError, ConversationExpiredError, createConversationHandles, listConversations, readConversation } from './conversations.js';
 import { createLiveCalls } from './live.js';
 import type { HermesVoice } from './hermes.js';
 import { pollPresence, unavailableBridge } from './presence.js';
@@ -189,6 +189,29 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     } catch (error) {
       if (error instanceof ConversationCursorError) return reply.code(410).send({ error: 'List expired' });
       return reply.code(503).send({ error: 'Conversations unavailable' });
+    } finally { listing--; }
+  });
+  // Read one listed chat without a call. The handle stays usable; the reply adds a fresh one to read
+  // again and a single-use one to continue.
+  app.get<{ Params: { handle: string } }>('/api/conversations/:handle', async (request, reply) => {
+    const handle = request.params.handle;
+    if (!conversationHandleSchema.safeParse(handle).success) return reply.code(400).send({ error: 'Invalid conversation' });
+    if (!liveVoice) {
+      const chatId = handles.peekChat(handle, fixtureProfile);
+      const chat = fixtureConversations.find(item => item.chatId === chatId);
+      if (!chat) return reply.code(410).send({ error: 'List expired' });
+      if (chat.running || jobs.has(chat.chatId)) return reply.code(409).send({ error: 'In use' });
+      return conversationViewSchema.parse({ messages: chat.history,
+        handle: handles.chat(chat.chatId, fixtureProfile), continueHandle: handles.chat(chat.chatId, fixtureProfile) });
+    }
+    if (listing >= 2) return reply.code(429).send({ error: 'Busy' });
+    listing++;
+    try {
+      return conversationViewSchema.parse(await readConversation(liveVoice, handles, handle, AbortSignal.timeout(15000)));
+    } catch (error) {
+      if (error instanceof ConversationExpiredError) return reply.code(410).send({ error: 'List expired' });
+      if (error instanceof ConversationBusyError) return reply.code(409).send({ error: 'In use' });
+      return reply.code(503).send({ error: 'Conversation unavailable' });
     } finally { listing--; }
   });
   app.get('/api/presence', async () => presence());

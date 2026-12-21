@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { conversationPageSchema } from '@kitbox/shared';
-import { ConversationCursorError, createConversationHandles, handleLifetimeMs, listConversations, listedRow, maxHandles,
-  resumedHistory } from './conversations.js';
+import { conversationPageSchema, conversationViewSchema } from '@kitbox/shared';
+import { ConversationBusyError, ConversationCursorError, ConversationExpiredError, createConversationHandles, handleLifetimeMs,
+  listConversations, listedRow, maxHandles, readConversation, resumedHistory } from './conversations.js';
 import type { HermesGateway, HermesVoice } from './hermes.js';
 
 const profile = '/fixture/kit';
@@ -128,5 +128,54 @@ describe('resumed history', () => {
     expect(display.at(-1)).toEqual({ role: 'kit', text: 'final answer' });
     expect(JSON.stringify({ voice, display })).not.toContain('SYNTHETIC-TOOL');
     expect(resumedHistory('not a list')).toEqual({ voice: [], display: [] });
+  });
+});
+
+describe('reading a chat without a call', () => {
+  const snapshot = (overrides: Record<string, unknown> = {}) => ({
+    session_id: 'tip-chat', subscription_id: 'sub-1', running: false, pending: [], prompts: [], info: { client: null },
+    messages: [{ role: 'user', content: 'SYNTHETIC-ASK' }, { role: 'tool', content: 'SYNTHETIC-TOOL-ROW' },
+      { role: 'assistant', content: [{ type: 'output_text', text: 'SYNTHETIC-ANSWER' }] }], ...overrides,
+  });
+
+  it('resumes, returns display text only with fresh handles, and always detaches without using up the handle', async () => {
+    const handles = createConversationHandles();
+    const handle = handles.chat('tip-chat', profile);
+    const { hermes, request, close } = hermesWith([snapshot(), {}]);
+    const view = await readConversation(hermes, handles, handle, AbortSignal.timeout(1000));
+    expect(conversationViewSchema.parse(view).messages).toEqual([{ role: 'you', text: 'SYNTHETIC-ASK' }, { role: 'kit', text: 'SYNTHETIC-ANSWER' }]);
+    expect(JSON.stringify(view)).not.toMatch(/tip-chat|sub-1|SYNTHETIC-TOOL-ROW/);
+    expect(new Set([handle, view.handle, view.continueHandle]).size).toBe(3);
+    expect(request.mock.calls).toEqual([['session.resume', { session_id: 'tip-chat' }],
+      ['session.detach', { session_id: 'tip-chat', subscription_id: 'sub-1' }]]);
+    expect(hermes.connect).toHaveBeenCalledWith(expect.anything(), expect.any(Function), expect.any(Function), { voice: false });
+    expect(close).toHaveBeenCalledOnce();
+    // Reading never uses up a handle; each returned one still works for its purpose.
+    expect([handles.peekChat(handle, profile), handles.peekChat(view.handle, profile), handles.takeChat(view.continueHandle, profile)])
+      .toEqual(['tip-chat', 'tip-chat', 'tip-chat']);
+  });
+
+  it('refuses busy chats after detaching, and unknown handles without connecting', async () => {
+    for (const busy of [{ running: true }, { pending: [{}] }, { prompts: [{}] }, { running: undefined }]) {
+      const handles = createConversationHandles();
+      const { hermes, request, close } = hermesWith([snapshot(busy), {}]);
+      await expect(readConversation(hermes, handles, handles.chat('tip-chat', profile), AbortSignal.timeout(1000)))
+        .rejects.toBeInstanceOf(ConversationBusyError);
+      expect(request.mock.calls.at(-1)?.[0]).toBe('session.detach');
+      expect(close).toHaveBeenCalledOnce();
+    }
+    const { hermes } = hermesWith([]);
+    await expect(readConversation(hermes, createConversationHandles(), 'A'.repeat(22), AbortSignal.timeout(1000)))
+      .rejects.toBeInstanceOf(ConversationExpiredError);
+    expect(hermes.connect).not.toHaveBeenCalled();
+  });
+
+  it('closes the connection when the resume itself fails', async () => {
+    const handles = createConversationHandles();
+    const { hermes, request, close } = hermesWith([]);
+    request.mockRejectedValueOnce(new Error('refused'));
+    await expect(readConversation(hermes, handles, handles.chat('tip-chat', profile), AbortSignal.timeout(1000))).rejects.toThrow('refused');
+    expect(request).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
   });
 });

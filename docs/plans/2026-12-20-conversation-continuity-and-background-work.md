@@ -1,20 +1,30 @@
 # Talk conversation continuity, work notes and background work
 
-**Status:** Owner decisions and verified feasibility, 2026-12-20. C1–C3 are released; W1–W2 are implemented in source and synthetic fixtures only (not deployed). The rest is not implemented. Nothing here is authorized for live access. Each phase needs its own approval for deployment and for any live Hermes read.
+**Status:** Owner decisions and verified feasibility, 2026-12-20. C1–C3 and W1–W2 are released. The R1–R3 refinement below is implemented in source and synthetic fixtures only (not deployed). The rest is not implemented. Nothing here is authorized for live access. Each phase needs its own approval for deployment and for any live Hermes read.
 
 ## Owner decisions
 
 - **Which chats are listed:** local Hermes chats, the set Hermes Web's sidebar shows (Talk, Hermes Web, desktop, CLI). Exclude Discord and other messaging lanes, hidden or archived chats and empty chats. Mark Talk-started chats where Hermes reports the client.
-- **Where the list lives:** the side-panel slot already used by call text. While idle, a **Conversations** button opens it: right column at 900 px and wider, bottom sheet below. Each row shows the title, then the last-activity time in gray. **New conversation** stays the primary button.
+- **Where the list lives:** the side-panel slot already used by call text. While idle, a **Conversations** button opens it: right column at 900 px and wider, bottom sheet below. Each row shows the title, then the last-activity time in gray. **New conversation** stays the primary button. *Superseded by R2–R3 below: the list is now a tab, and choosing a chat reads it instead of asking to continue.*
 - **Work notes:** one grouped row per request that updates in place ("Kit is working · 0:42", collapsed steps), settling to "Worked 1:12 · 5 steps".
 - **Prior text on resume:** the panel shows "Earlier in this chat" (about 20 recent Hermes messages), then this call's live text. Messages are read on demand, kept in memory and cleared on End.
 - **No Hermes source changes.** KitBox touches only Hermes configuration (`webapp.public_url`, the observer plugin, the gateway launcher override).
+
+## Owner direction · 2026-12-20 (refinement R1–R3)
+
+After trying W1–W2 live, the owner asked to refine what is shown rather than add features. Decisions:
+
+- **R1 · Hermes above, voice below.** Remove "You can keep talking." and "Live mic". Everything above the button is Hermes: the headline is "Kit is working · 0:05", then "Started at 9:41 PM", then a green accent line kept for extra live detail (current step, tool and helper counts) and problems (amber). The voice state (Listening, Speaking, Interrupted) moves to a line below the button, shown only during a call. On finish: "Kit finished" over "Finished at 9:41 PM · Took 23 seconds" or "Took 2:40 minutes", for at most 20 seconds and replaced by fresh work. Failures and cancellations stay until the next request. All times are Eastern, with no zone printed.
+- **R2 · Side-panel tabs and Activity.** The panel is open by default where it fits and toggled by an icon button at the top right of the header, never a button at the bottom centre. Tabs: Activity | Conversations while idle (opening on Activity), Conversation | Activity during a call. Activity is a terminal-style log of Hermes activity seen in this browser tab, in memory until the tab closes, with Clear. It holds no spoken or chat text. A desktop-only bottom drawer was tabled in favour of the tab, which works at every size.
+- **R3 · Browse without calling.** Choosing a chat opens its transcript in the panel with a back arrow; no confirmation dialog and no auto-start. The big button continues that chat. After End the chat stays open and is read again so its saved text can be reviewed, with a "Back to conversations" button at the end of the text. Work steps are still not persisted, so a chat read later shows conversation text only.
+
+Feasibility (Hermes source `364f6582025`, not live): `session.resume` mounts a chat read-only ("an ended row stays ended until the first admitted turn reopens it"), and its snapshot carries `messages`. Reading a chat is therefore resume, take the messages, then `session.detach`, on a short non-voice connection, exactly as Continue does minus voice. `session.history` exists but needs an attached session, so it adds nothing here. Implementation details are in the [web README](../../web/README.md#conversations). **Still unverified live:** that reading a chat leaves it unchanged and detached (needs an approved read-only check like C0), Eastern times on the owner's devices, and real step labels. The owner's 2026-12-20 screenshot showed a Work row with no steps, so live `tool.*` frames may not be reaching Talk.
 
 ## Owner clarification · 2026-12-20 (live call work view)
 
 The goal of W1–W2 is **one live view, not two threads**. During a call, the transcript should merge what was said with when Hermes was working and when it finished, so the owner can see at a glance that the voice side is ready to talk while Hermes works in the background.
 
-- **Display only.** Activity is shown during the call and is not persisted. It is erased on End like call text. No tool arguments, results, reasoning or full turn text are needed; labels, start and finish times and outcome are enough. Fuller detail is optional and not a goal.
+- **Display only.** Activity is shown during the call and is not persisted. It is erased on End like call text. *R2 refines this: the Activity tab keeps step labels and outcomes in memory until the browser tab closes; call text and the work row are still erased on End.* No tool arguments, results, reasoning or full turn text are needed; labels, start and finish times and outcome are enough. Fuller detail is optional and not a goal.
 - **Status clarity.** The status above Start and End does not say that the voice is ready to continue while a Hermes request is still running. W1–W2 must separate the two states, for example voice listening while "Kit is working · 0:42". The grouped work row in the transcript is the log of when work began, which steps ran and when it finished, failed or was cancelled.
 - **Living log.** The transcript behaves like a VS Code agent log: rows appear as actions happen, stay after they finish, and the log keeps scrolling as it does now. When work settles, the row stays behind with a short outcome line (duration, step count and a brief completion message built from what Hermes returned). Hermes's full reply remains its own Kit row.
 - **Mid-work speech (open questions to settle with the owner).** Today anything said while a request runs reaches only the voice model, unless it begins with a steer word ("actually", "instead", "also", "wait", "use", "change", "make that", "correction", "no") or is an exact cancel phrase. A new delegation gets "still working" and is dropped. The work view should make this visible, and B should decide whether a later refinement is queued as a follow-up instead of dropped.
@@ -106,7 +116,7 @@ Speaking while Kit works reaches only the voice model today. Only a cancel phras
 
 ## Privacy boundary
 
-Chat lists, titles, history and work notes travel only on the owner-authenticated Talk path. Never through presence, the bridge, the panel, Raycast, logs, caches or URLs. Retain nothing beyond the call except the short-lived handle table.
+Chat lists, titles, history and work notes travel only on the owner-authenticated Talk path. Never through presence, the bridge, the panel, Raycast, logs, caches or URLs. Retain nothing beyond the call except the short-lived handle table, the chat open for reading and the Activity log, both held only in the browser tab's memory (owner decision R2–R3, 2026-12-20).
 
 ## Coding handoff
 

@@ -51,7 +51,17 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   border: 1px solid #304047;
   background: #121a20;
 }
-.settings:hover, .secondary:hover { background: #223237; }
+.settings:hover, .secondary:hover, .panel-toggle:hover { background: #223237; }
+.header-actions { display: flex; align-items: center; gap: 10px; }
+/* The panel toggle: a right-column icon from 900 px, a bottom-sheet icon below. */
+.panel-toggle {
+  display: grid; place-items: center; width: 44px; border-radius: 12px;
+  color: #c4d0d6; border: 1px solid #304047; background: #121a20;
+}
+.panel-toggle[aria-expanded="true"] { color: var(--mint); border-color: color-mix(in srgb, var(--mint) 45%, #304047); }
+.panel-toggle svg { width: 20px; height: 20px; }
+.panel-toggle .wide { display: none; }
+@media (min-width: 900px) { .panel-toggle .wide { display: contents; } .panel-toggle .narrow { display: none; } }
 .stage {
   flex: 1;
   display: flex;
@@ -90,13 +100,19 @@ i {
 .meta { font-size: .93rem; color: var(--muted); gap: 0 12px; }
 .observed { min-height: 1.4em; margin: 4px 0 14px; font-size: .75rem; color: #7f9199; }
 .profile { position: relative; }
-/* Hermes work sits in the gap under the profile, so starting or finishing it never moves End. */
-.work-line {
-  position: absolute; inset: 100% 0 auto; margin-top: 6px;
+/* Extra live detail about Hermes work. Its line is kept during a call, so a step never moves End. */
+.accent { min-height: 1.4em; margin-top: 2px; font-size: .88rem; color: var(--mint); overflow-wrap: anywhere; max-width: 46ch; margin-inline: auto; }
+.accent > span { white-space: nowrap; }
+.accent[data-tone="problem"] { color: #ffbc86; }
+.profile[data-own-work="problem"] .headline { color: #ffd2ad; }
+/* The voice, under the button and clear of its rings. It is out of the flow, so it appearing
+   never moves the button. */
+.voice-line {
+  position: absolute; left: 0; right: 0; top: calc(var(--size) + 36px);
   display: flex; flex-wrap: wrap; justify-content: center; gap: 0 12px;
-  font-size: .85rem; color: var(--mint);
+  font-size: .93rem; color: var(--muted);
 }
-.work-line span:last-child { color: var(--muted); }
+.voice-line ~ .call-notices { margin-top: max(calc(var(--size) * .3 + 8px), 70px); }
 .dial {
   transition: --tone .55s ease;
   --size: clamp(136px, min(47vw, 25svh), 235px);
@@ -212,7 +228,7 @@ dialog h2 { font-size: 1.25rem; font-weight: 600; }
 dialog div button { width: 44px; display: grid; place-items: center; }
 dialog p { color: var(--muted); margin: 12px 0 20px; }
 select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 10px; min-height: 44px; background: #28383f; margin-top: 10px; }
-.log-toggle, .log button {
+.log button {
   border: 1px solid #304047;
   border-radius: 24px;
   padding: 0 16px;
@@ -220,7 +236,6 @@ select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 
   color: #c4d0d6;
   background: #121a20;
 }
-.log-toggle { position: absolute; bottom: calc(10px + env(safe-area-inset-bottom)); left: 50%; translate: -50%; white-space: nowrap; z-index: 1; }
 .log {
   display: flex;
   flex-direction: column;
@@ -230,6 +245,28 @@ select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 
   padding: 12px max(16px, env(safe-area-inset-right)) 12px max(16px, env(safe-area-inset-left));
 }
 .log h2 { font-size: 1rem; font-weight: 600; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid #1d282e; margin-bottom: 8px; }
+.log .tabs button[role="tab"] {
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none;
+  padding: 0 12px; font-size: .9rem; font-weight: 600; color: var(--muted);
+}
+.log .tabs button[aria-selected="true"] { color: #f2f7f7; border-bottom-color: var(--mint); }
+.log .tabs button:hover { color: #f2f7f7; }
+.panel-title { margin-bottom: 6px; }
+.panel-body, .panel-section { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
+.panel-bar { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.log .panel-action { flex: none; min-height: 32px; border-radius: 10px; }
+/* Activity reads like a terminal: monospace, dim, newest at the bottom. */
+.terminal {
+  margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: #070b0e; border: 1px solid #1d282e;
+  font: .78rem/1.55 ui-monospace, monospace; color: #a9b8bf;
+}
+.log .terminal li { padding: 0; border: 0; overflow-wrap: anywhere; }
+.terminal time { color: #5f7279; }
+.terminal [data-kind="presence"] span { color: #76cfff; }
+.terminal [data-kind="work"] span, .terminal [data-kind="done"] span { color: var(--mint); }
+.terminal [data-kind="step"] span { color: #c4d0d6; }
+.terminal [data-kind="problem"] span { color: #ffbc86; }
 .log h3 { font: 600 .7rem ui-monospace, monospace; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .log-note, .log small { font-size: .78rem; color: #8b9da5; }
 .log-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -260,17 +297,18 @@ select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 
 .picker-title { overflow-wrap: anywhere; }
 .picker-meta { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: .8rem; color: #8b9da5; }
 .picker-tag { color: var(--muted); border: 1px solid #304047; border-radius: 6px; padding: 0 6px; }
-.secondary.primary { background: var(--mint); color: #0a2724; font-weight: 600; }
+.reader-head { display: flex; align-items: flex-start; gap: 8px; }
+.log .reader-head .back { flex: none; width: 44px; display: grid; place-items: center; padding: 0; border-radius: 12px; }
+.reader-title { overflow-wrap: anywhere; line-height: 1.3; padding-top: 2px; }
 /* Open text takes its own space, so the mic state, End and notices are never covered. */
 main[data-log="open"] { height: 100svh; min-height: 540px; }
 main[data-log="open"] header { margin-top: 12px; }
-main[data-log="open"] .stage { flex: 0 0 auto; gap: 22px; padding: 10px 16px 34px; }
+main[data-log="open"] .stage { flex: 0 0 auto; gap: 22px; padding: 10px 16px 58px; }
 main[data-log="open"] .headline { font-size: clamp(1.6rem, 6vw, 2.4rem); margin: 4px 0; min-height: 0; }
 main[data-log="open"] .dial { --size: clamp(76px, 13svh, 130px); }
 main[data-log="open"] .log { flex: 1; }
-main[data-log="open"] .log-toggle { position: static; translate: none; align-self: center; margin-bottom: 10px; }
 main[data-log="open"] .call-notices { margin-top: 40px; }
-main[data-log="open"] .work-line { position: static; margin-top: 8px; }
+main[data-log="open"] .voice-line { top: calc(var(--size) + 30px); }
 .log li[data-source="work"] p { color: var(--mint); }
 .log li[data-source="work"][data-outcome="failed"] p, .log li[data-source="work"][data-outcome="cancelled"] p { color: #ffc09e; }
 .log li[data-source="work"][data-outcome="done"] p { color: var(--muted); }
@@ -281,7 +319,6 @@ main[data-log="open"] .work-line { position: static; margin-top: 8px; }
   main[data-log="open"] { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) minmax(320px, 420px); }
   main[data-log="open"] header { grid-column: 1; }
   main[data-log="open"] .stage { grid-area: 2 / 1; justify-content: center; }
-  main[data-log="open"] .log-toggle { grid-area: 3 / 1; justify-self: center; }
   main[data-log="open"] .log { grid-area: 1 / 2 / -1 / 3; min-height: 0; border-top: 0; border-left: 1px solid #304047; }
   main[data-log="open"] canvas { width: 100%; left: 0; }
 }
@@ -296,7 +333,7 @@ main[data-log="open"] .work-line { position: static; margin-top: 8px; }
   canvas { width: 100%; left: 0; }
   .stage { padding-bottom: 56px; }
   main[data-log="open"] { height: auto; }
-  main[data-log="open"] .stage { padding-bottom: 8px; }
+  main[data-log="open"] .stage { padding-bottom: 48px; }
   main[data-log="open"] .log { flex: none; height: 300px; }
 }
 @media (prefers-reduced-motion: reduce) {

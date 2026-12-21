@@ -16,19 +16,21 @@ const snapshots: Presence[] = [
 ];
 
 it.each(snapshots)('Talk and Raycast agree on $state, $connection, $feed, $source', presence => {
-  const talk = profileView(presence, '', false, '');
+  const talk = profileView(presence);
   const raycast = formatPresence({ loading: false, observation: { ok: true, presence, receivedAt: now } }, now);
   expect(talk.headline).toBe(raycast.activity);
   expect(talk.metadata.replace(/\d+ observed active( · )?/, '')).toBe(raycast.detail);
   expect(`${talk.headline} ${talk.metadata}`).not.toMatch(/limited|coverage/i);
 });
 
-it('keeps the call phase as headline except while observed work runs', () => {
-  expect(profileView({ ...healthy, state: 'finished', active: 0 }, 'Listening', false, 'Live mic'))
-    .toMatchObject({ headline: 'Listening', secondaryPresence: 'Reply ready', phaseDetail: 'Live mic' });
-  expect(profileView(healthy, 'Listening', false, 'Live mic'))
-    .toMatchObject({ headline: 'Working', secondaryPresence: '', phaseDetail: 'Listening · Live mic' });
-  expect(profileView({ ...healthy, connection: 'none' }, 'Listening', false, '').headline).toBe('Listening');
+it('keeps the area above the button for Hermes; the call phase is never its headline', () => {
+  expect(profileView({ ...healthy, state: 'finished', active: 0 }, true)).toMatchObject({ headline: 'Reply ready', secondaryPresence: '' });
+  expect(profileView(healthy, true)).toMatchObject({ headline: 'Working', metadata: '' });
+  expect(profileView({ ...healthy, active: 2 }, true).metadata).toBe('2 observed active');
+  expect(profileView({ ...healthy, connection: 'none' }, true).headline).toBe('Presence unavailable');
+  // With this call's request as the headline, only a notable profile state is added to the detail line.
+  expect(profileView(healthy, true, true).secondaryPresence).toBe('');
+  expect(profileView({ ...healthy, state: 'notice' }, true, true).secondaryPresence).toBe('Activity ended');
 });
 
 it('dates an observation only when it is not from today', () => {

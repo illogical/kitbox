@@ -10,6 +10,8 @@ The goal is a consistent companion experience across platforms: notice when Kit 
 
 **Talk**, the KitBox web app, provides live voice through Hermes. Each explicit start creates a fresh conversation, with spoken requests able to reach Hermes tools. Profile presence stays independent of the call: Kit can be working elsewhere, and submitted work can continue after hangup. Approvals and clarification remain in Hermes.
 
+> **Voice context limitation:** When GPT-Live hands a request to Hermes, the latest spoken request travels with at most 6,000 characters of recent conversation context. Earlier ideas and constraints can fall out of that window silently, even during the same call. Keep voice discussions focused, ask Hermes to capture important ideas as you go and verify the saved text. For extended brainstorming or complex planning, use Hermes text chat with dictation if preferred. See the [deferred voice delegation context plan](docs/plans/2026-12-20-voice-delegation-context.md).
+
 Microphone access begins with an explicit user action. Ending a call releases local input and playback. Opening the app or checking presence never starts audio. Conversation content travels through the conversation path, never through the presence feed. Host credentials stay on the host, and live access is private and authenticated.
 
 ## Platforms and progress

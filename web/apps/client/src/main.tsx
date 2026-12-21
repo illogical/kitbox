@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
-import { Mic, Square, SlidersHorizontal, X } from 'lucide-react';
+import { Mic, PanelBottomClose, PanelBottomOpen, PanelRightClose, PanelRightOpen, Square, SlidersHorizontal, X } from 'lucide-react';
 import { PresenceWave } from './presence-wave';
-import { chatSchema, displayState, freshnessMs, isObserved, observedLabel, serverMessageSchema, unavailablePresence } from '@kitbox/shared';
+import { activityLabel, chatSchema, displayState, freshnessMs, isObserved, linkDetail, observedLabel, serverMessageSchema, unavailablePresence } from '@kitbox/shared';
 import type { ClientMessage, ConversationRow, Presence } from '@kitbox/shared';
 import { CallController } from './call';
 import type { PermissionFixture } from './call';
 import { profileView } from './profile-view';
-import { voiceLabel, workStatus } from './work-view';
+import { hermesStatus, voiceLabel } from './work-view';
+import type { WorkSummary } from './work-view';
 import { TranscriptLog } from './transcript';
 import { ConversationLog } from './components/conversation-log';
 import { ConversationPicker } from './components/conversation-picker';
+import { ActivityPanel } from './components/activity-panel';
+import { canContinue, ConversationReader, fetchConversation } from './components/conversation-view';
+import type { OpenChat } from './components/conversation-view';
 import { Button } from './components/ui/button';
 import './style.css';
 
@@ -48,15 +53,24 @@ function useControl() {
     let expiry: ReturnType<typeof setTimeout>;
     let heartbeat: ReturnType<typeof setTimeout>;
     let lastPresenceAt = 0;
+    // The Activity log gets a line each time what presence says changes; never coverage.
+    let lastLine = '';
+    function notePresence(presence: Presence) {
+      const line = [activityLabel(displayState(presence)), linkDetail(presence)].filter(Boolean).join(' · ');
+      if (line !== lastLine) controller.activityLog.add('presence', `Hermes: ${line}`);
+      lastLine = line;
+    }
     function clearPresence() {
       clearTimeout(expiry);
       cache.setQueryData<Presence>(['presence'], previous => ({
         ...unavailablePresence, source: previous?.source ?? 'pending',
       }));
+      if (lastLine) notePresence(unavailablePresence);
     }
     function receivePresence(presence: Presence) {
       lastPresenceAt = Date.now();
       cache.setQueryData(['presence'], presence);
+      notePresence(presence);
       if (isObserved(presence)) setObservedAt(lastPresenceAt);
       clearTimeout(expiry);
       expiry = setTimeout(clearPresence, freshnessMs);
@@ -130,51 +144,97 @@ function useControl() {
 }
 
 const phases = { idle: '', permission: 'Allow mic', connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted' };
-// Hermes work is its own line, outside the status region, so its clock is never announced.
-// Only the start and the finish are.
-function WorkLine({ startedAt }: { startedAt?: number }) {
+
+// A one-second clock, only while something is counting.
+function useNow(running: boolean) {
   const [now, setNow] = useState(() => Date.now());
-  const [said, setSaid] = useState('');
-  const was = useRef(false);
   useEffect(() => {
-    if (startedAt === undefined) return;
+    if (!running) return;
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [startedAt]);
-  useEffect(() => {
-    const running = startedAt !== undefined;
-    if (running !== was.current) setSaid(running ? 'Kit started working. You can keep talking.' : 'Kit finished working.');
-    was.current = running;
-  }, [startedAt]);
-  const line = workStatus(startedAt, now);
-  return <>
-    {line && <p className="work-line" data-testid="work-status"><span>{line.work}</span><span>{line.voice}</span></p>}
-    <p className="sr-only" role="status">{said}</p>
-  </>;
+  }, [running]);
+  return now;
 }
 
-function Profile({ status, callLabel, setup, micNote, replyGenerated, observedAt, workStartedAt }: {
-  status: Presence; callLabel: string; setup: boolean; micNote: string; replyGenerated: boolean; observedAt?: number; workStartedAt?: number;
+// Presence lags a moment behind Talk's own result, so only work it reports after this grace
+// period counts as fresh.
+const presenceLagMs = 3000;
+
+// Everything above Start and End is Hermes. This call's request, when there is one, is the headline;
+// otherwise the profile's own state is. The voice has its own line under the button.
+function Profile({ status, inCall, observedAt, work }: {
+  status: Presence; inCall: boolean; observedAt?: number; work?: WorkSummary;
 }) {
-  const { callIsHeadline, headline, phaseDetail, secondaryPresence, metadata } = profileView(status, callLabel, setup, micNote, workStartedAt !== undefined);
-  // The timestamp sits outside the status region so each refresh is not announced.
-  return <div className="profile">
+  const now = useNow(!!work && !work.outcome);
+  // Fresh observed work permanently replaces a finished request's cue.
+  const [superseded, setSuperseded] = useState<string>();
+  const state = displayState(status);
+  if (work?.outcome === 'done' && superseded !== work.requestId && state === 'working' && observedAt !== undefined &&
+      work.endedAt !== undefined && observedAt > work.endedAt + presenceLagMs) setSuperseded(work.requestId);
+  const shown = work && !(work.outcome === 'done' && superseded === work.requestId) ? hermesStatus(work, now) : undefined;
+  const { headline, secondaryPresence, metadata } = profileView(status, inCall, !!shown);
+  const meta = shown ? [shown.detail, secondaryPresence, metadata] : [metadata];
+  // Only the headline's words sit in the status region. The request's clock, start time and steps
+  // stay outside it, so their changes are never announced.
+  return <div className="profile" data-own-work={shown ? shown.tone : undefined}>
     <section aria-label="Hermes presence" role="status">
       <h2><i aria-hidden="true" />{status.source === 'fixture' ? 'Simulated presence' : 'Hermes presence'}</h2>
-      <p className="headline" id={callIsHeadline ? 'phase' : undefined} data-long={headline.length > 14 || undefined}>
+      {shown ? <p className="sr-only">{shown.spoken}</p> : <p className="headline" data-long={headline.length > 14 || undefined}>
         <span key={headline}>{headline}</span>
-      </p>
-      <div className="meta">
-        {phaseDetail && <span id={callIsHeadline ? undefined : 'phase'}>{phaseDetail}</span>}
-        {replyGenerated && <span className="reply-generated">Reply generated</span>}
-        {secondaryPresence && <span>{secondaryPresence}</span>}
-        {metadata && <span>{metadata}</span>}
-      </div>
+      </p>}
+      {!shown && <div className="meta">{metadata && <span>{metadata}</span>}</div>}
     </section>
-    <WorkLine startedAt={workStartedAt} />
+    {shown && <>
+      <p className="headline" data-long="" data-testid="work-headline"><span key={shown.spoken}>{shown.headline}</span></p>
+      <div className="meta" data-testid="work-detail">{meta.filter(Boolean).map(text => <span key={text}>{text}</span>)}</div>
+    </>}
+    {/* Always kept in place, so a call starting or a step appearing never moves the button. */}
+    {<p className="accent" data-tone={shown?.tone} data-testid="work-accent">
+      {shown?.accent.map((part, index) => <span key={index}>{index > 0 && ' · '}{part}</span>)}
+    </p>}
     <p className="observed">{observedLabel(observedAt)}</p>
   </div>;
+}
+
+// The voice, under the button: only while a call is open or the control link is down.
+function VoiceLine({ label, replyGenerated }: { label: string; replyGenerated: boolean }) {
+  if (!label) return null;
+  return <p className="voice-line" id="phase">
+    <span>{label}</span>
+    {replyGenerated && <span className="reply-generated">Reply generated</span>}
+  </p>;
+}
+
+type IdleTab = 'activity' | 'conversations';
+type CallTab = 'conversation' | 'activity';
+type Tab = IdleTab | CallTab;
+const tabNames: Record<Tab, string> = { activity: 'Activity', conversations: 'Conversations', conversation: 'Conversation' };
+
+// The one panel slot: the right column from 900 px, a bottom sheet below that. Tabs follow the
+// ARIA tab pattern; Escape closes the panel and returns focus to its toggle.
+function SidePanel({ tabs, tab, onTab, onClose, children }: {
+  tabs: Tab[]; tab: Tab; onTab: (tab: Tab) => void; onClose: () => void; children: (tab: Tab) => ReactNode;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const selected = tabs.includes(tab) ? tab : tabs[0]!;
+  function move(event: KeyboardEvent) {
+    const step = { ArrowRight: 1, ArrowLeft: -1, Home: -tabs.length, End: tabs.length }[event.key];
+    if (step === undefined) return;
+    event.preventDefault();
+    const index = Math.min(tabs.length - 1, Math.max(0, tabs.indexOf(selected) + step));
+    onTab(tabs[index]!);
+    list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]?.focus();
+  }
+  return <aside id="side-panel" className="log" aria-label="Side panel"
+    onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+    {tabs.length > 1 ? <div className="tabs" role="tablist" aria-label="Panel" ref={list} onKeyDown={move}>
+      {tabs.map(name => <button key={name} role="tab" id={`tab-${name}`} aria-selected={name === selected}
+        aria-controls="tab-panel" tabIndex={name === selected ? 0 : -1} onClick={() => onTab(name)}>{tabNames[name]}</button>)}
+    </div> : <h2 className="panel-title">{tabNames[selected]}</h2>}
+    <div className="panel-body" id="tab-panel" role={tabs.length > 1 ? 'tabpanel' : undefined}
+      aria-labelledby={tabs.length > 1 ? `tab-${selected}` : undefined}>{children(selected)}</div>
+  </aside>;
 }
 
 function Conversation() {
@@ -186,48 +246,93 @@ function Conversation() {
   const active = call.phase !== 'idle';
   const starting = call.phase === 'permission' || call.phase === 'connecting';
   const useMeter = live || meter && fixture === 'grant';
-  // Every call starts with its text collapsed.
-  const [showLog, setShowLog] = useState(false);
-  if (showLog && !active) setShowLog(false);
-  const logOpen = showLog && active;
-  // While idle the same panel slot holds the Conversations list. A call always closes it.
-  const [showList, setShowList] = useState(false);
-  if (showList && active) setShowList(false);
-  const listOpen = showList && !active;
-  const [chosen, setChosen] = useState<ConversationRow>();
-  const confirm = useRef<HTMLDialogElement>(null);
-  const action = starting ? 'Cancel setup' : active ? 'End conversation' : 'New conversation';
+  // One panel slot with tabs. It starts open where it fits beside the stage and closed on narrow
+  // screens, where it is a bottom sheet. The owner's choice then holds for the tab, across calls.
+  const [panelOpen, setPanelOpen] = useState(() => matchMedia('(min-width: 900px)').matches);
+  const [idleTab, setIdleTab] = useState<IdleTab>('activity');
+  const [callTab, setCallTab] = useState<CallTab>(conversationLog ? 'conversation' : 'activity');
+  // Every call opens on its own text.
+  const [wasActive, setWasActive] = useState(active);
+  if (wasActive !== active) {
+    setWasActive(active);
+    if (active && conversationLog) setCallTab('conversation');
+  }
+  const panelToggle = useRef<HTMLButtonElement>(null);
+  // A prior chat open for reading in the Conversations tab. Opening one never starts a call; the
+  // big button continues it. After that call ends it is read again, so its saved text can be reviewed.
+  const [openChat, setOpenChat] = useState<OpenChat>();
+  const reading = useRef<AbortController>(null);
+  function readChat(row: ConversationRow, handle = row.handle) {
+    reading.current?.abort();
+    const lifetime = reading.current = new AbortController();
+    setOpenChat(chat => ({ row, status: 'loading', view: chat?.row.handle === row.handle ? chat.view : undefined }));
+    fetchConversation(handle, lifetime.signal).then(view => {
+      if (!lifetime.signal.aborted) setOpenChat({ row, status: 'ready', view });
+    }, (error: unknown) => {
+      if (lifetime.signal.aborted) return;
+      const status = error instanceof Error && (error.message === 'busy' || error.message === 'expired') ? error.message : 'failed';
+      setOpenChat(chat => ({ row, status, view: chat?.view, continued: true }));
+    });
+  }
+  function closeChat() {
+    reading.current?.abort();
+    setOpenChat(undefined);
+  }
+  useEffect(() => () => reading.current?.abort(), []);
+  // A continued chat is read again once its call ends, so what Hermes saved can be reviewed.
+  useEffect(() => {
+    if (active || !openChat?.continued || openChat.status !== 'ready' || !openChat.view) return;
+    setIdleTab('conversations');
+    readChat(openChat.row, openChat.view.handle);
+    // Only the end of a call triggers this.
+  }, [active]);
+  const continuing = !active && connected && canContinue(openChat);
+  const action = starting ? 'Cancel setup' : active ? 'End conversation' : continuing ? 'Continue this conversation' : 'New conversation';
   const begin = (resume?: string) =>
     void controller.start(fixture === 'quota' ? 'grant' : fixture, fixture === 'quota', useMeter, live, resume);
+  function startOrEnd() {
+    if (active) return controller.end();
+    if (continuing && openChat?.view) {
+      setOpenChat({ ...openChat, continued: true });
+      return begin(openChat.view.continueHandle);
+    }
+    begin();
+  }
 
   const shown = displayState(status);
 
-  return <main data-presence={shown} data-log={logOpen || listOpen ? 'open' : undefined}>
+  return <main data-presence={shown} data-log={panelOpen ? 'open' : undefined}>
     <header>
       <h1><svg viewBox="0 0 32 32" aria-hidden="true">
         <path d="M3 3h6v26H3zM12 12h6v8h-6zM20 3h8l-7 8h-8zM13 21h8l7 8h-8z"/>
       </svg>KitBox</h1>
-      {!live && <button className="settings" onClick={() => settings.current?.showModal()} aria-haspopup="dialog">
-        {status.source === 'hermes' ? 'Voice simulation' : 'Simulation'} <SlidersHorizontal size={16} aria-hidden="true" />
-      </button>}
+      <div className="header-actions">
+        {!live && <button className="settings" onClick={() => settings.current?.showModal()} aria-haspopup="dialog">
+          {status.source === 'hermes' ? 'Voice simulation' : 'Simulation'} <SlidersHorizontal size={16} aria-hidden="true" />
+        </button>}
+        <button ref={panelToggle} className="panel-toggle" aria-label={panelOpen ? 'Hide panel' : 'Show panel'} aria-expanded={panelOpen}
+          aria-controls="side-panel" onClick={() => setPanelOpen(!panelOpen)}>
+          <span className="wide" aria-hidden="true">{panelOpen ? <PanelRightClose /> : <PanelRightOpen />}</span>
+          <span className="narrow" aria-hidden="true">{panelOpen ? <PanelBottomClose /> : <PanelBottomOpen />}</span>
+        </button>
+      </div>
     </header>
     <div className="stage">
-      <Profile status={status} setup={starting || !connected}
-        callLabel={connected ? voiceLabel(phases[call.phase], call.workStartedAt !== undefined) : 'Reconnecting'}
-        workStartedAt={call.workStartedAt}
-        micNote={useMeter && active && !starting && call.input ? (live ? 'Live mic' : 'Local mic') : ''}
-        replyGenerated={call.replyCue === 'generated'} observedAt={observedAt} />
+      <Profile status={status} inCall={active} observedAt={observedAt} work={call.work} />
       <div className="dial" data-mode={starting ? 'starting' : active ? 'active' : 'idle'}>
         <PresenceWave state={shown} active={active && !starting} readLevel={useMeter ? controller.readLevel : undefined}
           readReplyLevel={live ? controller.readReplyLevel : undefined} />
-        <button className="toggle" aria-label={action} aria-describedby={active || !connected ? 'phase' : undefined} disabled={!active && !connected}
-          onClick={() => active ? controller.end() : begin()}>
+        <button className="toggle" aria-label={action} aria-describedby={active || !connected ? 'phase' : continuing ? 'continue-hint' : undefined}
+          disabled={!active && !connected} onClick={startOrEnd}>
           <span className="face">
             <Mic className="start-icon" strokeWidth={1.8} aria-hidden="true" />
             <span className="setup-ring" aria-hidden="true" />
             <Square className="stop-icon" fill="currentColor" aria-hidden="true" />
           </span>
         </button>
+        <VoiceLine label={connected ? voiceLabel(phases[call.phase], !!call.work && !call.work.outcome) : 'Reconnecting'}
+          replyGenerated={call.replyCue === 'generated'} />
+        {continuing && <p className="voice-line" id="continue-hint">Continues “{openChat!.row.title}”</p>}
         {(call.error || (live && call.result) || call.replyCue === 'no-audio') && <div className="call-notices">
           {call.error && <p role="alert">{call.error}</p>}
           {live && call.result && <p role="status">{call.result}</p>}
@@ -235,24 +340,15 @@ function Conversation() {
         </div>}
       </div>
     </div>
-    {conversationLog && active && <button className="log-toggle" aria-expanded={logOpen} aria-controls="conversation-log"
-      onClick={() => setShowLog(!logOpen)}>{logOpen ? 'Hide Conversation' : 'Show Conversation'}</button>}
-    {logOpen && <ConversationLog log={controller.transcript} />}
-    {!active && <button className="log-toggle" aria-expanded={listOpen} aria-controls="conversations"
-      onClick={() => setShowList(!listOpen)}>{listOpen ? 'Hide Conversations' : 'Conversations'}</button>}
-    {listOpen && <ConversationPicker onSelect={row => { setChosen(row); confirm.current?.showModal(); }} />}
-    <dialog ref={confirm} aria-labelledby="continue-title" aria-describedby="continue-note" onClose={() => setChosen(undefined)}>
-      <div><h2 id="continue-title">Continue “{chosen?.title}”?</h2>
-        <button aria-label="Close" onClick={() => confirm.current?.close()}><X /></button>
-      </div>
-      <p id="continue-note">Kit will read the recent messages from this Hermes chat for context. Requests you make by voice are added to the chat. Anything else you say isn’t saved.</p>
-      <Button className="secondary primary" disabled={!chosen || !connected || active} onClick={() => {
-        const handle = chosen?.handle;
-        confirm.current?.close();
-        if (handle) begin(handle);
-      }}>Continue by voice</Button>
-      <Button className="secondary" onClick={() => confirm.current?.close()}>Cancel</Button>
-    </dialog>
+    {panelOpen && <SidePanel tabs={active ? (conversationLog ? ['conversation', 'activity'] : ['activity']) : ['activity', 'conversations']}
+      tab={active ? callTab : idleTab} onTab={tab => active ? setCallTab(tab as CallTab) : setIdleTab(tab as IdleTab)}
+      onClose={() => { setPanelOpen(false); panelToggle.current?.focus(); }}>
+      {tab => tab === 'conversation' ? <ConversationLog log={controller.transcript} />
+        : tab === 'conversations' ? (openChat
+          ? <ConversationReader chat={openChat} onBack={closeChat} onRetry={() => readChat(openChat.row)} />
+          : <ConversationPicker onSelect={row => readChat(row)} />)
+        : <ActivityPanel log={controller.activityLog} />}
+    </SidePanel>}
     {!live && <dialog ref={settings} aria-labelledby="controls">
       <div><h2 id="controls">{status.source === 'hermes' ? 'Voice simulation' : 'Simulation'}</h2>
         <button aria-label="Close" onClick={() => settings.current?.close()}><X /></button>

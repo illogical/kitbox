@@ -3,6 +3,7 @@ import {
   compactObservationTime,
   displayState,
   freshnessMs,
+  hermesTimeZone,
   isObserved,
   linkDetail,
 } from '@kitbox/shared';
@@ -20,6 +21,7 @@ export function observationTime(at: number | undefined) {
   return at === undefined
     ? 'Unknown'
     : new Date(at).toLocaleString(undefined, {
+        timeZone: hermesTimeZone,
         month: 'short',
         day: 'numeric',
         year: 'numeric',

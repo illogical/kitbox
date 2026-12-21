@@ -4,6 +4,10 @@ import { openMeter } from './level';
 import { TranscriptLog } from './transcript';
 import type { TranscriptSink, WorkOutcome } from './transcript';
 import { createStore } from 'zustand/vanilla';
+import { finishCueMs, settleWork, startWork, stepCounts, stepLabel, stepWork, took } from './work-view';
+import { ActivityLog } from './activity';
+import type { WorkSummary } from './work-view';
+import { activityStepLimit } from '@kitbox/shared';
 import type { CallPhase, ClientMessage, ServerMessage } from '@kitbox/shared';
 
 export type PermissionFixture = 'grant' | 'deny' | 'late';
@@ -15,10 +19,12 @@ interface CallState {
   error: string;
   replyCue: ReplyCue;
   diagnostics: Record<VoiceDiagnostic, string>;
-  // When this call's Hermes request began, while it runs. The request's steps live in the call text.
-  workStartedAt?: number;
+  // This call's Hermes request: while it runs, then its outcome. A success is shown for at most
+  // 20 seconds and a newer request replaces it at once; a failure or cancellation stays until the
+  // next request or End.
+  work?: WorkSummary;
 }
-const initial: CallState = { phase: 'idle', input: false, result: '', error: '', replyCue: 'none', workStartedAt: undefined, diagnostics: {
+const initial: CallState = { phase: 'idle', input: false, result: '', error: '', replyCue: 'none', work: undefined, diagnostics: {
   connection: 'Preparing microphone.', input: 'No speech recognized yet.',
   request: 'No request sent to Hermes.', output: 'No output track yet.',
 } };
@@ -51,6 +57,7 @@ export class CallController {
   private timeout?: ReturnType<typeof setTimeout>;
   private text?: TranscriptSink;
   private resuming = false;
+  private finishCue?: ReturnType<typeof setTimeout>;
 
   constructor(
     private readonly send: (message: ClientMessage) => boolean,
@@ -61,6 +68,8 @@ export class CallController {
     readonly transcript = new TranscriptLog(),
     // Ask the server for work-note labels. Without them the request is still shown, with its times.
     private readonly activity = true,
+    // What Hermes was seen doing in this tab. It outlives a call.
+    readonly activityLog = new ActivityLog(),
   ) {}
 
   readonly readLevel = () => this.input?.readLevel?.() ?? 0;
@@ -74,6 +83,7 @@ export class CallController {
     this.resuming = resume !== undefined;
     const text = this.text = this.transcript.open();
     this.state.setState({ ...initial, phase: 'permission' });
+    this.activityLog.add('call', resume === undefined ? 'Voice call started' : 'Voice call started · continuing a chat');
     const lifetime = this.lifetime = new AbortController();
     let input: CallInput;
     try {
@@ -124,15 +134,45 @@ export class CallController {
   }
 
   // The text log may be off or erased, but the status above Start and End still follows the request.
+  // Display failures must never reach the media or control path.
   private workSink(text: TranscriptSink, callId: string): TranscriptSink {
+    // Returns the new summary only when it changed.
+    const update = (next: (work: WorkSummary | undefined) => WorkSummary | undefined) => {
+      if (this.callId !== callId) return;
+      try {
+        const before = this.state.getState().work;
+        const work = next(before);
+        if (work === before) return;
+        this.state.setState({ work });
+        return work;
+      } catch { /* The call continues without its status. */ }
+    };
+    const journal = this.activityLog;
     return { ...text,
       workStart: requestId => {
         text.workStart(requestId);
-        if (this.callId === callId) this.state.setState({ workStartedAt: Date.now() });
+        clearTimeout(this.finishCue);
+        if (update(() => startWork(requestId, Date.now()))) journal.add('work', 'Kit started working');
+      },
+      workStep: (requestId, kind, label, phase) => {
+        text.workStep(requestId, kind, label, phase);
+        // Only a step the summary took (this request, under the cap, a matching open step) is logged.
+        const capped = this.state.getState().work?.capped;
+        const work = update(work => work?.requestId === requestId ? stepWork(work, kind, label, phase) : work);
+        if (work?.capped && !capped) journal.add('work', `More than ${activityStepLimit} steps; later steps are not listed`);
+        else if (work) journal.add('step', `${phase === 'start' ? '▸' : '✓'} ${kind === 'agent' ? 'helper' : 'tool'} · ${stepLabel(label)}`);
       },
       workSettle: (requestId: string, outcome: WorkOutcome) => {
         text.workSettle(requestId, outcome);
-        if (this.callId === callId) this.state.setState({ workStartedAt: undefined });
+        const settled = update(work => work?.requestId === requestId ? settleWork(work, outcome, Date.now()) : work);
+        if (settled) {
+          const words = { done: 'Kit finished', failed: 'Kit’s request failed', cancelled: 'Request cancelled' }[outcome];
+          journal.add(outcome === 'done' ? 'done' : 'problem',
+            [words, `took ${took(settled.endedAt! - settled.startedAt)}`, stepCounts(settled)].filter(Boolean).join(' · '));
+        }
+        if (outcome !== 'done' || this.state.getState().work?.requestId !== requestId) return;
+        clearTimeout(this.finishCue);
+        this.finishCue = setTimeout(() => update(work => work?.requestId === requestId && work.outcome === 'done' ? undefined : work), finishCueMs);
       },
     };
   }
@@ -145,6 +185,10 @@ export class CallController {
     this.resuming = false;
     this.transcript.clear();
     clearTimeout(this.timeout);
+    clearTimeout(this.finishCue);
+    const work = this.state.getState().work;
+    // A lost call cannot tell how Kit's request ended; never imply it finished.
+    if (error && work && !work.outcome) error = `${error} Kit was still working; check Hermes Web for the result.`;
     const live = this.live;
     this.live = undefined;
     this.lifetime?.abort();
@@ -154,7 +198,10 @@ export class CallController {
     this.input = undefined;
     const diagnostics = error ? this.state.getState().diagnostics : initial.diagnostics;
     this.state.setState({ ...initial, error, diagnostics });
-    if (callId) this.send({ type: 'end', callId });
+    if (callId) {
+      this.activityLog.add(error ? 'problem' : 'call', error ? `Voice call ended · ${error}` : 'Voice call ended');
+      this.send({ type: 'end', callId });
+    }
   }
 
   disconnect() {

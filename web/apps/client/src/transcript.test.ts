@@ -20,7 +20,14 @@ describe('transcript rows', () => {
 
   it('keeps an interrupted reply apart from later output', () => {
     expect(shape(run(voice('The answer is'), { type: 'interrupt' }, voice(' more'))))
-      .toEqual([['voice', 'The answer is', 'interrupted'], ['voice', ' more', 'growing']]);
+      .toEqual([['voice', 'The answer is', 'interrupted'], ['voice', 'more', 'growing']]);
+  });
+
+  it('never starts a row with a space or with punctuation alone', () => {
+    expect(shape(run(you(' Please run it'), voice(' Got it'), { type: 'work-start', requestId: 'r', at: 0 }, voice('.'), voice(' …'))))
+      .toEqual([['you', 'Please run it', 'settled'], ['voice', 'Got it', 'settled'], ['work', '', 'settled']]);
+    // Punctuation still joins an open row.
+    expect(shape(run(voice('Done'), voice('.')))).toEqual([['voice', 'Done.', 'growing']]);
   });
 
   it('records replies, empty replies and resolved notices', () => {
@@ -256,23 +263,49 @@ describe('work notes in the call text', () => {
     expect(log.rows.length).toBeLessThanOrEqual(limits.rows);
   });
 
-  it('drives the call status even when the text log is off, and clears on settle and on End', async () => {
+  it('drives the call status even when the text log is off: steps, a 20-second success, a kept failure and End', async () => {
     vi.useFakeTimers();
     const log = new TranscriptLog(false);
     const controller = new CallController(() => true, async () => 'chat', async () => ({ dispose() {} }), () => 'id', log, false);
     await controller.start('grant');
+    controller.receive({ type: 'phase', callId: 'id', phase: 'listening' });
     const sink = controller['workSink'](controller['text']!, 'id');
-    expect(controller.state.getState().workStartedAt).toBeUndefined();
+    const work = () => controller.state.getState().work;
+    expect(work()).toBeUndefined();
     sink.workStart('r');
-    expect(controller.state.getState().workStartedAt).toBeTypeOf('number');
-    sink.workSettle('r', 'failed');
-    expect(controller.state.getState().workStartedAt).toBeUndefined();
+    sink.workStep('r', 'tool', 'Search notes', 'start');
+    sink.workStep('other', 'tool', 'Never counted', 'start');
+    expect(work()).toMatchObject({ requestId: 'r', steps: [{ label: 'Search notes', done: false }] });
+    sink.workSettle('r', 'done');
+    expect(work()).toMatchObject({ outcome: 'done', steps: [{ done: true }] });
+    vi.advanceTimersByTime(19_999);
+    expect(work()?.outcome).toBe('done');
+    vi.advanceTimersByTime(1);
+    expect(work()).toBeUndefined();
+    // A newer request replaces a success at once, and its expiry timer cannot clear the newer one.
+    sink.workStart('a');
+    sink.workSettle('a', 'done');
+    sink.workStart('b');
+    expect(work()).toMatchObject({ requestId: 'b' });
+    vi.advanceTimersByTime(30_000);
+    expect(work()).toMatchObject({ requestId: 'b' });
+    sink.workSettle('b', 'failed');
+    vi.advanceTimersByTime(60_000);
+    expect(work()).toMatchObject({ requestId: 'b', outcome: 'failed' });
     expect(log.store.getState().rows).toEqual([]);
     sink.workStart('r2');
     controller.end();
-    expect(controller.state.getState().workStartedAt).toBeUndefined();
+    expect(work()).toBeUndefined();
     // A sink from the ended call can no longer start the status.
     sink.workStart('late');
-    expect(controller.state.getState().workStartedAt).toBeUndefined();
+    expect(work()).toBeUndefined();
+  });
+
+  it('says so when the call is lost while Kit is still working', async () => {
+    const controller = new CallController(() => true, async () => 'chat', async () => ({ dispose() {} }), () => 'id', new TranscriptLog(false), false);
+    await controller.start('grant');
+    controller['workSink'](controller['text']!, 'id').workStart('r');
+    controller.disconnect();
+    expect(controller.state.getState().error).toMatch(/Control connection lost.*Kit was still working; check Hermes Web/);
   });
 });

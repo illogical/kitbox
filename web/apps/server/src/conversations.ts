@@ -1,7 +1,7 @@
 // Prior Hermes chats for Talk's Conversations panel. Real Hermes IDs and cursors stay in this
 // process behind short-lived random handles; previews, replies, titles and history are never logged.
 import { randomBytes } from 'node:crypto';
-import type { ConversationPage, ConversationRow, HistoryMessage } from '@kitbox/shared';
+import type { ConversationPage, ConversationRow, ConversationView, HistoryMessage } from '@kitbox/shared';
 import type { HermesVoice } from './hermes.js';
 
 export const handleLifetimeMs = 10 * 60_000;
@@ -36,6 +36,8 @@ export function createConversationHandles(now: () => number = Date.now) {
   return {
     chat: (sessionId: string, profile: string) => issue('chat', sessionId, profile),
     cursor: (cursor: string, profile: string) => issue('cursor', cursor, profile),
+    // Reading a chat leaves its handle usable.
+    peekChat: (handle: string, profile: string) => find(handle, 'chat', profile)?.value,
     // A chat handle continues one call, once.
     takeChat(handle: string, profile: string) {
       const entry = find(handle, 'chat', profile);
@@ -75,6 +77,8 @@ export function listedRow(row: unknown): { sessionId: string; row: Omit<Conversa
 }
 
 export class ConversationCursorError extends Error {}
+export class ConversationExpiredError extends Error {}
+export class ConversationBusyError extends Error {}
 
 // One short gateway connection per page. Filtering can drop most of a Hermes page, so it reads
 // on, asking only for what is still missing, until the page is full or Hermes has no more.
@@ -101,6 +105,35 @@ export async function listConversations(hermes: HermesVoice, handles: Conversati
     }
     return { rows, ...(cursor === undefined ? {} : { nextCursor: handles.cursor(cursor, hermes.profileHome) }) };
   } finally { gateway.close(); }
+}
+
+// Open one chat for reading, without a call. Hermes mounts a resumed chat read-only (an ended chat
+// stays ended until a turn is admitted), so this attaches, takes the snapshot's messages and always
+// detaches. A busy chat is refused, as for Continue. Nothing read here is logged or kept.
+export async function readConversation(hermes: HermesVoice, handles: ConversationHandles, handle: string,
+  signal: AbortSignal): Promise<ConversationView> {
+  const sessionId = handles.peekChat(handle, hermes.profileHome);
+  if (sessionId === undefined) throw new ConversationExpiredError();
+  const gateway = await hermes.connect(signal, () => {}, () => {}, { voice: false });
+  let attached: { sessionId: string; subscriptionId: string } | undefined;
+  try {
+    const snapshot = await gateway.request('session.resume', { session_id: sessionId });
+    if (typeof snapshot.session_id === 'string' && snapshot.session_id && typeof snapshot.subscription_id === 'string' && snapshot.subscription_id) {
+      attached = { sessionId: snapshot.session_id, subscriptionId: snapshot.subscription_id };
+    }
+    if (!attached || snapshot.running !== false || !Array.isArray(snapshot.pending) || snapshot.pending.length ||
+        !Array.isArray(snapshot.prompts) || snapshot.prompts.length) throw new ConversationBusyError();
+    return {
+      messages: resumedHistory(snapshot.messages).display,
+      handle: handles.chat(sessionId, hermes.profileHome),
+      continueHandle: handles.chat(sessionId, hermes.profileHome),
+    };
+  } finally {
+    try {
+      if (attached) await gateway.request('session.detach', { session_id: attached.sessionId, subscription_id: attached.subscriptionId });
+    } catch { /* Closing the connection below releases it too. */ }
+    gateway.close();
+  }
 }
 
 // Hermes desktop's toLiveHistory shape: text turns only, newest kept.

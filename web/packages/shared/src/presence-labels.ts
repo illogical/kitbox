@@ -3,6 +3,18 @@
 import type { Presence } from './index.js';
 
 export const freshnessMs = 5000;
+// Hermes runs on an Eastern host, so every client shows Eastern times. The zone is never printed.
+export const hermesTimeZone = 'America/New_York';
+const dayKey = (at: number) => new Date(at).toLocaleDateString('en-CA', { timeZone: hermesTimeZone });
+const sameDay = (at: number, now: number) => dayKey(at) === dayKey(now);
+const sameYear = (at: number, now: number) => dayKey(at).slice(0, 4) === dayKey(now).slice(0, 4);
+
+// h:mm AM/PM, or with seconds, in Eastern time.
+export function easternTime(at: number, seconds = false) {
+  return new Date(at).toLocaleTimeString(undefined, {
+    timeZone: hermesTimeZone, hour: 'numeric', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}),
+  });
+}
 
 const activityLabels = {
   unknown: 'Presence unavailable',
@@ -44,10 +56,9 @@ export function linkDetail(presence: Presence) {
 // Time alone for today. Older observations carry their date.
 export function compactObservationTime(at: number | undefined, now = Date.now()) {
   if (at === undefined) return undefined;
-  const date = new Date(at);
-  const today = date.toDateString() === new Date(now).toDateString();
-  return date.toLocaleString(undefined, {
-    ...(today ? {} : { month: 'numeric', day: 'numeric' }),
+  return new Date(at).toLocaleString(undefined, {
+    timeZone: hermesTimeZone,
+    ...(sameDay(at, now) ? {} : { month: 'numeric', day: 'numeric' }),
     hour: 'numeric',
     minute: '2-digit',
     second: '2-digit',
@@ -61,8 +72,6 @@ export function observedLabel(at: number | undefined, now = Date.now()) {
 
 // A conversation's last activity: time alone for today, the date otherwise.
 export function compactActivityTime(at: number, now = Date.now()) {
-  const date = new Date(at);
-  const today = date.toDateString() === new Date(now).toDateString();
-  return date.toLocaleString(undefined, today ? { hour: 'numeric', minute: '2-digit' }
-    : { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
+  return new Date(at).toLocaleString(undefined, sameDay(at, now) ? { timeZone: hermesTimeZone, hour: 'numeric', minute: '2-digit' }
+    : { timeZone: hermesTimeZone, month: 'short', day: 'numeric', ...(sameYear(at, now) ? {} : { year: 'numeric' }) });
 }

@@ -33,7 +33,9 @@ Also cover 320 px, 899/900 px, 200% zoom and large text.
 
 ### Layout budget
 
-Secondary features (call text, the conversation list, later work detail) share one panel slot. Below 900 px it is a bottom sheet; at 900 px and wider it is the right column. Only one occupies the slot at a time. Never cover End, the microphone state or notices, and never add horizontal scrolling.
+Secondary features (call text, the conversation list and reader, the Activity log) share one panel slot, shown as tabs: **Activity | Conversations** while idle, **Conversation | Activity** during a call. Below 900 px it is a bottom sheet; at 900 px and wider it is the right column. One tab occupies the slot at a time. A header icon button at the top right shows or hides it; there is no panel button at the bottom of the page. The panel opens on load from 900 px and starts closed below that; the owner's choice then holds for the tab. Never cover End, the voice line under the button or notices, never move the button when a call starts or work appears, and never add horizontal scrolling. A desktop-only bottom drawer for Activity was considered and tabled (owner, 2026-12-20).
+
+Everything above Start and End is Hermes (presence or this call's request, its start time and an accent line for steps and problems); the voice state sits under the button. See the [web README](../../web/README.md#screen-layout).
 
 ## Installable PWA
 

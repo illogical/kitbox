@@ -43,9 +43,9 @@ export function ConversationPicker({ onSelect, load = fetchConversations }: {
     // Read once per opening, and again on an explicit retry.
   }, [attempt]);
 
-  return <section id="conversations" className="log" aria-labelledby="conversations-title">
-    <h2 id="conversations-title">Conversations</h2>
-    <p className="log-note">Local Hermes chats, most recent first. Continue one by voice, or start a new conversation.</p>
+  return <section id="conversations" className="panel-section" aria-labelledby="conversations-title">
+    <h2 id="conversations-title" className="sr-only">Conversations</h2>
+    <p className="log-note">Local Hermes chats, most recent first. Open one to read it; you can then continue it by voice.</p>
     <div className="log-scroll" role="region" aria-label="Conversation list" tabIndex={0} aria-busy={status === 'loading'}>
       {rows.length > 0 && <ul className="picker">{rows.map(row => <li key={row.handle}>
         <button disabled={row.running} onClick={() => onSelect(row)}>

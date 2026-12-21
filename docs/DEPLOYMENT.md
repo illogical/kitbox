@@ -2,6 +2,12 @@
 
 For approved Talk client updates on the existing live host, use the [scripted release workflow](../web/README.md#tailscale-preview-service). It does not deploy firmware, install server changes, or restart Hermes.
 
+## Talk refinement R1–R3 release · 2026-12-20
+
+The owner approved one read-only chat check and a release. The last call ended about 1h30m before. Typecheck, 149 Vitest tests, four deploy-script tests and the build passed again on the exact staged tree. The 19 Chromium and 19 Firefox scenarios had passed on the same source; WebKit cannot launch on this host. `pnpm deploy:talk --apply` published `live-4f208e854da1c64c` (rollback snapshot `live-42e9f9bc55dfd0dd`, private backup `talk-release-backup-rCgOgy`), restarted only Talk and verified the owner gate, served bytes, live mode and Hermes presence. The restart also loaded the server change (`GET /api/conversations/:handle`). No call was started.
+
+Read-only check, through the released route with the owner identity on loopback. Only status codes, counts and hashed row comparisons were printed. The list returned 10 rows. Reading the first non-running chat returned 6 messages and fresh handles. A second read with the returned handle succeeded with the same count. Three seconds later the list page was unchanged (title, last-active time and running flag for every row), and the row was not running. The Talk journal recorded nothing for the reads. Detach is sent on every read, but Hermes-side detach was not observed directly. Eastern times on devices, real step labels, the panel on real devices and the finish cue remain owner checks.
+
 ## Talk work timestamps and resumed-chat close · 2026-12-20
 
 Work rows in the call log now show `Started`/`Finished` wall-clock times beside the duration (client only). Talk also closes a continued chat on End when Talk created it (`info.client.name === 'kitbox-talk'`) and no request is in flight, so it is listed again; chats started elsewhere are only detached. Cause is inferred from the owner's screenshots, not probed live. Typecheck, 137 Vitest tests, four deploy-script tests and the build passed. Playwright e2e initially could not run because browsers were missing; after the owner approved installing them (`playwright install chromium firefox`), all 32 Chromium and Firefox scenarios passed. A chat whose request is still running at End stays unlisted until Hermes reaps it. Live behavior is unverified.

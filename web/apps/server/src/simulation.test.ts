@@ -178,6 +178,27 @@ describe('conversations route', () => {
     socket.close();
   });
 
+  it('opens a fixture chat for reading without a call, keeps its handle usable and refuses busy or unknown chats', async () => {
+    app = await createSimulation({ origin, resultDelay: 50 });
+    await app.ready();
+    const page = (await app.inject({ url: '/api/conversations', headers })).json();
+    const first = await app.inject({ url: `/api/conversations/${page.rows[0].handle}`, headers });
+    expect([first.statusCode, first.headers['cache-control']]).toEqual([200, 'no-store']);
+    const view = first.json();
+    expect(view.messages[0]).toEqual({ role: 'you', text: 'What is on the fixture calendar today?' });
+    expect(view.handle).not.toBe(page.rows[0].handle);
+    expect(JSON.stringify(view)).not.toMatch(/fixture-1/);
+    // Reading again with the listed or the returned handle still works.
+    for (const handle of [page.rows[0].handle, view.handle]) {
+      expect((await app.inject({ url: `/api/conversations/${handle}`, headers })).statusCode).toBe(200);
+    }
+    expect((await app.inject({ url: `/api/conversations/${page.rows[1].handle}`, headers })).statusCode).toBe(409);
+    expect((await app.inject({ url: `/api/conversations/${'A'.repeat(22)}`, headers })).statusCode).toBe(410);
+    expect((await app.inject({ url: '/api/conversations/bad', headers })).statusCode).toBe(400);
+    // No chat is created by reading.
+    expect((await app.inject({ url: '/api/chats', headers })).json()).toHaveLength(2);
+  });
+
   it('serves live rows only to the owner, without previews or IDs, and logs nothing about them', async () => {
     const owner = 'owner@example.test';
     const httpsOrigin = 'https://talk.example.ts.net';
@@ -197,6 +218,7 @@ describe('conversations route', () => {
       for (const identity of [undefined, 'other@example.test']) {
         const denied = { host: ownerHeaders.host, origin: httpsOrigin, ...(identity ? { 'tailscale-user-login': identity } : {}) };
         expect((await app.inject({ url: '/api/conversations', headers: denied, remoteAddress: '127.0.0.1' })).statusCode).toBe(403);
+        expect((await app.inject({ url: `/api/conversations/${'A'.repeat(22)}`, headers: denied, remoteAddress: '127.0.0.1' })).statusCode).toBe(403);
       }
       expect(liveVoice.connect).not.toHaveBeenCalled();
       const response = await app.inject({ url: '/api/conversations', headers: ownerHeaders, remoteAddress: '127.0.0.1' });

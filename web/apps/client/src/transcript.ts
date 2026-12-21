@@ -80,10 +80,12 @@ export function reduceTranscript(state: Transcript, event: TranscriptEvent): Tra
         const next = { ...last, text: clip(text, limits.rowUnits), at: event.at, clipped: text.length > limits.rowUnits };
         return bounded({ ...state, rows: state.rows.with(-1, next) });
       }
-      // Whitespace joins an open row but never starts one.
-      if (!event.text.trim()) return state;
-      return add(state, { source: event.source, text: clip(event.text, limits.rowUnits), state: 'growing',
-        at: event.at, clipped: event.text.length > limits.rowUnits });
+      // Whitespace or lone punctuation joins an open row but never starts one, and a new row never
+      // starts with a space.
+      if (!/[\p{L}\p{N}]/u.test(event.text)) return state;
+      const text = event.text.trimStart();
+      return add(state, { source: event.source, text: clip(text, limits.rowUnits), state: 'growing',
+        at: event.at, clipped: text.length > limits.rowUnits });
     }
     case 'reply': {
       if (!event.text.trim()) return add(state, { source: 'kit', text: 'No written reply received', state: 'unavailable', at: event.at });

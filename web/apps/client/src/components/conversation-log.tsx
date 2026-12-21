@@ -73,8 +73,8 @@ function Log({ log }: { log: TranscriptLog }) {
     setAway(!following.current);
   }
 
-  return <section id="conversation-log" className="log" aria-labelledby="conversation-title">
-    <h2 id="conversation-title">Conversation</h2>
+  return <section id="conversation-log" className="panel-section" aria-labelledby="conversation-title">
+    <h2 id="conversation-title" className="sr-only">Conversation</h2>
     <p className="log-note">Shown during this call only and erased when it ends. Spoken words are recognized or generated and may differ from what was said or heard. Only requests Kit handles are saved in Hermes; other voice talk is not.</p>
     <div className="log-scroll" ref={scroller} onScroll={onScroll} tabIndex={0} role="region" aria-label="Conversation text">
       {earlier.length > 0 && <section aria-labelledby="earlier-title" className="log-section">
@@ -104,7 +104,7 @@ export class ConversationLog extends Component<{ log: TranscriptLog }, { failed:
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
   render(): ReactNode {
-    if (this.state.failed) return <section id="conversation-log" className="log"><p className="log-note">Conversation text is unavailable.</p></section>;
+    if (this.state.failed) return <section id="conversation-log" className="panel-section"><p className="log-note">Conversation text is unavailable.</p></section>;
     return <Log log={this.props.log} />;
   }
 }
