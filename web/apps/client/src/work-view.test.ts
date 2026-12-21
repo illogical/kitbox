@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { easternTime } from '@kitbox/shared';
-import { clock, elapsed, hermesStatus, settleWork, startWork, stepCount, stepCounts, stepWork, took, voiceLabel, workHeading, workTimes } from './work-view';
+import { clock, elapsed, hermesStatus, quietPhrase, quietPhrases, settleWork, startWork, stepCount, stepCounts, stepWork, took, voiceLabel, workHeading, workTimes } from './work-view';
 
 const running = { requestId: 'r', startedAt: 1_000, steps: [] };
 
@@ -40,11 +40,25 @@ it('shows when work started and, once settled, when it finished', () => {
   expect(workTimes({ ...work, outcome: 'failed' })).toBe(`Started ${clock(start)}`);
 });
 
+it('fills the quiet start with a plain phrase only until the first step', () => {
+  const work = startWork('r', 0);
+  expect(quietPhrase(0)).toBe(quietPhrases[0]);
+  expect(quietPhrase(3_000)).toBe(quietPhrases[1]);
+  expect(quietPhrase(3_000 * quietPhrases.length)).toBe(quietPhrases[0]);
+  expect(quietPhrase(-5)).toBe(quietPhrases[0]);
+  expect(hermesStatus(work, 4_000).accent).toEqual([quietPhrases[1]]);
+  // A step ends it, and so does the end of the request.
+  expect(hermesStatus(stepWork(work, 'tool', 'terminal', 'start'), 4_000).accent).toEqual(['Now: terminal', '1 tool call']);
+  expect(hermesStatus(settleWork(work, 'done', 4_000), 4_000).accent).toEqual([]);
+  // No phrase names a step, a tool or a coverage state.
+  expect(quietPhrases.join(' ')).not.toMatch(/tool|step|search|coverage|limited/i);
+});
+
 it('puts the request above the button: clock in the headline, start time, then the current step and counts', () => {
   const start = Date.UTC(2026, 11, 21, 2, 41, 12);
   let work = startWork('r', start);
   expect(hermesStatus(work, start + 5_000)).toEqual({
-    headline: 'Kit is working · 0:05', spoken: 'Kit is working', detail: `Started at ${easternTime(start)}`, accent: [], tone: 'work',
+    headline: 'Kit is working · 0:05', spoken: 'Kit is working', detail: `Started at ${easternTime(start)}`, accent: [quietPhrase(5_000)], tone: 'work',
   });
   work = stepWork(work, 'tool', 'Search notes', 'start');
   work = stepWork(work, 'agent', 'Helper agent', 'start');

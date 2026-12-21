@@ -23,17 +23,22 @@ function useNow(running: boolean) {
 function Work({ row }: { row: Row }) {
   const work = row.work!;
   const now = useNow(!work.outcome);
+  // Steps start open. Only the owner's own choice closes them, and it holds as new steps arrive.
+  const [collapsed, setCollapsed] = useState(false);
+  const listId = `work-steps-${row.key}`;
   return <li data-source="work" data-outcome={work.outcome ?? 'running'}>
     <h3>{labels.work}</h3>
     {/* Plain text only: a step label is never markup. */}
     <p>{workHeading(work, now)}</p>
     <small>{workTimes(work)}</small>
-    {work.steps.length > 0 && <details>
-      <summary>{work.outcome ? 'Show steps' : `${stepCount(work.steps.length)} so far`}</summary>
-      <ol>{work.steps.map((step, index) => <li key={index} data-done={step.done || undefined}>
+    {work.steps.length > 0 && <>
+      <button className="work-toggle" aria-expanded={!collapsed} aria-controls={listId} onClick={() => setCollapsed(!collapsed)}>
+        {collapsed ? 'Show' : 'Hide'} {stepCount(work.steps.length)}
+      </button>
+      <ol id={listId} hidden={collapsed}>{work.steps.map((step, index) => <li key={index} data-done={step.done || undefined}>
         <span aria-hidden="true">{step.done ? '✓' : '…'}</span> {step.kind === 'agent' ? 'Agent' : 'Tool'} · {step.label}
       </li>)}</ol>
-    </details>}
+    </>}
   </li>;
 }
 

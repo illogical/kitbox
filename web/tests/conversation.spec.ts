@@ -592,7 +592,9 @@ test('the list and continued call text fit the device matrix without covering En
     const label = `idle list at ${width}x${height}`;
     expect(await page.evaluate(() => document.documentElement.scrollWidth), label).toBe(width);
     const panel = await clearOfPanel(page, page.getByRole('button', { name: 'New conversation' }), label);
-    await clearOfPanel(page, page.getByRole('button', { name: 'Hide panel' }), label);
+    // From 900 px the toggle sits in the blank corner of the panel's tab row, never over its tabs.
+    if (width >= 900) await expect(page.getByRole('button', { name: 'Hide panel' }), label).toBeInViewport({ ratio: 1 });
+    else await clearOfPanel(page, page.getByRole('button', { name: 'Hide panel' }), label);
     if (width >= 900) expect(panel.x, `${label} uses the right column`).toBeGreaterThan(width / 2);
     else expect(panel.width, `${label} uses the bottom sheet`).toBe(width);
   }

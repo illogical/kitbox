@@ -83,6 +83,13 @@ function stepCountParts(work: WorkSummary) {
     .filter((part): part is string => !!part);
 }
 
+// Shown in the green line after "Kit is working" and before Hermes reports a first step. They are
+// light flair, never a claim about what Hermes is doing, so none names a step or a tool.
+export const quietPhrases = ['Warming up', 'Making moves', 'Preparing chaos', 'Taking a short breath', 'Realizing the possibilities'];
+const quietSeconds = 3;
+export const quietPhrase = (ms: number) =>
+  quietPhrases[Math.floor(Math.max(0, ms) / 1000 / quietSeconds) % quietPhrases.length]!;
+
 export type StatusTone = 'work' | 'problem';
 export interface HermesStatus {
   headline: string;
@@ -99,11 +106,12 @@ export function hermesStatus(work: WorkSummary, now: number): HermesStatus {
   const counts = stepCountParts(work);
   if (!work.outcome) {
     const current = work.steps.findLast(step => !step.done);
+    const quiet = work.steps.length === 0 && !work.capped;
     return {
       headline: `Kit is working · ${elapsed(now - work.startedAt)}`,
       spoken: 'Kit is working',
       detail: `Started at ${easternTime(work.startedAt)}`,
-      accent: [...(current ? [`Now: ${current.label}`] : []), ...counts],
+      accent: [...(current ? [`Now: ${current.label}`] : []), ...(quiet ? [quietPhrase(now - work.startedAt)] : []), ...counts],
       tone: 'work',
     };
   }

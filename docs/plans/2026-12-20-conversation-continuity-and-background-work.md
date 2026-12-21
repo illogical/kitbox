@@ -20,6 +20,14 @@ After trying W1–W2 live, the owner asked to refine what is shown rather than a
 
 Feasibility (Hermes source `364f6582025`, not live): `session.resume` mounts a chat read-only ("an ended row stays ended until the first admitted turn reopens it"), and its snapshot carries `messages`. Reading a chat is therefore resume, take the messages, then `session.detach`, on a short non-voice connection, exactly as Continue does minus voice. `session.history` exists but needs an attached session, so it adds nothing here. Implementation details are in the [web README](../../web/README.md#conversations). **Still unverified live:** that reading a chat leaves it unchanged and detached (needs an approved read-only check like C0), Eastern times on the owner's devices, and real step labels. The owner's 2026-12-20 screenshot showed a Work row with no steps, so live `tool.*` frames may not be reaching Talk.
 
+## Owner feedback after R1–R3 live use · 2026-12-20
+
+The owner released and tried R1–R3 and shared screenshots. Keep: Hermes status above the button, the green step line with counts, the "Kit finished · Finished at … · Took …" cue, the Work row with checked steps, tabs and Activity. Real `tool.*` labels (terminal, execute code) reach Talk and are shown, so the earlier "no steps" worry was about timing at the start, not missing events. Changes wanted:
+
+- **R4 · Fixed panel toggle.** The toggle sits in the header, which shrinks to the stage column when the panel opens, so the button jumps left. It should be pinned at the viewport's upper-right corner in both states, in the blank space beside the panel's tabs. Lesson: place controls by where they sit on screen, not by the container they happen to be in, and check that a control does not move when a neighbour opens.
+- **R5 · Steps expanded by default.** The Work row's step list opens by default (running and finished), with a button to collapse it.
+- **R6 · Start state.** For a few seconds after "Kit is working" there is no step line. Show a plain waiting line rather than blank space, without implying a step.
+
 ## Owner clarification · 2026-12-20 (live call work view)
 
 The goal of W1–W2 is **one live view, not two threads**. During a call, the transcript should merge what was said with when Hermes was working and when it finished, so the owner can see at a glance that the voice side is ready to talk while Hermes works in the background.

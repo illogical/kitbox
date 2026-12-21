@@ -75,7 +75,8 @@ test('Hermes work takes the area above the button, the voice sits below it, and 
   // The request is the headline, its start time below it; the voice keeps listening under the button.
   await expect(page.getByTestId('work-headline')).toHaveText(/^Kit is working · 0:0\d$/);
   await expect(page.getByTestId('work-detail')).toHaveText(/^Started at \d{1,2}:\d\d\s?[AP]M$/);
-  await expect(page.getByTestId('work-accent')).toHaveText('');
+  // A plain placeholder fills the line before the first step, so the owner is never left guessing.
+  await expect(page.getByTestId('work-accent')).toHaveText(/^(Warming up|Making moves|Preparing chaos|Taking a short breath|Realizing the possibilities)$/);
   await expect(voice).toHaveText('Listening');
   expect(await end.boundingBox()).toEqual(before);
   // Only the words are announced; the ticking clock is outside every live region.
@@ -98,10 +99,22 @@ test('Hermes work takes the area above the button, the voice sits below it, and 
   activity(requestId, 'Helper agent', 'start', 'agent');
   activity(requestId, 'Search notes <b>x</b>', 'end');
   await expect(page.getByTestId('work-accent')).toHaveText('Now: Helper agent · 1 tool call · 1 helper');
-  await expect(row.locator('summary')).toHaveText('2 steps so far');
-  await expect(row.getByRole('listitem')).toHaveCount(0);
-  await row.locator('summary').click();
+  // Steps are open by default, with a button to close them.
+  const toggle = row.getByRole('button', { name: /steps$/ });
+  await expect(toggle).toHaveText('Hide 2 steps');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(row.getByRole('listitem')).toHaveText([/Tool · Search notes <b>x<\/b>/, /Agent · Helper agent/]);
+  await toggle.click();
+  await expect(toggle).toHaveText('Show 2 steps');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(row.getByRole('listitem')).toHaveCount(0);
+  // A row the owner closed stays closed as new steps arrive.
+  activity(requestId, 'Third step', 'start');
+  await expect(toggle).toHaveText('Show 3 steps');
+  await expect(row.getByRole('listitem')).toHaveCount(0);
+  await toggle.click();
+  await expect(row.getByRole('listitem')).toHaveText([/Tool · Search notes/, /Agent · Helper agent/, /Tool · Third step/]);
+  activity(requestId, 'Third step', 'end');
   await expect(row.locator('b')).toHaveCount(0);
   await expect(text).not.toContainText('Never shown');
   await expect(page.locator('main')).not.toContainText('Never shown');
@@ -121,10 +134,10 @@ test('Hermes work takes the area above the button, the voice sits below it, and 
   await page.setViewportSize({ width: 1440, height: 900 });
 
   call.push({ type: 'live-result', callId: String(call.sent[0]?.callId), requestId, text: 'Fixture reply' });
-  await expect(row).toContainText(/Worked 0:\d\d · 2 steps · done/);
+  await expect(row).toContainText(/Worked 0:\d\d · 3 steps · done/);
   await expect(page.getByTestId('work-headline')).toHaveText('Kit finished');
   await expect(page.getByTestId('work-detail')).toHaveText(/^Finished at \d{1,2}:\d\d\s?[AP]M · Took \d{1,2} seconds?$/);
-  await expect(page.getByTestId('work-accent')).toHaveText('1 tool call · 1 helper');
+  await expect(page.getByTestId('work-accent')).toHaveText('2 tool calls · 1 helper');
   await expect(presence).toContainText('Kit finished');
   await expect(text.getByRole('listitem').filter({ hasText: 'Fixture reply' })).toHaveCount(1);
   // The settled row stays ahead of Kit's own reply.
@@ -137,7 +150,7 @@ test('Hermes work takes the area above the button, the voice sits below it, and 
   const activityLog = page.getByRole('list', { name: 'Activity log' });
   await expect(activityLog).toContainText('Kit started working');
   await expect(activityLog).toContainText('▸ tool · Search notes <b>x</b>');
-  await expect(activityLog).toContainText(/Kit finished · took \d+ seconds? · 1 tool call · 1 helper/);
+  await expect(activityLog).toContainText(/Kit finished · took \d+ seconds? · 2 tool calls · 1 helper/);
   await expect(activityLog.locator('b')).toHaveCount(0);
   await expect(activityLog).not.toContainText(/save my notes|Fixture reply|Never shown/);
   await end.press('Enter');
@@ -186,4 +199,60 @@ test('a call lost while Kit works says where the result will be', async ({ page 
   await page.context().setOffline(true);
   await expect(page.getByRole('alert')).toContainText('Kit was still working; check Hermes Web for the result.');
   await page.context().setOffline(false);
+});
+
+// The panel toggle is pinned to the page's upper-right corner, so opening the panel never moves it.
+const toggleWidths = [[320, 568], [390, 844], [844, 390], [667, 375], [898, 700], [899, 900], [900, 900], [901, 900], [1024, 768], [1440, 900]] as const;
+
+test('the panel toggle stays at one screen position whether the panel is open or closed', async ({ page }) => {
+  await liveCall(page);
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
+  for (const [width, height] of toggleWidths) {
+    await page.setViewportSize({ width, height });
+    const label = `${width}x${height}`;
+    const toggle = page.getByRole('button', { name: /^(Hide|Show) panel$/ });
+    // Start from a known state, whatever the width opened with.
+    if (await toggle.getAttribute('aria-expanded') === 'true') await toggle.click();
+    await expect(toggle, label).toHaveAttribute('aria-expanded', 'false');
+    const closed = (await toggle.boundingBox())!;
+    expect(closed.width, label).toBeCloseTo(44, 1);
+    expect(closed.height, label).toBeCloseTo(44, 1);
+    expect(closed.x + closed.width, `${label} reaches the right edge`).toBeGreaterThan(width - 24);
+    expect(closed.y, `${label} sits at the top`).toBeLessThan(40);
+    await toggle.click();
+    await expect(toggle, label).toHaveAttribute('aria-expanded', 'true');
+    await expect(toggle).toHaveAttribute('aria-controls', 'side-panel');
+    expect(await toggle.boundingBox(), `moved at ${label}`).toEqual(closed);
+    const toggleBox = closed;
+    const clear = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+      a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+    // The toggle never covers the tabs, the headline, the brand or the Simulation button.
+    for (const target of [page.getByRole('tab').first(), page.getByRole('tab').last(), page.locator('h1'), page.locator('.profile .headline')]) {
+      if (!await target.count()) continue;
+      if (!await target.isVisible()) continue;
+      expect(clear(toggleBox, (await target.boundingBox())!), `toggle covers an element at ${label}`).toBe(true);
+    }
+    const settings = page.locator('.settings');
+    if (await settings.count()) expect(clear(toggleBox, (await settings.boundingBox())!), `toggle covers Simulation at ${label}`).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), label).toBe(width);
+  }
+});
+
+test('the toggle does not cover End or the panel controls, and Escape returns focus to it', async ({ page }) => {
+  const call = await liveCall(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await expect.poll(() => call.sent.map(message => message.type)).toContain('live-start');
+  const toggle = page.getByRole('button', { name: 'Hide panel' });
+  const box = (await toggle.boundingBox())!;
+  for (const name of ['Conversation', 'Activity']) {
+    const tab = (await page.getByRole('tab', { name, exact: true }).boundingBox())!;
+    expect(tab.x + tab.width, name).toBeLessThanOrEqual(box.x);
+  }
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  const clearButton = page.getByRole('button', { name: /^Clear/ });
+  if (await clearButton.count()) expect((await clearButton.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+  await page.getByRole('tab', { name: 'Activity' }).press('Escape');
+  await expect(page.getByRole('button', { name: 'Show panel' })).toBeFocused();
+  expect(await page.getByRole('button', { name: 'Show panel' }).boundingBox()).toEqual(box);
 });
