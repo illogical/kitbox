@@ -410,3 +410,126 @@ test('conversation text is opt-in, inert, bounded to the call and keeps End reac
   await toggle.click();
   await expect(log).toContainText('Nothing yet.');
 });
+
+const markers = /SYNTHETIC|Morning planning|fixture calendar/;
+
+test('a prior chat continues only after confirmation and shows its earlier text before this call', async ({ page }) => {
+  const posts: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
+  const open = page.getByRole('button', { name: 'Conversations', exact: true });
+  await expect(open).toHaveAttribute('aria-expanded', 'false');
+  await open.click();
+  const list = page.getByRole('region', { name: 'Conversation list' });
+  const rows = list.getByRole('listitem');
+  await expect(rows).toHaveCount(20);
+  await expect(rows.nth(0)).toContainText('Morning planning');
+  await expect(rows.nth(0)).toContainText('Talk');
+  await expect(rows.nth(1).getByRole('button')).toBeDisabled();
+  await expect(rows.nth(1)).toContainText('In use');
+  await expect(rows.nth(3)).toContainText('Untitled conversation');
+  await list.getByRole('button', { name: 'Show more' }).click();
+  await expect(rows).toHaveCount(24);
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
+
+  // Keyboard selection asks first; Escape leaves everything as it was.
+  await rows.nth(0).getByRole('button').focus();
+  await page.keyboard.press('Enter');
+  const confirm = page.getByRole('dialog', { name: 'Continue “Morning planning”?' });
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(confirm).toBeHidden();
+  await expect(page.getByText('Listening')).toHaveCount(0);
+
+  await rows.nth(0).getByRole('button').click();
+  await confirm.getByRole('button', { name: 'Continue by voice' }).click();
+  await expect(page.getByText('Listening')).toBeVisible();
+  await expect(list).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show Conversation' }).click();
+  const text = page.getByRole('region', { name: 'Conversation text' });
+  await expect(text.getByRole('heading', { name: 'Earlier in this chat · from Hermes' })).toBeVisible();
+  await expect(text).toContainText('SYNTHETIC-HISTORY-MARKER');
+  await expect(text.getByRole('heading', { name: 'This call' })).toBeVisible();
+  await expect(page.locator('.log-note').first()).toContainText('other voice talk is not');
+  await page.getByRole('button', { name: 'Simulation' }).click();
+  await page.getByRole('button', { name: 'Delegate fixture task' }).click();
+  await expect(text.locator('li:not([data-earlier])')).toHaveCount(4);
+  expect(posts).toEqual([]);
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, location.href, document.cookie]))
+    .toEqual([0, 0, 'http://127.0.0.1:15173/', '']);
+  expect(await (await page.request.get('/api/presence')).text()).not.toMatch(markers);
+
+  await page.getByRole('button', { name: 'End conversation' }).press('Enter');
+  await expect(page.locator('.log')).toHaveCount(0);
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await page.getByRole('button', { name: 'Show Conversation' }).click();
+  await expect(text).toContainText('Nothing yet.');
+  await expect(text).not.toContainText('Earlier in this chat');
+  await page.getByRole('button', { name: 'End conversation' }).click();
+  expect(posts).toEqual(['http://127.0.0.1:15173/api/chats']);
+});
+
+test('a refused continuation explains itself and never starts a new chat', async ({ page }) => {
+  const posts: string[] = [];
+  page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
+  await page.route('**/api/conversations', route => route.fulfill({ json: { rows: [
+    { handle: 'U'.repeat(22), title: 'Removed fixture chat', lastActiveAt: Date.now() - 60_000, running: false, fromTalk: false },
+  ] } }));
+  await page.getByRole('button', { name: 'Conversations', exact: true }).click();
+  await page.getByRole('button', { name: /Removed fixture chat/ }).click();
+  await page.getByRole('button', { name: 'Continue by voice' }).click();
+  await expect(page.getByRole('alert')).toHaveText('That conversation can’t be continued here. Open it in Hermes Web.');
+  await page.waitForTimeout(1000);
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
+  await expect(page.getByText('Listening')).toHaveCount(0);
+  expect(posts).toEqual([]);
+});
+
+test('the list is unavailable without hiding New conversation', async ({ page }) => {
+  await page.route('**/api/conversations', route => route.fulfill({ status: 503, json: { error: 'Conversations unavailable' } }));
+  await page.getByRole('button', { name: 'Conversations', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Conversations are unavailable right now.');
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
+});
+
+// The device matrix in docs/plans/2026-12-18-web-interface.md, both orientations, plus 320 px and the 899/900 px edge.
+const matrix = [[320, 568], [393, 852], [852, 393], [744, 1133], [1133, 744], [834, 1194], [1194, 834], [820, 1180],
+  [1032, 1376], [1376, 1032], [899, 900], [900, 900], [1440, 900]] as const;
+
+async function clearOfPanel(page: import('@playwright/test').Page, control: import('@playwright/test').Locator, label: string) {
+  await control.scrollIntoViewIfNeeded();
+  await expect(control, label).toBeInViewport({ ratio: 1 });
+  const box = (await control.boundingBox())!;
+  const panel = (await page.locator('.log').boundingBox())!;
+  const clear = box.y + box.height <= panel.y || box.x + box.width <= panel.x;
+  expect(clear, `${label} is covered`).toBe(true);
+  return panel;
+}
+
+test('the list and continued call text fit the device matrix without covering End or the call state', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Conversations', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Conversation list' }).getByRole('listitem')).toHaveCount(20);
+  for (const [width, height] of matrix) {
+    await page.setViewportSize({ width, height });
+    const label = `idle list at ${width}x${height}`;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), label).toBe(width);
+    const panel = await clearOfPanel(page, page.getByRole('button', { name: 'New conversation' }), label);
+    await clearOfPanel(page, page.getByRole('button', { name: 'Hide Conversations' }), label);
+    if (width >= 900) expect(panel.x, `${label} uses the right column`).toBeGreaterThan(width / 2);
+    else expect(panel.width, `${label} uses the bottom sheet`).toBe(width);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: /Morning planning/ }).click();
+  await page.getByRole('button', { name: 'Continue by voice' }).click();
+  await expect(page.getByText('Listening')).toBeVisible();
+  await page.getByRole('button', { name: 'Show Conversation' }).click();
+  await expect(page.getByRole('heading', { name: 'Earlier in this chat · from Hermes' })).toBeVisible();
+  for (const [width, height] of matrix) {
+    await page.setViewportSize({ width, height });
+    const label = `continued call at ${width}x${height}`;
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), label).toBe(width);
+    await clearOfPanel(page, page.getByRole('button', { name: 'End conversation' }), label);
+    await clearOfPanel(page, page.locator('.headline'), `${label} call state`);
+  }
+});

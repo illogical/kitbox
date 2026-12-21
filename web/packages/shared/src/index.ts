@@ -6,6 +6,24 @@ const id = z.string().min(1).max(80);
 export const chatSchema = z.object({ id, title: z.string().min(1).max(160), completedTurns: z.number().int().nonnegative() }).strict();
 export const chatsSchema = z.array(chatSchema).max(100);
 export type Chat = z.infer<typeof chatSchema>;
+// A prior Hermes chat as Talk may list it. The handle is an opaque, short-lived host-side
+// reference: real Hermes IDs, previews and replies never leave the server.
+export const conversationHandleSchema = z.string().regex(/^[A-Za-z0-9_-]{22,64}$/);
+export const conversationRowSchema = z.object({
+  handle: conversationHandleSchema,
+  title: z.string().min(1).max(160),
+  lastActiveAt: z.number().int().nonnegative(),
+  running: z.boolean(),
+  fromTalk: z.boolean(),
+}).strict();
+export type ConversationRow = z.infer<typeof conversationRowSchema>;
+export const conversationPageSchema = z.object({
+  rows: z.array(conversationRowSchema).max(20),
+  nextCursor: conversationHandleSchema.optional(),
+}).strict();
+export type ConversationPage = z.infer<typeof conversationPageSchema>;
+export const historyMessageSchema = z.object({ role: z.enum(['you', 'kit']), text: z.string().min(1).max(4000) }).strict();
+export type HistoryMessage = z.infer<typeof historyMessageSchema>;
 export const presenceSchema = z.object({
   state: z.enum(['unknown', 'standing_by', 'working', 'finished', 'interrupted', 'failed', 'quiet', 'notice', 'initializing']),
   connection: z.enum(['none', 'some', 'all']),
@@ -34,12 +52,14 @@ export const liveReportSchema = z.enum(['peer_connected', 'channel_open', 'sessi
   'provider_error', 'playback_unavailable', 'lost']);
 export type LiveReport = z.infer<typeof liveReportSchema>;
 export const clientMessageSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('start'), callId: id, chatId: id, quota: z.boolean() }).strict(),
+  // Simulation only. A fresh call names its new chat; a continued one names a list handle instead.
+  z.object({ type: z.literal('start'), callId: id, chatId: id.optional(), quota: z.boolean(),
+    resume: conversationHandleSchema.optional() }).strict(),
   z.object({ type: z.literal('end'), callId: id }).strict(),
   z.object({ type: z.literal('delegate'), callId: id, requestId: id }).strict(),
   z.object({ type: z.literal('interrupt'), callId: id }).strict(),
   z.object({ type: z.literal('live-start'), callId: id, sdp: z.string().min(1).max(262144),
-    progress: z.literal(true).optional() }).strict(),
+    progress: z.literal(true).optional(), resume: conversationHandleSchema.optional() }).strict(),
   z.object({ type: z.literal('live-delegate'), callId: id, requestId: id, text: z.string().min(1).max(12000),
     context: z.string().max(12000) }).strict(),
   z.object({ type: z.literal('live-steer'), callId: id, requestId: id, text: z.string().min(1).max(12000) }).strict(),
@@ -47,7 +67,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('live-report'), callId: id, event: liveReportSchema }).strict(),
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
-export const errorCodeSchema = z.enum(['busy', 'chat_unavailable', 'quota', 'invalid_request', 'hermes_unavailable', 'subscription_unavailable', 'voice_unavailable']);
+export const errorCodeSchema = z.enum(['busy', 'chat_unavailable', 'quota', 'invalid_request', 'hermes_unavailable', 'subscription_unavailable', 'voice_unavailable', 'resume_unavailable']);
 export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('meter'), enabled: z.boolean() }).strict(),
   z.object({ type: z.literal('live-mode'), enabled: z.literal(true) }).strict(),
@@ -55,6 +75,8 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('live-progress'), callId: id,
     stage: z.enum(['connecting_hermes', 'creating_chat', 'negotiating', 'request_accepted']) }).strict(),
   z.object({ type: z.literal('live-answer'), callId: id, sdp: z.string().min(1).max(262144), greeting: z.string().max(4000) }).strict(),
+  // Sent only to a call that asked to continue a chat: earlier Hermes text, plain and bounded.
+  z.object({ type: z.literal('live-history'), callId: id, messages: z.array(historyMessageSchema).max(20) }).strict(),
   z.object({ type: z.literal('live-result'), callId: id, requestId: id, text: z.string().max(16000) }).strict(),
   z.object({ type: z.literal('live-notice'), callId: id, requestId: id, notice: z.enum(['approval', 'clarification', 'resolved', 'steered', 'steer_failed', 'cancelled', 'failed']) }).strict(),
   z.object({ type: z.literal('presence'), presence: presenceSchema }).strict(),

@@ -230,6 +230,29 @@ select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 
 .log li[data-source="kit"] h3 { color: var(--mint); }
 .log li[data-source="notice"] p { color: #ffc09e; }
 .log .log-latest { align-self: center; margin-top: 8px; }
+.log-scroll > .log-latest { display: block; margin: 12px auto; }
+.log-heading { margin: 14px 0 2px; }
+.log li[data-earlier] { opacity: .82; }
+.picker li { padding: 0; }
+.log .picker button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+  font-size: 1rem;
+  color: inherit;
+}
+.log .picker button:enabled:hover { background: #172228; }
+.picker-title { overflow-wrap: anywhere; }
+.picker-meta { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: .8rem; color: #8b9da5; }
+.picker-tag { color: var(--muted); border: 1px solid #304047; border-radius: 6px; padding: 0 6px; }
+.secondary.primary { background: var(--mint); color: #0a2724; font-weight: 600; }
 /* Open text takes its own space, so the mic state, End and notices are never covered. */
 main[data-log="open"] { height: 100svh; min-height: 540px; }
 main[data-log="open"] header { margin-top: 12px; }

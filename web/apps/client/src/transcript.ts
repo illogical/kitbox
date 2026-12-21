@@ -1,6 +1,7 @@
 // The text of the current call, for display only. It lives in memory, is erased when
 // the call ends and never feeds delegation context, presence, diagnostics or storage.
 import { createStore } from 'zustand/vanilla';
+import type { HistoryMessage } from '@kitbox/shared';
 
 export type RowSource = 'you' | 'voice' | 'kit' | 'notice';
 export type RowState = 'growing' | 'settled' | 'interrupted' | 'unavailable';
@@ -14,12 +15,14 @@ export interface Row {
   // A notice still waiting on the owner in Hermes Web, or one they have answered.
   attention?: 'pending' | 'resolved';
 }
-export interface Transcript { rows: Row[]; trimmed: boolean; nextKey: number }
+// earlier: recent text of a continued Hermes chat, read on demand and shown before this call's rows.
+export interface Transcript { rows: Row[]; trimmed: boolean; nextKey: number; earlier: HistoryMessage[] }
 
 export const limits = { rows: 200, rowUnits: 16_000, totalUnits: 128_000 };
 export const segmentGapMs = 4000;
 const batchMs = 80;
-export const emptyTranscript: Transcript = { rows: [], trimmed: false, nextKey: 1 };
+export const emptyTranscript: Transcript = { rows: [], trimmed: false, nextKey: 1, earlier: [] };
+const earlierLimit = 20;
 
 export type TranscriptEvent =
   | { type: 'fragment'; source: 'you' | 'voice'; text: string; at: number }
@@ -27,7 +30,8 @@ export type TranscriptEvent =
   | { type: 'notice'; text: string; at: number; attention: boolean }
   | { type: 'settle'; source?: 'you' | 'voice' }
   | { type: 'interrupt' }
-  | { type: 'resolve' };
+  | { type: 'resolve' }
+  | { type: 'history'; messages: readonly HistoryMessage[] };
 
 // Never split a surrogate pair when cutting.
 function clip(text: string, units: number) {
@@ -90,6 +94,10 @@ export function reduceTranscript(state: Transcript, event: TranscriptEvent): Tra
     }
     case 'resolve':
       return { ...state, rows: state.rows.map(row => row.attention === 'pending' ? { ...row, attention: 'resolved' as const } : row) };
+    case 'history':
+      // Set once per call; a repeat cannot replace or grow it.
+      if (state.earlier.length || !event.messages.length) return state;
+      return { ...state, earlier: event.messages.slice(-earlierLimit).map(({ role, text }) => ({ role, text: clip(text, 4000) })) };
   }
 }
 
@@ -100,10 +108,11 @@ export interface TranscriptSink {
   reply(text: string): void;
   notice(text: string, attention?: boolean): void;
   resolve(): void;
+  history(messages: readonly HistoryMessage[]): void;
 }
 
 export const silentSink: TranscriptSink = {
-  fragment() {}, settle() {}, interrupt() {}, reply() {}, notice() {}, resolve() {},
+  fragment() {}, settle() {}, interrupt() {}, reply() {}, notice() {}, resolve() {}, history() {},
 };
 
 export class TranscriptLog {
@@ -143,6 +152,7 @@ export class TranscriptLog {
       reply: text => apply({ type: 'reply', text, at: Date.now() }),
       notice: (text, attention = false) => apply({ type: 'notice', text, at: Date.now(), attention }),
       resolve: () => apply({ type: 'resolve' }),
+      history: messages => apply({ type: 'history', messages }),
     };
   }
 

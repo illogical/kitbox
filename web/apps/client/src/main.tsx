@@ -6,12 +6,13 @@ import { useStore } from 'zustand';
 import { Mic, Square, SlidersHorizontal, X } from 'lucide-react';
 import { PresenceWave } from './presence-wave';
 import { chatSchema, displayState, freshnessMs, isObserved, observedLabel, serverMessageSchema, unavailablePresence } from '@kitbox/shared';
-import type { ClientMessage, Presence } from '@kitbox/shared';
+import type { ClientMessage, ConversationRow, Presence } from '@kitbox/shared';
 import { CallController } from './call';
 import type { PermissionFixture } from './call';
 import { profileView } from './profile-view';
 import { TranscriptLog } from './transcript';
 import { ConversationLog } from './components/conversation-log';
+import { ConversationPicker } from './components/conversation-picker';
 import { Button } from './components/ui/button';
 import './style.css';
 
@@ -161,11 +162,19 @@ function Conversation() {
   const [showLog, setShowLog] = useState(false);
   if (showLog && !active) setShowLog(false);
   const logOpen = showLog && active;
+  // While idle the same panel slot holds the Conversations list. A call always closes it.
+  const [showList, setShowList] = useState(false);
+  if (showList && active) setShowList(false);
+  const listOpen = showList && !active;
+  const [chosen, setChosen] = useState<ConversationRow>();
+  const confirm = useRef<HTMLDialogElement>(null);
   const action = starting ? 'Cancel setup' : active ? 'End conversation' : 'New conversation';
+  const begin = (resume?: string) =>
+    void controller.start(fixture === 'quota' ? 'grant' : fixture, fixture === 'quota', useMeter, live, resume);
 
   const shown = displayState(status);
 
-  return <main data-presence={shown} data-log={logOpen ? 'open' : undefined}>
+  return <main data-presence={shown} data-log={logOpen || listOpen ? 'open' : undefined}>
     <header>
       <h1><svg viewBox="0 0 32 32" aria-hidden="true">
         <path d="M3 3h6v26H3zM12 12h6v8h-6zM20 3h8l-7 8h-8zM13 21h8l7 8h-8z"/>
@@ -183,7 +192,7 @@ function Conversation() {
         <PresenceWave state={shown} active={active && !starting} readLevel={useMeter ? controller.readLevel : undefined}
           readReplyLevel={live ? controller.readReplyLevel : undefined} />
         <button className="toggle" aria-label={action} aria-describedby={active || !connected ? 'phase' : undefined} disabled={!active && !connected}
-          onClick={() => active ? controller.end() : void controller.start(fixture === 'quota' ? 'grant' : fixture, fixture === 'quota', useMeter, live)}>
+          onClick={() => active ? controller.end() : begin()}>
           <span className="face">
             <Mic className="start-icon" strokeWidth={1.8} aria-hidden="true" />
             <span className="setup-ring" aria-hidden="true" />
@@ -200,6 +209,21 @@ function Conversation() {
     {conversationLog && active && <button className="log-toggle" aria-expanded={logOpen} aria-controls="conversation-log"
       onClick={() => setShowLog(!logOpen)}>{logOpen ? 'Hide Conversation' : 'Show Conversation'}</button>}
     {logOpen && <ConversationLog log={controller.transcript} />}
+    {!active && <button className="log-toggle" aria-expanded={listOpen} aria-controls="conversations"
+      onClick={() => setShowList(!listOpen)}>{listOpen ? 'Hide Conversations' : 'Conversations'}</button>}
+    {listOpen && <ConversationPicker onSelect={row => { setChosen(row); confirm.current?.showModal(); }} />}
+    <dialog ref={confirm} aria-labelledby="continue-title" aria-describedby="continue-note" onClose={() => setChosen(undefined)}>
+      <div><h2 id="continue-title">Continue “{chosen?.title}”?</h2>
+        <button aria-label="Close" onClick={() => confirm.current?.close()}><X /></button>
+      </div>
+      <p id="continue-note">Kit hears the recent text of this Hermes chat. Requests you make are added to it. Other voice talk is not saved.</p>
+      <Button className="secondary primary" disabled={!chosen || !connected || active} onClick={() => {
+        const handle = chosen?.handle;
+        confirm.current?.close();
+        if (handle) begin(handle);
+      }}>Continue by voice</Button>
+      <Button className="secondary" onClick={() => confirm.current?.close()}>Cancel</Button>
+    </dialog>
     {!live && <dialog ref={settings} aria-labelledby="controls">
       <div><h2 id="controls">{status.source === 'hermes' ? 'Voice simulation' : 'Simulation'}</h2>
         <button aria-label="Close" onClick={() => settings.current?.close()}><X /></button>

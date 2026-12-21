@@ -28,6 +28,7 @@ const errors = {
   hermes_unavailable: 'Hermes could not authorize or complete the connection.',
   subscription_unavailable: 'GPT-Live requires the configured ChatGPT subscription.',
   voice_unavailable: 'GPT-Live could not start. Check subscription availability in Hermes.',
+  resume_unavailable: 'That conversation can’t be continued here. Open it in Hermes Web.',
 };
 
 // This input exists only in memory. No media devices or provider APIs are used.
@@ -47,6 +48,7 @@ export class CallController {
   private requestId?: string;
   private timeout?: ReturnType<typeof setTimeout>;
   private text?: TranscriptSink;
+  private resuming = false;
 
   constructor(
     private readonly send: (message: ClientMessage) => boolean,
@@ -60,10 +62,12 @@ export class CallController {
   readonly readLevel = () => this.input?.readLevel?.() ?? 0;
   readonly readReplyLevel = () => this.live?.readReplyLevel();
 
-  async start(fixture: PermissionFixture, quota = false, localMeter = false, live = false) {
+  // resume: a Conversations handle. The call continues that Hermes chat or ends; it never falls back to a new one.
+  async start(fixture: PermissionFixture, quota = false, localMeter = false, live = false, resume?: string) {
     if (this.callId) return;
     const callId = this.identifier();
     this.callId = callId;
+    this.resuming = resume !== undefined;
     const text = this.text = this.transcript.open();
     this.state.setState({ ...initial, phase: 'permission' });
     const lifetime = this.lifetime = new AbortController();
@@ -98,11 +102,15 @@ export class CallController {
             diagnostics: state.diagnostics[field] === value ? state.diagnostics : { ...state.diagnostics, [field]: value },
           }));
         }, replyCue => { if (this.callId === callId) this.state.setState({ replyCue }); }, text);
-        await this.live.start(lifetime.signal);
+        await this.live.start(lifetime.signal, resume);
       } catch { if (this.callId === callId) this.end('Could not connect GPT-Live. Try again.'); }
       return;
     }
     try {
+      if (resume !== undefined) {
+        if (!this.send({ type: 'start', resume, callId, quota })) this.end('Control connection unavailable.');
+        return;
+      }
       const chatId = await this.createChat(lifetime.signal);
       if (this.callId !== callId) return;
       if (!this.send({ type: 'start', chatId, callId, quota })) this.end('Control connection unavailable.');
@@ -116,6 +124,7 @@ export class CallController {
     this.callId = undefined;
     this.requestId = undefined;
     this.text = undefined;
+    this.resuming = false;
     this.transcript.clear();
     clearTimeout(this.timeout);
     const live = this.live;
@@ -162,6 +171,11 @@ export class CallController {
       } as const;
       const [field, value] = progress[message.stage];
       this.state.setState(state => ({ diagnostics: { ...state.diagnostics, [field]: value } }));
+      return;
+    }
+    if (message.type === 'live-history') {
+      // Only a call that asked to continue a chat shows earlier text.
+      if (this.resuming) this.text?.history(message.messages);
       return;
     }
     if (message.type === 'live-answer' || message.type === 'live-result' || message.type === 'live-notice') {

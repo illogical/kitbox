@@ -25,7 +25,7 @@ pnpm exec playwright install chromium firefox webkit
 pnpm test:e2e
 ```
 
-The browser suite starts its own loopback app on ports 15173 and 15407. The Playwright browsers require compatible host libraries. Tests use fixtures and never request a real call. Set `PLAYWRIGHT_BROWSERS_PATH` if using a separate browser cache.
+The browser suite starts its own loopback app on ports 15173 and 15407. The Playwright browsers require compatible host libraries. Tests use fixtures and never request a real call. Set `PLAYWRIGHT_BROWSERS_PATH` if using a separate browser cache. The suite covers the device matrix in both orientations, 320 px and the 899/900 px panel edge.
 
 To check the built assets with the explicit fixture server:
 
@@ -113,9 +113,19 @@ Talk and the Raycast extension take their presence words from [packages/shared/s
 
 During a call, **Show Conversation** opens the text of that call: recognized speech, generated voice words, Kit's written replies and notices. It starts collapsed, lives only in the page's memory and is erased when the call ends. It is never written to storage, logs or presence. Simulation fills it with synthetic rows when you delegate a fixture task. To release without it, build with `VITE_KITBOX_CONVERSATION_LOG=0`.
 
+## Conversations
+
+While idle, **Conversations** opens the shared panel slot (right column at 900 px and wider, bottom sheet below) with local Hermes chats, most recent first: title, then last activity in gray, a **Talk** tag where Hermes reports Talk's client label, and **In use** (disabled) while a chat is running. Choosing one asks for confirmation; **Continue by voice** then starts a call in that chat. **New conversation** stays a fresh chat.
+
+- `GET /api/conversations?cursor=` is owner-gated like every route, `Cache-Control: no-store`, and returns at most 20 rows of `{handle, title, lastActiveAt, running, fromTalk}` ([schemas](packages/shared/src/index.ts)). The live adapter in [conversations.ts](apps/server/src/conversations.ts) runs `session.list` (stored, picker) on a short gateway connection that skips the voice subscription check. It keeps sources `local`, `gui`, `desktop`, `cli` and `tui` with at least one message, drops Discord and other messaging lanes, cron, hidden and archived chats, and never forwards `preview`, `last_reply`, locations or IDs. Untitled chats read "Untitled conversation".
+- Handles are random 128-bit values held in memory for 10 minutes (at most 500), bound to the profile and usable once. Hermes cursors stay on the host behind a handle too. An unknown, used or expired handle is refused.
+- `live-start` with `resume` runs `session.resume`. A running chat, pending work, open prompts, not-found or refused chats end the call with `resume_unavailable` ("That conversation can't be continued here. Open it in Hermes Web."). Talk never falls back to a new chat or restarts on its own. The voice model gets Hermes desktop's history shape: user and assistant text only, newest 24 messages, 6,000 characters, 1,200 each. Tool rows are skipped. The client gets `live-history` (at most 20 messages of 4,000 characters), shown as "Earlier in this chat · from Hermes" above "This call" in the call text and erased on End. End sends `session.detach` with the snapshot's `subscription_id`.
+- A fresh call creates its Hermes chat on the first delegated request, with `client: {name: 'kitbox-talk', kind: 'webapp'}`, so a call with no request leaves no empty chat. Hermes saves voice talk only when it is delegated, so the panel says other voice talk is not saved.
+- Simulation serves 24 synthetic chats (one running, one untitled) and continues them through the fixture `start` message with `resume`.
+
 ## Hermes live voice
 
-Follow the [voice plan](../docs/plans/2026-12-18-web-voice.md). The live adapter follows the installed Hermes checkout `364f6582025`. It uses the ChatGPT subscription GPT-Live engine (`gpt-live-1.1-codex` at that revision) and the subscription's `frameless_bidi` WebRTC wire protocol. Hermes owns provider authentication and model selection. The browser captures audio only after Start, sends it directly via WebRTC, and reuses the stream for the local wave. Talk keeps a new Hermes chat and one active admission bound to each call; provider transcripts and results travel only across the live call path. Presence remains a coarse independent feed.
+Follow the [voice plan](../docs/plans/2026-12-18-web-voice.md). The live adapter follows the installed Hermes checkout `364f6582025`. It uses the ChatGPT subscription GPT-Live engine (`gpt-live-1.1-codex` at that revision) and the subscription's `frameless_bidi` WebRTC wire protocol. Hermes owns provider authentication and model selection. The browser captures audio only after Start, sends it directly via WebRTC, and reuses the stream for the local wave. Talk binds one Hermes chat (new on the first request, or a continued one) and one active admission to each call; provider transcripts and results travel only across the live call path. Presence remains a coarse independent feed.
 
 ### Private credential and profile
 

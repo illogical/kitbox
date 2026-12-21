@@ -180,7 +180,7 @@ export class LiveVoiceSession {
     this.send({ type: 'live-report', callId: this.callId, event });
   }
 
-  async start(signal: AbortSignal) {
+  async start(signal: AbortSignal, resume?: string) {
     for (const track of this.media.stream.getAudioTracks()) this.peer.addTrack(track, this.media.stream);
     await this.peer.setLocalDescription(await this.peer.createOffer());
     if (this.peer.iceGatheringState !== 'complete') {
@@ -200,7 +200,9 @@ export class LiveVoiceSession {
     }
     signal.throwIfAborted();
     const sdp = this.peer.localDescription?.sdp;
-    if (!sdp || !this.send({ type: 'live-start', callId: this.callId, sdp, progress: true })) throw new Error('Voice setup failed');
+    if (!sdp || !this.send({ type: 'live-start', callId: this.callId, sdp, progress: true, ...(resume ? { resume } : {}) })) {
+      throw new Error('Voice setup failed');
+    }
   }
 
   private wire(value: object) {

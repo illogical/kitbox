@@ -143,3 +143,44 @@ it('erases the text when the call ends', async () => {
   controller.disconnect();
   expect(log.store.getState().rows).toEqual([]);
 });
+
+describe('earlier text from a continued chat', () => {
+  it('is set once, bounded, kept apart from this call and erased with it', async () => {
+    vi.useFakeTimers();
+    const log = new TranscriptLog();
+    const earlier = Array.from({ length: 25 }, (_, index) => ({ role: index % 2 ? 'kit' : 'you', text: `SYNTHETIC-EARLIER ${index}` }) as const);
+    const sent: ClientMessage[] = [];
+    const controller = new CallController(message => { sent.push(message); return true; }, async () => 'unused',
+      async () => ({ dispose() {} }), () => 'id', log);
+    await controller.start('grant', false, false, false, 'H'.repeat(22));
+    expect(sent).toEqual([{ type: 'start', resume: 'H'.repeat(22), callId: 'id', quota: false }]);
+    controller.receive({ type: 'live-history', callId: 'other', messages: earlier.slice(0, 1) });
+    controller.receive({ type: 'live-history', callId: 'id', messages: earlier });
+    controller.receive({ type: 'live-history', callId: 'id', messages: [{ role: 'you', text: 'replacement' }] });
+    controller.receive({ type: 'phase', callId: 'id', phase: 'listening' });
+    controller.delegate();
+    await vi.advanceTimersByTimeAsync(100);
+    const state = log.store.getState();
+    expect(state.earlier).toHaveLength(20);
+    expect(state.earlier[0]?.text).toBe('SYNTHETIC-EARLIER 5');
+    expect(state.rows.map(row => row.text)).toEqual(['Which fixture tests failed?', 'I’ll check with Kit.']);
+    controller.end();
+    expect(log.store.getState()).toMatchObject({ rows: [], earlier: [] });
+  });
+
+  it('ignores history for a fresh call and explains a refused continuation without restarting', async () => {
+    const log = new TranscriptLog();
+    const sent: ClientMessage[] = [];
+    const create = vi.fn(async () => 'fixture-new');
+    const controller = new CallController(message => { sent.push(message); return true; }, create, async () => ({ dispose() {} }), () => 'id', log);
+    await controller.start('grant');
+    controller.receive({ type: 'live-history', callId: 'id', messages: [{ role: 'kit', text: 'SYNTHETIC-UNASKED' }] });
+    expect(log.store.getState().earlier).toEqual([]);
+    controller.end();
+    await controller.start('grant', false, false, false, 'H'.repeat(22));
+    expect(create).toHaveBeenCalledOnce();
+    controller.receive({ type: 'error', callId: 'id', code: 'resume_unavailable' });
+    expect(controller.state.getState()).toMatchObject({ phase: 'idle', error: 'That conversation can’t be continued here. Open it in Hermes Web.' });
+    expect(sent.map(message => message.type)).toEqual(['start', 'end', 'start', 'end']);
+  });
+});

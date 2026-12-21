@@ -1,10 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { WebSocket } from 'ws';
 import type { ServerMessage } from '@kitbox/shared';
+import { createConversationHandles, handleLifetimeMs } from './conversations.js';
+import { GatewayRefusal } from './hermes.js';
 import { createLiveCalls } from './live.js';
 import type { HermesGateway, HermesVoice } from './hermes.js';
 
-function fixture() {
+const priorMessages = [
+  { role: 'user', content: 'SYNTHETIC-PRIOR-QUESTION about the fixture garden', timestamp: 1, message_id: 'm1' },
+  { role: 'assistant', content: '', tool_calls: [{ id: 'call' }] },
+  { role: 'tool', content: 'SYNTHETIC-TOOL-OUTPUT secret arguments' },
+  { role: 'assistant', content: [{ type: 'text', text: 'SYNTHETIC-PRIOR-ANSWER: plant the fixture tulips.' }] },
+  { role: 'system', content: 'SYNTHETIC-SYSTEM-PROMPT' },
+];
+const idleSnapshot = { session_id: 'prior-hermes-chat', subscription_id: 'fixture-subscription', running: false, pending: [], prompts: [],
+  execution_generation: 4, messages: priorMessages, info: { client: null } };
+
+function fixture(snapshot: Record<string, unknown> | Error = idleSnapshot, now = () => Date.now()) {
   const profileHome = '/fixture/kit';
   const messages: { socket: WebSocket; message: ServerMessage }[] = [];
   const first = {} as WebSocket;
@@ -13,6 +25,8 @@ function fixture() {
   let event: (frame: Record<string, unknown>) => void = () => {};
   const request = vi.fn<HermesGateway['request']>((method) => {
     if (method === 'session.create') return Promise.resolve({ session_id: 'new-hermes-chat', running: false, pending: [], prompts: [] });
+    if (method === 'session.resume') return snapshot instanceof Error ? Promise.reject(snapshot) : Promise.resolve(snapshot);
+    if (method === 'session.detach') return Promise.resolve({ detached: true });
     if (method === 'prompt.submit') return admission.promise;
     return Promise.resolve({ status: 'queued' });
   });
@@ -22,7 +36,8 @@ function fixture() {
     profileHome, connect: vi.fn(async (_signal, handler) => { event = handler; return { request, close }; }),
     negotiate: vi.fn(async () => ({ sdp: 'v=0\r\nfixture-answer\r\n', greeting: 'Hello' })),
   };
-  const live = createLiveCalls(hermes, (socket, message) => messages.push({ socket, message }), log);
+  const handles = createConversationHandles(now);
+  const live = createLiveCalls(hermes, (socket, message) => messages.push({ socket, message }), log, handles);
   const start = () => live.command(first, { type: 'live-start', callId: 'first', sdp: 'v=0\r\nfixture-offer\r\n', progress: true });
   const delegate = () => live.command(first, { type: 'live-delegate', callId: 'first', requestId: 'task',
     text: 'Check the time', context: 'User: Check the time' });
@@ -32,7 +47,10 @@ function fixture() {
   const finish = (session_id = 'new-hermes-chat', admission_id = 'admission') => event({
     type: 'message.complete', session_id, admission_id, execution_generation: 2, payload: { outcome: 'completed', text: 'Actual fixture answer' },
   });
-  return { first, other, messages, live, request, close, start, delegate, ready, receipt, finish, hermes, log };
+  const resume = (handle: string) => live.command(first, { type: 'live-start', callId: 'first', sdp: 'v=0\r\nfixture-offer\r\n',
+    progress: true, resume: handle });
+  const methods = () => request.mock.calls.map(([method]) => method);
+  return { first, other, messages, live, request, close, start, delegate, ready, receipt, finish, hermes, log, handles, resume, methods };
 }
 
 describe('live voice reservation and canonical delegation', () => {
@@ -42,9 +60,12 @@ describe('live voice reservation and canonical delegation', () => {
     f.live.command(f.other, { type: 'live-start', callId: 'other', sdp: 'v=0\r\n' });
     expect(f.messages).toContainEqual({ socket: f.other, message: { type: 'error', callId: 'other', code: 'busy' } });
     await expect.poll(() => f.messages.some(item => item.message.type === 'live-answer')).toBe(true);
-    expect(f.hermes.negotiate).toHaveBeenCalledWith('v=0\r\nfixture-offer\r\n', expect.any(AbortSignal));
+    expect(f.hermes.negotiate).toHaveBeenCalledWith('v=0\r\nfixture-offer\r\n', expect.any(AbortSignal), []);
+    expect(f.methods()).toEqual([]);
     f.delegate();
     f.delegate();
+    // The chat is created on the first request; its completion can still beat the submit receipt.
+    await expect.poll(() => f.methods()).toContain('prompt.submit');
     f.finish('foreign-chat');
     f.finish('new-hermes-chat', 'foreign-admission');
     f.finish();
@@ -52,6 +73,10 @@ describe('live voice reservation and canonical delegation', () => {
     await expect.poll(() => f.messages.filter(item => item.message.type === 'live-result')).toEqual([
       { socket: f.first, message: { type: 'live-result', callId: 'first', requestId: 'task', text: 'Actual fixture answer' } },
     ]);
+    expect(f.request.mock.calls.filter(([method]) => method === 'session.create')).toEqual([
+      ['session.create', { request_id: expect.any(String), source: 'gui', client: { name: 'kitbox-talk', kind: 'webapp' } }],
+    ]);
+    expect(f.methods().slice(0, 2)).toEqual(['session.create', 'prompt.submit']);
     expect(f.request.mock.calls.filter(([method]) => method === 'prompt.submit')).toEqual([
       ['prompt.submit', { session_id: 'new-hermes-chat', submission_id: expect.any(String), text: 'Check the time',
         voice_context: 'User: Check the time', surface: 'voice-live' }],
@@ -129,6 +154,98 @@ describe('live voice reservation and canonical delegation', () => {
     expect(f.log.mock.calls.filter(([entry]) => entry.client_event === 'audio_detected')).toHaveLength(0);
     for (let index = 0; index < 100; index++) f.live.command(f.first, { type: 'live-report', callId: 'first', event: 'request_sent' });
     expect(f.log.mock.calls.length).toBeLessThanOrEqual(40);
+    f.live.release(f.first);
+  });
+
+  it('creates no Hermes chat for a call with no request', async () => {
+    const f = fixture();
+    await f.ready();
+    f.live.command(f.first, { type: 'end', callId: 'first' });
+    expect(f.methods()).toEqual([]);
+    expect(f.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe('continuing a prior chat', () => {
+  it('resumes by handle, seeds bounded user and assistant text, never creates, and detaches on end', async () => {
+    const f = fixture();
+    const handle = f.handles.chat('prior-hermes-chat', '/fixture/kit');
+    f.resume(handle);
+    await expect.poll(() => f.messages.some(item => item.message.type === 'live-answer')).toBe(true);
+    expect(f.request).toHaveBeenCalledWith('session.resume', { session_id: 'prior-hermes-chat' });
+    const voiceHistory = vi.mocked(f.hermes.negotiate).mock.calls[0]![2];
+    expect(voiceHistory).toEqual([
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'SYNTHETIC-PRIOR-QUESTION about the fixture garden' }] },
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'SYNTHETIC-PRIOR-ANSWER: plant the fixture tulips.' }] },
+    ]);
+    const shown = f.messages.map(item => item.message);
+    expect(shown).toContainEqual({ type: 'live-history', callId: 'first', messages: [
+      { role: 'you', text: 'SYNTHETIC-PRIOR-QUESTION about the fixture garden' },
+      { role: 'kit', text: 'SYNTHETIC-PRIOR-ANSWER: plant the fixture tulips.' },
+    ] });
+    expect(shown.findIndex(message => message.type === 'live-history')).toBeLessThan(shown.findIndex(message => message.type === 'live-answer'));
+    expect(shown.find(message => message.type === 'live-answer')).toMatchObject({ greeting: 'Continuing your earlier conversation. Hello' });
+    expect(JSON.stringify(shown)).not.toMatch(/SYNTHETIC-(TOOL|SYSTEM)|fixture-subscription|prior-hermes-chat/);
+    f.delegate();
+    await expect.poll(() => f.methods()).toContain('prompt.submit');
+    expect(f.request).toHaveBeenCalledWith('prompt.submit', expect.objectContaining({ session_id: 'prior-hermes-chat' }));
+    expect(f.methods()).not.toContain('session.create');
+    f.live.command(f.first, { type: 'end', callId: 'first' });
+    expect(f.request).toHaveBeenLastCalledWith('session.detach', { session_id: 'prior-hermes-chat', subscription_id: 'fixture-subscription' });
+    await expect.poll(() => f.close).toHaveBeenCalledOnce();
+    expect(JSON.stringify(f.log.mock.calls)).not.toMatch(/SYNTHETIC|prior-hermes-chat|fixture-subscription|first/);
+  });
+
+  for (const [name, snapshot] of [
+    ['running', { ...idleSnapshot, running: true }],
+    ['pending work', { ...idleSnapshot, pending: [{ admission_id: 'queued' }] }],
+    ['open prompts', { ...idleSnapshot, prompts: [{ id: 'approval' }] }],
+  ] as const) {
+    it(`refuses a chat with ${name}, detaches, and starts no new chat or voice session`, async () => {
+      const f = fixture(snapshot);
+      f.resume(f.handles.chat('prior-hermes-chat', '/fixture/kit'));
+      await expect.poll(() => f.messages.map(item => item.message)).toContainEqual({ type: 'error', callId: 'first', code: 'resume_unavailable' });
+      expect(f.methods()).toEqual(['session.resume', 'session.detach']);
+      expect(f.hermes.negotiate).not.toHaveBeenCalled();
+      expect(f.messages.some(item => item.message.type === 'live-history')).toBe(false);
+      await expect.poll(() => f.close).toHaveBeenCalledOnce();
+    });
+  }
+
+  it('maps a not-found or permission refusal to resume_unavailable, with no fallback', async () => {
+    const f = fixture(new GatewayRefusal());
+    f.resume(f.handles.chat('deleted-hermes-chat', '/fixture/kit'));
+    await expect.poll(() => f.messages.map(item => item.message)).toContainEqual({ type: 'error', callId: 'first', code: 'resume_unavailable' });
+    expect(f.methods()).toEqual(['session.resume']);
+    expect(f.hermes.negotiate).not.toHaveBeenCalled();
+    expect(f.log).toHaveBeenCalledWith(expect.objectContaining({ event: 'failed', category: 'resume_unavailable' }));
+  });
+
+  it('rejects unknown, reused, other-profile and expired handles before connecting', async () => {
+    let clock = 1_000_000;
+    const f = fixture(idleSnapshot, () => clock);
+    const reused = f.handles.chat('prior-hermes-chat', '/fixture/kit');
+    expect(f.handles.takeChat(reused, '/fixture/kit')).toBe('prior-hermes-chat');
+    const foreign = f.handles.chat('prior-hermes-chat', '/fixture/other-profile');
+    const cursor = f.handles.cursor('hermes-cursor', '/fixture/kit');
+    const expired = f.handles.chat('prior-hermes-chat', '/fixture/kit');
+    clock += handleLifetimeMs;
+    for (const handle of ['A'.repeat(22), reused, foreign, cursor, expired]) {
+      f.messages.length = 0;
+      f.resume(handle);
+      expect(f.messages.map(item => item.message)).toEqual([{ type: 'error', callId: 'first', code: 'resume_unavailable' }]);
+    }
+    expect(f.hermes.connect).not.toHaveBeenCalled();
+    expect(f.log).not.toHaveBeenCalled();
+  });
+
+  it('does not consume the handle when another call is active', async () => {
+    const f = fixture();
+    f.start();
+    const handle = f.handles.chat('prior-hermes-chat', '/fixture/kit');
+    f.live.command(f.other, { type: 'live-start', callId: 'other', sdp: 'v=0\r\n', resume: handle });
+    expect(f.messages).toContainEqual({ socket: f.other, message: { type: 'error', callId: 'other', code: 'busy' } });
+    expect(f.handles.takeChat(handle, '/fixture/kit')).toBe('prior-hermes-chat');
     f.live.release(f.first);
   });
 });

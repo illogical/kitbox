@@ -50,12 +50,14 @@ Check off work only with evidence. USB presence and web voice can progress indep
 Phases are defined in the plan. Hermes was inspected on 2026-12-20 without modification; live behavior is unverified.
 
 - [x] **C0** With approval, ran one read-only stored `session.list` and one `session.resume` against the live gateway on 2026-12-20, recording field presence only. Listing and resume work for Talk's token; 14 of 20 rows were empty; sources included Discord; resume returns tool rows; detach needs `subscription_id`. See the [plan](plans/2026-12-20-conversation-continuity-and-background-work.md).
-- [ ] **C1** Owner-gated conversation list adapter with opaque handles and strict schemas. Synthetic fixtures first.
-- [ ] **C2** Continue flow: resume handle on start, busy and missing refusals without fallback, bounded voice history, lazy chat creation, `kitbox-talk` client label.
-- [ ] **C3** Conversations panel in the shared slot, confirmation, "Earlier in this chat" section and updated copy.
+- [x] **C1** Owner-gated `GET /api/conversations` with opaque 10-minute handles, host-side cursors and strict schemas. Source and synthetic fixtures only, 2026-12-20 ([web README](../web/README.md#conversations)).
+- [x] **C2** Continue flow: `resume` handle on `live-start`, busy, missing and refused chats end with `resume_unavailable` and no fallback, bounded user/assistant voice history, `live-history`, detach with `subscription_id`, lazy chat creation with the `kitbox-talk` client label. Source and fake-gateway tests only.
+- [x] **C3** Conversations panel in the shared slot, confirmation, "Earlier in this chat · from Hermes" section and updated copy. Source and browser fixtures only.
+- [ ] Live-check C1–C3 with separate approval: list rows and filters on the real gateway, a resumed turn that recalls a synthetic prior fact, isolation from a second chat, detach, the `kitbox-talk` label on a Talk-created chat, and approvals staying in Hermes Web. Released to Talk 2026-12-20 as `live-966f6762995e73a0`; these checks need the owner's call.
 - [ ] **W1–W2** Work notes: opt-in activity events from Hermes labels and timing, one grouped row per request, identical speech with activity on and off.
 - [ ] **B** Investigate the earlier `lost` call, then choose a background-work design (queued second request, Hermes sub-agents or a separate session) with targeted steering and cancellation.
-- [ ] Add tablet (744, 834, 1032 wide), 899/900 px and 200% zoom viewports to the Talk browser tests before the list shares the panel.
+- [x] Add tablet (744, 820, 834, 1032 wide, both orientations) and 899/900 px viewports to the Talk browser tests with the list and continued-call text open.
+- [ ] Add 200% zoom and large-text checks to the Talk browser tests, and qualify the matrix on real devices.
 - [ ] After each `hermes update`, recheck the revision, advertised capabilities and contract fixtures.
 
 - [x] Implement successful completion expiry after 20 seconds at the observer, with immediate permanent supersession by fresh work or attention, delayed cross-publisher event handling and regression tests. The Linux host fixture suite passed all 53 Node cases, including PTY pairing, plus C and Python checks.

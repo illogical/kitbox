@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import type { ClientMessage, LiveReport, ServerMessage } from '@kitbox/shared';
-import { VoiceError } from './hermes.js';
+import { createConversationHandles, resumedHistory } from './conversations.js';
+import type { ConversationHandles } from './conversations.js';
+import { GatewayRefusal, VoiceError } from './hermes.js';
 import type { HermesGateway, HermesVoice, VoiceErrorCode } from './hermes.js';
 
 type Frame = Record<string, unknown>;
@@ -17,8 +19,12 @@ interface Call {
   socket: WebSocket;
   id: string;
   lifetime: AbortController;
+  // The gateway outlives the call's lifetime just long enough to detach a continued chat.
+  link: AbortController;
   gateway?: HermesGateway;
   sessionId?: string;
+  resumeId?: string;
+  attached?: { sessionId: string; subscriptionId: string };
   turn?: Turn;
   requests: Set<string>;
   ready: boolean;
@@ -32,8 +38,11 @@ type VoiceStage = 'connecting_hermes' | 'creating_chat' | 'negotiating' | 'ready
 export type VoiceLog = { component: 'voice'; event: 'started' | 'progress' | 'settled' | 'failed' | 'ended' | 'client';
   stage: VoiceStage; elapsed_ms: number; category?: VoiceErrorCode; client_event?: LiveReport };
 
+// Talk names itself on the chats it creates, so a viewer can tell where they came from.
+export const talkClient = { name: 'kitbox-talk', kind: 'webapp' } as const;
+
 export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, message: ServerMessage) => void,
-  log: (event: VoiceLog) => void) {
+  log: (event: VoiceLog) => void, handles: ConversationHandles = createConversationHandles()) {
   let active: Call | undefined;
   function record(call: Call, event: VoiceLog['event'], category?: VoiceErrorCode, clientEvent?: LiveReport) {
     if (event !== 'failed' && event !== 'ended' && call.logCount >= 40) return;
@@ -56,7 +65,18 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
     record(call, 'ended');
     active = undefined;
     call.lifetime.abort();
-    call.gateway?.close();
+    const { gateway, attached } = call;
+    if (!gateway || !attached) {
+      call.link.abort();
+      gateway?.close();
+      return;
+    }
+    // A continued chat is released by its subscription. Closing the socket ends the viewer anyway.
+    const detach = gateway.request('session.detach', { session_id: attached.sessionId, subscription_id: attached.subscriptionId });
+    void Promise.race([detach, new Promise(resolve => setTimeout(resolve, 3000))]).catch(() => {}).finally(() => {
+      call.link.abort();
+      gateway.close();
+    });
   }
   function fail(call: Call, error: unknown) {
     if (active !== call) return;
@@ -108,32 +128,63 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       }
     }
   }
+  // Continue a prior chat only when it is idle. Busy, missing or refused chats end the call:
+  // there is no fallback to a new chat.
+  async function resume(call: Call, gateway: HermesGateway, sessionId: string) {
+    let snapshot: Frame;
+    try {
+      snapshot = await gateway.request('session.resume', { session_id: sessionId });
+    } catch (error) { throw error instanceof GatewayRefusal ? new VoiceError('resume_unavailable') : error; }
+    if (active !== call) return;
+    const resumedId = typeof snapshot.session_id === 'string' && snapshot.session_id ? snapshot.session_id : undefined;
+    if (resumedId && typeof snapshot.subscription_id === 'string' && snapshot.subscription_id) {
+      call.attached = { sessionId: resumedId, subscriptionId: snapshot.subscription_id };
+    }
+    if (!resumedId || !call.attached || snapshot.running !== false || !Array.isArray(snapshot.pending) || snapshot.pending.length ||
+        !Array.isArray(snapshot.prompts) || snapshot.prompts.length) {
+      throw new VoiceError('resume_unavailable');
+    }
+    call.sessionId = resumedId;
+    return resumedHistory(snapshot.messages);
+  }
   async function start(call: Call, sdp: string) {
     try {
       const signal = call.lifetime.signal;
       progress(call, 'connecting_hermes');
-      const gateway = await hermes.connect(signal, frame => event(call, frame), () => fail(call, new VoiceError('hermes_unavailable')));
+      const gateway = await hermes.connect(call.link.signal, frame => event(call, frame), () => fail(call, new VoiceError('hermes_unavailable')));
       if (active !== call) return gateway.close();
       call.gateway = gateway;
-      progress(call, 'creating_chat');
-      const session = await gateway.request('session.create', { request_id: randomUUID(), source: 'gui' });
+      // A fresh call creates its Hermes chat on the first request, so a call with none leaves no empty chat.
+      const history = call.resumeId ? await resume(call, gateway, call.resumeId) : undefined;
       if (active !== call) return;
-      if (typeof session.session_id !== 'string' || !session.session_id || session.running !== false ||
-          !Array.isArray(session.pending) || session.pending.length || !Array.isArray(session.prompts) || session.prompts.length) {
-        throw new Error('Fresh Hermes session unavailable');
-      }
-      call.sessionId = session.session_id;
       progress(call, 'negotiating');
-      const answer = await hermes.negotiate(sdp, signal);
+      const answer = await hermes.negotiate(sdp, signal, history?.voice ?? []);
       if (active !== call) return;
       call.ready = true;
       call.stage = 'ready';
       record(call, 'progress');
-      emit(call, { type: 'live-answer', callId: call.id, ...answer });
+      if (history) emit(call, { type: 'live-history', callId: call.id, messages: history.display });
+      const greeting = history ? ['Continuing your earlier conversation.', answer.greeting].filter(Boolean).join(' ').slice(0, 4000) : answer.greeting;
+      emit(call, { type: 'live-answer', callId: call.id, sdp: answer.sdp, greeting });
     } catch (error) { fail(call, error); }
+  }
+  async function create(call: Call) {
+    call.stage = 'creating_chat';
+    record(call, 'progress');
+    const session = await call.gateway!.request('session.create', { request_id: randomUUID(), source: 'gui', client: talkClient });
+    if (active !== call) return false;
+    if (typeof session.session_id !== 'string' || !session.session_id || session.running !== false ||
+        !Array.isArray(session.pending) || session.pending.length || !Array.isArray(session.prompts) || session.prompts.length) {
+      throw new Error('Fresh Hermes session unavailable');
+    }
+    call.sessionId = session.session_id;
+    call.stage = 'submitting';
+    return true;
   }
   async function delegate(call: Call, turn: Turn, text: string, context: string) {
     try {
+      if (!call.sessionId && !await create(call)) return;
+      if (active !== call || call.turn !== turn) return;
       const receipt = await call.gateway!.request('prompt.submit', {
         session_id: call.sessionId, submission_id: randomUUID(), text,
         surface: 'voice-live', voice_context: context,
@@ -195,8 +246,12 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
     if (message.type === 'live-start') {
       if (active) return send(socket, { type: 'error', callId: message.callId, code: 'busy' });
       if (!message.sdp.startsWith('v=0')) return send(socket, { type: 'error', callId: message.callId, code: 'invalid_request' });
-      const call: Call = { socket, id: message.callId, lifetime: new AbortController(), requests: new Set(), ready: false,
-        progress: message.progress === true, stage: 'connecting_hermes', startedAt: performance.now(), logCount: 0 };
+      // An unknown, expired, reused or other-profile handle never falls back to a new chat.
+      const resumeId = message.resume === undefined ? undefined : handles.takeChat(message.resume, hermes.profileHome);
+      if (message.resume !== undefined && !resumeId) return send(socket, { type: 'error', callId: message.callId, code: 'resume_unavailable' });
+      const call: Call = { socket, id: message.callId, lifetime: new AbortController(), link: new AbortController(), requests: new Set(),
+        ready: false, progress: message.progress === true, stage: 'connecting_hermes', startedAt: performance.now(), logCount: 0,
+        ...(resumeId ? { resumeId } : {}) };
       active = call;
       record(call, 'started');
       void start(call, message.sdp);

@@ -188,3 +188,20 @@ it('reports when the provider responds but no sound reaches the browser', async 
     vi.unstubAllGlobals();
   }
 });
+
+it('asks to continue a chat only with its opaque handle', async () => {
+  const sent: ClientMessage[] = [];
+  const channel = Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0, send() {}, close() {} });
+  const peer = Object.assign(new EventTarget(), {
+    createDataChannel: () => channel, createOffer: async () => ({ type: 'offer', sdp: 'v=0\r\n' }),
+    localDescription: { type: 'offer', sdp: 'v=0\r\n' }, iceGatheringState: 'complete',
+    addTrack() {}, setLocalDescription: async () => {}, getReceivers: () => [], close() {},
+  });
+  vi.stubGlobal('RTCPeerConnection', function () { return peer; });
+  const voice = new LiveVoiceSession({ stream: { getAudioTracks: () => [] } as unknown as MediaStream, context: {} as AudioContext },
+    'call', message => { sent.push(message); return true; }, () => {}, () => {}, () => {});
+  try {
+    await voice.start(new AbortController().signal, 'H'.repeat(22));
+    expect(sent).toEqual([{ type: 'live-start', callId: 'call', sdp: 'v=0\r\n', progress: true, resume: 'H'.repeat(22) }]);
+  } finally { voice.close(); vi.unstubAllGlobals(); }
+});

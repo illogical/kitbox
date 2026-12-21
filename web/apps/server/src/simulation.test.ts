@@ -135,3 +135,82 @@ it('serves newly published asset names without returning the SPA HTML for missin
     await rm(assets, { recursive: true, force: true });
   }
 });
+
+describe('conversations route', () => {
+  it('pages fixture chats by 20 with opaque handles, continues one once, and refuses busy or reused chats', async () => {
+    const simulation = await createSimulation({ origin, resultDelay: 50 });
+    app = simulation;
+    await app.ready();
+    const first = await app.inject({ url: '/api/conversations', headers });
+    expect(first.statusCode).toBe(200);
+    expect(first.headers['cache-control']).toBe('no-store');
+    const page = first.json();
+    expect(page.rows).toHaveLength(20);
+    expect(page.rows.slice(0, 4).map((row: { title: string; running: boolean; fromTalk: boolean }) => [row.title, row.running, row.fromTalk]))
+      .toEqual([['Morning planning', false, true], ['Fixture long task', true, false], ['Project notes', false, false],
+        ['Untitled conversation', false, false]]);
+    expect(JSON.stringify(page)).not.toMatch(/fixture-1|fixture-busy|SYNTHETIC/);
+    const second = (await app.inject({ url: `/api/conversations?cursor=${page.nextCursor}`, headers })).json();
+    expect(second.rows).toHaveLength(4);
+    expect(second.nextCursor).toBeUndefined();
+    expect((await app.inject({ url: '/api/conversations?cursor=bad', headers })).statusCode).toBe(400);
+    expect((await app.inject({ url: `/api/conversations?cursor=${'A'.repeat(22)}`, headers })).statusCode).toBe(410);
+
+    const socket = await simulation.injectWS('/events', { headers });
+    const messages: ServerMessage[] = [];
+    socket.on('message', raw => messages.push(JSON.parse(raw.toString())));
+    const send = (value: object) => socket.send(JSON.stringify(value));
+    send({ type: 'start', callId: 'busy', resume: page.rows[1].handle, quota: false });
+    await expect.poll(() => messages).toContainEqual({ type: 'error', callId: 'busy', code: 'resume_unavailable' });
+    send({ type: 'start', callId: 'both', chatId: 'fixture-1', resume: page.rows[0].handle, quota: false });
+    await expect.poll(() => messages).toContainEqual({ type: 'error', callId: 'both', code: 'invalid_request' });
+    send({ type: 'start', callId: 'continued', resume: page.rows[0].handle, quota: false });
+    await expect.poll(() => messages.some(m => m.type === 'phase' && m.callId === 'continued')).toBe(true);
+    expect(messages).toContainEqual({ type: 'live-history', callId: 'continued', messages: [
+      { role: 'you', text: 'What is on the fixture calendar today?' },
+      { role: 'kit', text: expect.stringContaining('SYNTHETIC-HISTORY-MARKER') },
+    ] });
+    send({ type: 'end', callId: 'continued' });
+    send({ type: 'start', callId: 'again', resume: page.rows[0].handle, quota: false });
+    await expect.poll(() => messages).toContainEqual({ type: 'error', callId: 'again', code: 'resume_unavailable' });
+    // Continuing never adds a fixture chat.
+    expect((await app.inject({ url: '/api/chats', headers })).json()).toHaveLength(2);
+    socket.close();
+  });
+
+  it('serves live rows only to the owner, without previews or IDs, and logs nothing about them', async () => {
+    const owner = 'owner@example.test';
+    const httpsOrigin = 'https://talk.example.ts.net';
+    const ownerHeaders = { host: 'talk.example.ts.net', origin: httpsOrigin, 'tailscale-user-login': owner };
+    const request = vi.fn(async () => ({ sessions: [
+      { session_id: 'SYNTHETIC-HERMES-ID', title: 'SYNTHETIC-LIVE-TITLE', source: 'local', message_count: 2, last_active_at: 1_700_000_000,
+        running: false, preview: 'SYNTHETIC-PREVIEW', last_reply: 'SYNTHETIC-REPLY' },
+      { session_id: 'discord-lane', title: 'Discord', source: 'discord', message_count: 9, last_active_at: 1_700_000_000 },
+    ], next_cursor: null }));
+    const close = vi.fn();
+    const liveVoice = { profileHome: '/fixture/kit', connect: vi.fn(async () => ({ request, close })), negotiate: vi.fn() };
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      app = await createSimulation({ origin: httpsOrigin, backendHost: '127.0.0.1:17117', liveVoice,
+        livePresence: { owner, read: async () => { throw new Error('offline'); } } });
+      for (const identity of [undefined, 'other@example.test']) {
+        const denied = { host: ownerHeaders.host, origin: httpsOrigin, ...(identity ? { 'tailscale-user-login': identity } : {}) };
+        expect((await app.inject({ url: '/api/conversations', headers: denied, remoteAddress: '127.0.0.1' })).statusCode).toBe(403);
+      }
+      expect(liveVoice.connect).not.toHaveBeenCalled();
+      const response = await app.inject({ url: '/api/conversations', headers: ownerHeaders, remoteAddress: '127.0.0.1' });
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      const page = response.json();
+      expect(page.rows).toEqual([{ handle: expect.any(String), title: 'SYNTHETIC-LIVE-TITLE', lastActiveAt: 1_700_000_000_000,
+        running: false, fromTalk: false }]);
+      expect(response.body).not.toMatch(/SYNTHETIC-(HERMES-ID|PREVIEW|REPLY)|Discord/);
+      expect(close).toHaveBeenCalledOnce();
+      request.mockRejectedValueOnce(new Error('SYNTHETIC-PRIVATE-FAILURE'));
+      const failed = await app.inject({ url: '/api/conversations', headers: ownerHeaders, remoteAddress: '127.0.0.1' });
+      expect([failed.statusCode, failed.body]).toEqual([503, JSON.stringify({ error: 'Conversations unavailable' })]);
+      expect(JSON.stringify([...info.mock.calls, ...logged.mock.calls])).not.toMatch(/SYNTHETIC/);
+    } finally { info.mockRestore(); logged.mockRestore(); }
+  });
+});

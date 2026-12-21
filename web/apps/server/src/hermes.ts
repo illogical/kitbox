@@ -7,9 +7,13 @@ import WebSocket from 'ws';
 import { hermesObjectSchema as object, hermesVoiceStatusSchema as status, hermesVoiceAnswerSchema as answer, hermesReleaseSchema, hermesTicketSchema } from '@kitbox/shared';
 
 type Json = Record<string, unknown>;
-export type VoiceErrorCode = 'hermes_unavailable' | 'subscription_unavailable' | 'quota' | 'voice_unavailable';
+export type VoiceErrorCode = 'hermes_unavailable' | 'subscription_unavailable' | 'quota' | 'voice_unavailable' | 'resume_unavailable';
 export class VoiceError extends Error {
   constructor(readonly code: VoiceErrorCode) { super(code); }
+}
+// Hermes answered the request with an error, as opposed to the connection failing.
+export class GatewayRefusal extends VoiceError {
+  constructor() { super('hermes_unavailable'); }
 }
 export interface HermesGateway {
   request(method: string, params: Json): Promise<Json>;
@@ -17,8 +21,9 @@ export interface HermesGateway {
 }
 export interface HermesVoice {
   profileHome: string;
-  connect(signal: AbortSignal, event: (event: Json) => void, lost: () => void): Promise<HermesGateway>;
-  negotiate(sdp: string, signal: AbortSignal): Promise<{ sdp: string; greeting: string }>;
+  // voice: false skips the subscription check, for a connection that only lists chats.
+  connect(signal: AbortSignal, event: (event: Json) => void, lost: () => void, options?: { voice?: boolean }): Promise<HermesGateway>;
+  negotiate(sdp: string, signal: AbortSignal, history?: readonly object[]): Promise<{ sdp: string; greeting: string }>;
 }
 
 // Only a file path is configured in the service environment. The token itself is never logged.
@@ -87,7 +92,7 @@ export function createHermesVoice(config: Config): HermesVoice {
   }
   return {
     profileHome: config.profileHome,
-    async connect(signal, event, lost) {
+    async connect(signal, event, lost, options) {
       const ticket = hermesTicketSchema.parse(
         await http(`/api/webapp/socket-ticket?socket=gateway&profile=${profile}`, signal, {})).ticket;
       signal.throwIfAborted();
@@ -100,15 +105,15 @@ export function createHermesVoice(config: Config): HermesVoice {
       try {
         const runtime = await gateway.request('runtime.describe', {});
         if (runtime.profile_id !== config.profileHome) throw new Error('Unexpected Hermes profile');
-        await requireSubscription(signal);
+        if (options?.voice !== false) await requireSubscription(signal);
         return gateway;
       } catch (error) { gateway.close(); throw error; }
     },
-    async negotiate(sdp, signal) {
+    async negotiate(sdp, signal, history = []) {
       // Check the auth selection immediately before every mint. Hermes owns provider credential selection.
       await requireSubscription(signal);
       const raw = await http(`/api/audio/voice-live/session?profile=${profile}`, signal,
-        { engine: 'gpt-live', sdp, history: [] }, 45000);
+        { engine: 'gpt-live', sdp, history }, 45000);
       const result = answer.safeParse(raw);
       if (!result.success) {
         // A release ID signifies a Nous-credits session. Release it if the profile changed during setup.
@@ -172,7 +177,8 @@ async function gatewayConnection(socket: WebSocket, signal: AbortSignal, event: 
         if (!item) return;
         pending.delete(frame.id);
         clearTimeout(item.timer);
-        if (frame.error || !object.safeParse(frame.result).success) item.reject(new VoiceError('hermes_unavailable'));
+        if (frame.error) item.reject(new GatewayRefusal());
+        else if (!object.safeParse(frame.result).success) item.reject(new VoiceError('hermes_unavailable'));
         else item.resolve(object.parse(frame.result));
       }
     } catch { close(true); }

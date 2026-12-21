@@ -58,3 +58,11 @@ export function observedLabel(at: number | undefined, now = Date.now()) {
   const time = compactObservationTime(at, now);
   return time === undefined ? '' : `Observed ${time}`;
 }
+
+// A conversation's last activity: time alone for today, the date otherwise.
+export function compactActivityTime(at: number, now = Date.now()) {
+  const date = new Date(at);
+  const today = date.toDateString() === new Date(now).toDateString();
+  return date.toLocaleString(undefined, today ? { hour: 'numeric', minute: '2-digit' }
+    : { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' }) });
+}

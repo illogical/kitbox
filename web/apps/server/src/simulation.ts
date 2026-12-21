@@ -3,12 +3,13 @@ import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import type { WebSocket } from 'ws';
 import {
-  clientMessageSchema, chatsSchema, chatSchema, presenceSchema, serverMessageSchema,
+  clientMessageSchema, chatsSchema, chatSchema, conversationHandleSchema, conversationPageSchema, presenceSchema, serverMessageSchema,
 } from '@kitbox/shared';
+import { ConversationCursorError, createConversationHandles, listConversations } from './conversations.js';
 import { createLiveCalls } from './live.js';
 import type { HermesVoice } from './hermes.js';
 import { pollPresence, unavailableBridge } from './presence.js';
-import type { Chat, ClientMessage, Presence, ServerMessage } from '@kitbox/shared';
+import type { Chat, ClientMessage, ConversationRow, HistoryMessage, Presence, ServerMessage } from '@kitbox/shared';
 
 interface Options {
   origin: string;
@@ -41,6 +42,33 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   let activeCall: Call | undefined;
   let completed = false;
   let nextChat = 3;
+  // Synthetic prior chats for the Conversations panel. Clearly fixture data, never Hermes content.
+  const startedAt = Date.now();
+  const fixtureConversations: { chatId: string; title: string; minutes: number; running?: boolean; fromTalk?: boolean; history: HistoryMessage[] }[] = [
+    { chatId: 'fixture-1', title: 'Morning planning', minutes: 12, fromTalk: true, history: [
+      { role: 'you', text: 'What is on the fixture calendar today?' },
+      { role: 'kit', text: 'Fixture history: a design review at 10 and the SYNTHETIC-HISTORY-MARKER dentist visit at 3.' },
+    ] },
+    { chatId: 'fixture-busy', title: 'Fixture long task', minutes: 3, running: true, history: [] },
+    { chatId: 'fixture-2', title: 'Project notes', minutes: 60 * 26, history: [
+      { role: 'you', text: 'Summarize the fixture project notes.' },
+      { role: 'kit', text: 'Fixture history: three open items.' },
+    ] },
+    { chatId: 'fixture-untitled', title: '', minutes: 60 * 30, history: [{ role: 'you', text: 'Fixture question without a title.' }] },
+    ...Array.from({ length: 20 }, (_, index) => ({ chatId: `fixture-older-${index + 1}`, title: `Older fixture chat ${index + 1}`,
+      minutes: 60 * 24 * (3 + index), history: [{ role: 'kit' as const, text: `Older fixture reply ${index + 1}.` }] })),
+  ];
+  const handles = createConversationHandles();
+  const fixtureProfile = 'fixture';
+    function fixturePage(offset: number) {
+    const rows: ConversationRow[] = fixtureConversations.slice(offset, offset + 20).map(chat => ({
+      handle: handles.chat(chat.chatId, fixtureProfile), title: chat.title || 'Untitled conversation',
+      lastActiveAt: startedAt - chat.minutes * 60_000, running: chat.running === true, fromTalk: chat.fromTalk === true,
+    }));
+    const next = offset + 20 < fixtureConversations.length ? handles.cursor(String(offset + 20), fixtureProfile) : undefined;
+    return conversationPageSchema.parse({ rows, ...(next ? { nextCursor: next } : {}) });
+  }
+  let listing = 0;
 
   let realPresence = unavailableBridge;
   function presence(): Presence {
@@ -55,7 +83,7 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     if (socket.bufferedAmount > (liveVoice ? 512 * 1024 : 16 * 1024)) return socket.terminate();
     socket.send(JSON.stringify(serverMessageSchema.parse(message)));
   }
-  const live = liveVoice ? createLiveCalls(liveVoice, send, event => console.info(JSON.stringify(event))) : undefined;
+  const live = liveVoice ? createLiveCalls(liveVoice, send, event => console.info(JSON.stringify(event)), handles) : undefined;
   function publishPresence() {
     for (const socket of sockets) send(socket, { type: 'presence', presence: presence() });
   }
@@ -66,13 +94,26 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   function command(socket: WebSocket, message: ClientMessage) {
     if (live) return live.command(socket, message);
     if (message.type.startsWith('live-')) return;
-    const error = (code: 'busy' | 'chat_unavailable' | 'quota' | 'invalid_request') =>
+    const error = (code: 'busy' | 'chat_unavailable' | 'quota' | 'invalid_request' | 'resume_unavailable') =>
       send(socket, { type: 'error', callId: message.callId, code });
     if (message.type === 'start') {
       if (activeCall) return error('busy');
-      if (!chats.some(chat => chat.id === message.chatId) || jobs.has(message.chatId)) return error('chat_unavailable');
+      if ((message.chatId === undefined) === (message.resume === undefined)) return error('invalid_request');
+      if (message.resume !== undefined) {
+        // Like the live path: a used, unknown or busy chat is refused with no new chat instead.
+        const chatId = handles.takeChat(message.resume, fixtureProfile);
+        const chat = fixtureConversations.find(item => item.chatId === chatId);
+        if (!chat || chat.running || jobs.has(chat.chatId)) return error('resume_unavailable');
+        if (message.quota) return error('quota');
+        activeCall = { socket, id: message.callId, chatId: chat.chatId, requests: new Set() };
+        send(socket, { type: 'live-history', callId: message.callId, messages: chat.history });
+        send(socket, { type: 'phase', callId: message.callId, phase: 'listening' });
+        return;
+      }
+      const chatId = message.chatId!;
+      if (!chats.some(chat => chat.id === chatId) || jobs.has(chatId)) return error('chat_unavailable');
       if (message.quota) return error('quota');
-      activeCall = { socket, id: message.callId, chatId: message.chatId, requests: new Set() };
+      activeCall = { socket, id: message.callId, chatId, requests: new Set() };
       send(socket, { type: 'phase', callId: message.callId, phase: 'listening' });
       return;
     }
@@ -131,6 +172,25 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
       return reply.code(201).send(chat);
     });
   }
+  // Owner-gated by the hook above in live modes. Rows carry only handles, titles, times and flags.
+  app.get<{ Querystring: { cursor?: unknown } }>('/api/conversations', async (request, reply) => {
+    const raw = request.query.cursor;
+    if (raw !== undefined && !conversationHandleSchema.safeParse(raw).success) return reply.code(400).send({ error: 'Invalid cursor' });
+    const cursor = raw as string | undefined;
+    if (!liveVoice) {
+      const offset = cursor === undefined ? 0 : Number(handles.readCursor(cursor, fixtureProfile));
+      if (!Number.isInteger(offset)) return reply.code(410).send({ error: 'List expired' });
+      return fixturePage(offset);
+    }
+    if (listing >= 2) return reply.code(429).send({ error: 'Busy' });
+    listing++;
+    try {
+      return conversationPageSchema.parse(await listConversations(liveVoice, handles, cursor, AbortSignal.timeout(15000)));
+    } catch (error) {
+      if (error instanceof ConversationCursorError) return reply.code(410).send({ error: 'List expired' });
+      return reply.code(503).send({ error: 'Conversations unavailable' });
+    } finally { listing--; }
+  });
   app.get('/api/presence', async () => presence());
   app.get('/events', { websocket: true }, socket => {
     if (sockets.size >= 16) return socket.close(1013);

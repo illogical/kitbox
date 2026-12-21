@@ -22,7 +22,7 @@ function Entry({ row }: { row: Row }) {
 }
 
 function Log({ log }: { log: TranscriptLog }) {
-  const { rows, trimmed } = useStore(log.store);
+  const { rows, trimmed, earlier } = useStore(log.store);
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const [away, setAway] = useState(false);
@@ -43,9 +43,18 @@ function Log({ log }: { log: TranscriptLog }) {
 
   return <section id="conversation-log" className="log" aria-labelledby="conversation-title">
     <h2 id="conversation-title">Conversation</h2>
-    <p className="log-note">This call only. Words are recognized or generated and may differ from what was said or heard. Erased when the call ends.</p>
+    <p className="log-note">Shown during this call only and erased when it ends. Spoken words are recognized or generated and may differ from what was said or heard. Only requests Kit handles are saved in Hermes; other voice talk is not.</p>
     <div className="log-scroll" ref={scroller} onScroll={onScroll} tabIndex={0} role="region" aria-label="Conversation text">
-      {trimmed && <p className="log-note">Earlier text was removed.</p>}
+      {earlier.length > 0 && <section aria-labelledby="earlier-title" className="log-section">
+        <h3 id="earlier-title" className="log-heading">Earlier in this chat · from Hermes</h3>
+        <ol>{earlier.map((message, index) => <li key={index} data-source={message.role === 'kit' ? 'kit' : 'you'} data-earlier="">
+          <h3>{message.role === 'kit' ? 'Kit' : 'You'}</h3>
+          {/* Plain text only, as for this call's rows. */}
+          <p>{message.text}</p>
+        </li>)}</ol>
+      </section>}
+      {earlier.length > 0 && <h3 className="log-heading">This call</h3>}
+      {trimmed && <p className="log-note">Earlier text from this call was removed.</p>}
       {rows.length ? <ol>{rows.map(row => <Entry key={row.key} row={row} />)}</ol> : <p className="log-note">Nothing yet.</p>}
     </div>
     {away && <button className="log-latest" onClick={() => {
