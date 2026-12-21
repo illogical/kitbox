@@ -1,6 +1,6 @@
 # KitBox Status · themes implementation plan
 
-**Status:** Planned 2026-12-21, after the owner reviewed the [status lab](2026-12-21-presence-dashboard.md). Nothing is implemented. Source findings come from the Hermes `364f6582025` checkout and the current `web/` tree; nothing here was checked live. Each phase below is a separate coding session.
+**Status:** Planned 2026-12-21, after the owner reviewed the [status lab](2026-12-21-presence-dashboard.md). **S1 implemented 2026-12-21** (source only, not released; see [Status page](../../web/README.md#status-page) and the deviations under S1). S2 and S3 are not started. Source findings come from the Hermes `364f6582025` checkout and the current `web/` tree; nothing here was checked live. Each phase below is a separate coding session.
 
 ## Owner decisions (2026-12-21)
 
@@ -70,6 +70,14 @@ The header gets a two-item segmented **Talk | Status** switch on both pages, at 
 7. Docs: [web README](../../web/README.md) section "Status page", tasks and handoff. Keep the lab (dev-only) until S3 is done, then delete it unless the owner wants it kept.
 
 No server or bridge changes, no deploy. Release later needs `pnpm deploy:talk` approval.
+
+**S1 as built (2026-12-21).** Deviations from the steps above:
+- `StatusView` and the settings schema live in `@kitbox/shared` ([status.ts](../../web/packages/shared/src/status.ts)), because the client has no zod dependency of its own and the S3 channel will reuse the schema. Fixtures come from `GET /api/status/fixture` on the simulation server, which doesn't exist alongside live presence or voice. They are not a WebSocket message, so `serverMessageSchema` is unchanged.
+- The headline uses the shared presence words, so a finish reads **Reply ready** (as in Talk and Raycast), not the lab's "Finished". The line under it says "Finished at … · took …" when the turn's length is known.
+- Tier 0 has no completion time. The cue lasts at most 20 s from when the page first saw the finish, as well as ending when the bridge drops it. The page also keeps the work spans it observed (at most 50, in memory). Flight log lists them, Swimlanes shows them as a lane, and Observatory shows a "Seen on this page" strip, so no theme is empty on presence alone.
+- Observatory's "Open Hermes Web" button waits for S2, because there is no configured Hermes Web URL yet. The panel indicator (USB) is dropped, because presence doesn't carry it.
+- No web manifest exists yet, so the `/status` shortcut is deferred to the PWA milestone.
+- 200% zoom is approximated as a 590×410 viewport at 2× scale; a real browser zoom is still unchecked.
 
 ### S2 · Tier 1 bridge fields (needs approvals)
 

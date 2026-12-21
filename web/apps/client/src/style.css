@@ -349,3 +349,41 @@ main[data-log="open"] .voice-line { top: calc(var(--size) + 30px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* The shared header: KitBox, the Talk | Status switch and the Settings gear. */
+.app-header { gap: 10px; }
+.app-header h1 { flex: none; }
+.page-switch { position: relative; display: flex; gap: 2px; padding: 2px; border-radius: 14px; background: #070b0e; border: 1px solid #304047; }
+.page-switch a {
+  display: grid; place-items: center; min-height: 44px; padding: 0 14px; border-radius: 11px;
+  font-size: .88rem; font-weight: 600; color: var(--muted); text-decoration: none; touch-action: manipulation;
+}
+.page-switch a:hover { color: #f2f7f7; background: #121a20; }
+.page-switch a[aria-current="page"] { color: #f2f7f7; background: #1a2a31; box-shadow: inset 0 -2px 0 var(--mint); }
+.page-switch a[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.nav-hint {
+  display: none; position: absolute; z-index: 30; top: calc(100% + 8px); left: 50%; translate: -50% 0; white-space: nowrap;
+  padding: 7px 11px; border-radius: 10px; font-size: .82rem; color: #ffc09e; background: #121c22; border: 1px solid #394849; box-shadow: 0 8px 30px #000a;
+}
+.nav-hint[data-shown] { display: block; }
+.gear {
+  display: grid; place-items: center; width: 44px; border-radius: 12px; flex: none;
+  color: #c4d0d6; border: 1px solid #304047; background: #121a20;
+}
+.gear:hover { background: #223237; }
+.gear[aria-expanded="true"] { color: var(--mint); border-color: color-mix(in srgb, var(--mint) 45%, #304047); }
+.gear svg { width: 20px; height: 20px; }
+.log .settings-section { display: grid; gap: 10px; padding: 6px 0 14px; overflow-y: auto; }
+.log .settings-section h3 { margin-top: 4px; }
+.log .theme-card, .log .switch-row { border-radius: 12px; }
+@media (max-width: 560px) {
+  .app-header .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .settings-label { display: none; }
+  .settings { padding: 0 13px; }
+}
+@media (max-width: 400px) {
+  .app-header { gap: 8px; }
+  .app-header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .page-switch a { padding: 0 10px; font-size: .84rem; }
+  .app-header .header-actions { gap: 6px; }
+}

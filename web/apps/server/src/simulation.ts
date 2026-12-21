@@ -3,10 +3,11 @@ import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import type { WebSocket } from 'ws';
 import {
-  clientMessageSchema, chatsSchema, chatSchema, conversationHandleSchema, conversationPageSchema, conversationViewSchema, presenceSchema, serverMessageSchema,
+  clientMessageSchema, chatsSchema, statusFixtureTierSchema, statusScenarioSchema, chatSchema, conversationHandleSchema, conversationPageSchema, conversationViewSchema, presenceSchema, serverMessageSchema,
 } from '@kitbox/shared';
 import { ConversationBusyError, ConversationCursorError, ConversationExpiredError, createConversationHandles, listConversations, readConversation } from './conversations.js';
 import { createLiveCalls } from './live.js';
+import { statusFixture } from './status-fixtures.js';
 import type { HermesVoice } from './hermes.js';
 import { pollPresence, unavailableBridge } from './presence.js';
 import type { Chat, ClientMessage, ConversationRow, HistoryMessage, Presence, ServerMessage } from '@kitbox/shared';
@@ -215,6 +216,16 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     } finally { listing--; }
   });
   app.get('/api/presence', async () => presence());
+  // Status page fixtures, in pure simulation only: never beside live presence or voice.
+  if (!livePresence && !liveVoice) {
+    app.get<{ Querystring: { scenario?: unknown; tier?: unknown; at?: unknown } }>('/api/status/fixture', async (request, reply) => {
+      const scenario = statusScenarioSchema.safeParse(request.query.scenario);
+      const tier = statusFixtureTierSchema.safeParse(request.query.tier ?? 2);
+      const at = typeof request.query.at === 'string' && /^\d{1,5}(\.\d{1,3})?$/.test(request.query.at) ? Number(request.query.at) : 0;
+      if (!scenario.success || !tier.success) return reply.code(400).send({ error: 'Invalid fixture' });
+      return statusFixture(scenario.data, at, tier.data as 0 | 1 | 2);
+    });
+  }
   app.get('/events', { websocket: true }, socket => {
     if (sockets.size >= 16) return socket.close(1013);
     sockets.add(socket);

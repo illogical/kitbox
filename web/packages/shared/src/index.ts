@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export * from './presence-labels.js';
+export * from './status.js';
 
 const id = z.string().min(1).max(80);
 export const chatSchema = z.object({ id, title: z.string().min(1).max(160), completedTurns: z.number().int().nonnegative() }).strict();

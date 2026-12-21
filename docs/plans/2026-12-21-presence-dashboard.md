@@ -52,6 +52,6 @@ Typecheck, the 150 Vitest tests and the deploy-script tests passed. A Playwright
 ## Next
 
 - [x] First review (2026-12-21): Orbit retired; the rest become themes; Bento default; Observatory without ambient mode; telemetry reduced to what Hermes provides (Codex plan windows, model, Pace; no speed, cache or tokens).
-- **S1** `/status` on Tier 0 data, client only, with the Talk | Status switch. During a call the switch is disabled with "End the call to open Status", because a route change would end the call. Add a Wake Lock toggle and fixture scenarios.
+- [x] **S1** (implemented 2026-12-21, not released) `/status` on Tier 0 data, client only, with the Talk | Status switch. During a call the switch is disabled with "End the call to open Status", because a route change would end the call. Add a Wake Lock toggle and fixture scenarios.
 - **S2** Tier 1 bridge fields. **S3** Tier 2 owner channel and a bounded history of today's turns kept on the server.
 - Multiple agents: `/status/:agent?`; modules take an agent descriptor; the agent summary comes at page, tile and row densities.

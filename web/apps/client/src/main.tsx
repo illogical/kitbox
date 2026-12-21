@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
 import { Mic, PanelBottomClose, PanelBottomOpen, PanelRightClose, PanelRightOpen, Square, SlidersHorizontal, X } from 'lucide-react';
+import { AppHeader } from './components/app-header';
+import { SettingsContent } from './components/settings-panel';
+import { initialTracker, trackPresence } from './status/model';
 import { PresenceWave } from './presence-wave';
 import { activityLabel, chatSchema, displayState, freshnessMs, isObserved, linkDetail, observedLabel, serverMessageSchema, unavailablePresence } from '@kitbox/shared';
 import type { ClientMessage, ConversationRow, Presence } from '@kitbox/shared';
@@ -21,6 +24,9 @@ import { canContinue, ConversationReader, fetchConversation } from './components
 import type { OpenChat } from './components/conversation-view';
 import { Button } from './components/ui/button';
 import './style.css';
+
+// The Status page is its own chunk; Talk never downloads it.
+const StatusPage = lazy(() => import('./status/page'));
 
 // Build with VITE_KITBOX_CONVERSATION_LOG=0 to stop collecting and showing call text.
 const conversationLog = import.meta.env.VITE_KITBOX_CONVERSATION_LOG !== '0';
@@ -208,8 +214,8 @@ function VoiceLine({ label, replyGenerated }: { label: string; replyGenerated: b
 
 type IdleTab = 'activity' | 'conversations';
 type CallTab = 'conversation' | 'activity';
-type Tab = IdleTab | CallTab;
-const tabNames: Record<Tab, string> = { activity: 'Activity', conversations: 'Conversations', conversation: 'Conversation' };
+type Tab = IdleTab | CallTab | 'settings';
+const tabNames: Record<Tab, string> = { activity: 'Activity', conversations: 'Conversations', conversation: 'Conversation', settings: 'Settings' };
 
 // The one panel slot: the right column from 900 px, a bottom sheet below that. Tabs follow the
 // ARIA tab pattern; Escape closes the panel and returns focus to its toggle.
@@ -237,12 +243,13 @@ function SidePanel({ tabs, tab, onTab, onClose, children }: {
   </aside>;
 }
 
-function Conversation() {
-  const { controller, connected, meter, live, observedAt } = useControl();
+type Control = ReturnType<typeof useControl>;
+
+function Conversation({ control, status }: { control: Control; status: Presence }) {
+  const { controller, connected, meter, live, observedAt } = control;
   const call = useStore(controller.state);
   const [fixture, setFixture] = useState<PermissionFixture | 'quota'>('grant');
   const settings = useRef<HTMLDialogElement>(null);
-  const { data: status } = useQuery({ queryKey: ['presence'], enabled: false, initialData: unavailablePresence, queryFn: async (): Promise<Presence> => unavailablePresence });
   const active = call.phase !== 'idle';
   const starting = call.phase === 'permission' || call.phase === 'connecting';
   const useMeter = live || meter && fixture === 'grant';
@@ -253,11 +260,23 @@ function Conversation() {
   const [callTab, setCallTab] = useState<CallTab>(conversationLog ? 'conversation' : 'activity');
   // Every call opens on its own text.
   const [wasActive, setWasActive] = useState(active);
+  // Settings share the panel slot. The gear shows them; the panel's tabs return when they close.
+  const [showSettings, setShowSettings] = useState(false);
   if (wasActive !== active) {
     setWasActive(active);
+    if (active) setShowSettings(false);
     if (active && conversationLog) setCallTab('conversation');
   }
   const panelToggle = useRef<HTMLButtonElement>(null);
+  const gear = useRef<HTMLButtonElement>(null);
+  function toggleSettings() {
+    if (showSettings && panelOpen) {
+      setShowSettings(false);
+      return;
+    }
+    setShowSettings(true);
+    setPanelOpen(true);
+  }
   // A prior chat open for reading in the Conversations tab. Opening one never starts a call; the
   // big button continues it. After that call ends it is read again, so its saved text can be reviewed.
   const [openChat, setOpenChat] = useState<OpenChat>();
@@ -302,21 +321,17 @@ function Conversation() {
   const shown = displayState(status);
 
   return <main data-presence={shown} data-log={panelOpen ? 'open' : undefined}>
-    <header>
-      <h1><svg viewBox="0 0 32 32" aria-hidden="true">
-        <path d="M3 3h6v26H3zM12 12h6v8h-6zM20 3h8l-7 8h-8zM13 21h8l7 8h-8z"/>
-      </svg>KitBox</h1>
-      <div className="header-actions">
-        {!live && <button className="settings" onClick={() => settings.current?.showModal()} aria-haspopup="dialog">
-          {status.source === 'hermes' ? 'Voice simulation' : 'Simulation'} <SlidersHorizontal size={16} aria-hidden="true" />
-        </button>}
-        <button ref={panelToggle} className="panel-toggle" aria-label={panelOpen ? 'Hide panel' : 'Show panel'} aria-expanded={panelOpen}
-          aria-controls="side-panel" onClick={() => setPanelOpen(!panelOpen)}>
-          <span className="wide" aria-hidden="true">{panelOpen ? <PanelRightClose /> : <PanelRightOpen />}</span>
-          <span className="narrow" aria-hidden="true">{panelOpen ? <PanelBottomClose /> : <PanelBottomOpen />}</span>
-        </button>
-      </div>
-    </header>
+    <AppHeader page="talk" phase={call.phase} settingsOpen={panelOpen && showSettings} onSettings={toggleSettings} gear={gear}>
+      {!live && <button className="settings" onClick={() => settings.current?.showModal()} aria-haspopup="dialog"
+        aria-label={status.source === 'hermes' ? 'Voice simulation' : 'Simulation'}>
+        <span className="settings-label">{status.source === 'hermes' ? 'Voice simulation' : 'Simulation'}</span> <SlidersHorizontal size={16} aria-hidden="true" />
+      </button>}
+      <button ref={panelToggle} className="panel-toggle" aria-label={panelOpen ? 'Hide panel' : 'Show panel'} aria-expanded={panelOpen}
+        aria-controls="side-panel" onClick={() => { setPanelOpen(!panelOpen); setShowSettings(false); }}>
+        <span className="wide" aria-hidden="true">{panelOpen ? <PanelRightClose /> : <PanelRightOpen />}</span>
+        <span className="narrow" aria-hidden="true">{panelOpen ? <PanelBottomClose /> : <PanelBottomOpen />}</span>
+      </button>
+    </AppHeader>
     <div className="stage">
       <Profile status={status} inCall={active} observedAt={observedAt} work={call.work} />
       <div className="dial" data-mode={starting ? 'starting' : active ? 'active' : 'idle'}>
@@ -340,10 +355,16 @@ function Conversation() {
         </div>}
       </div>
     </div>
-    {panelOpen && <SidePanel tabs={active ? (conversationLog ? ['conversation', 'activity'] : ['activity']) : ['activity', 'conversations']}
-      tab={active ? callTab : idleTab} onTab={tab => active ? setCallTab(tab as CallTab) : setIdleTab(tab as IdleTab)}
-      onClose={() => { setPanelOpen(false); panelToggle.current?.focus(); }}>
-      {tab => tab === 'conversation' ? <ConversationLog log={controller.transcript} />
+    {panelOpen && <SidePanel tabs={showSettings ? ['settings'] : active ? (conversationLog ? ['conversation', 'activity'] : ['activity']) : ['activity', 'conversations']}
+      tab={showSettings ? 'settings' : active ? callTab : idleTab} onTab={tab => active ? setCallTab(tab as CallTab) : setIdleTab(tab as IdleTab)}
+      onClose={() => {
+        const from = showSettings ? gear : panelToggle;
+        setShowSettings(false);
+        if (showSettings) from.current?.focus();
+        else { setPanelOpen(false); from.current?.focus(); }
+      }}>
+      {tab => tab === 'settings' ? <SettingsContent page="talk" />
+        : tab === 'conversation' ? <ConversationLog log={controller.transcript} />
         : tab === 'conversations' ? (openChat
           ? <ConversationReader chat={openChat} onBack={closeChat} onRetry={() => readChat(openChat.row)} />
           : <ConversationPicker onSelect={row => readChat(row)} />)
@@ -368,5 +389,18 @@ function Conversation() {
   </main>;
 }
 
+// Both pages share one control socket and one presence state, so switching pages keeps them.
+function App() {
+  const control = useControl();
+  const { data: status } = useQuery({ queryKey: ['presence'], enabled: false, initialData: unavailablePresence, queryFn: async (): Promise<Presence> => unavailablePresence });
+  // What the Status page can observe from presence alone: timers and work spans since this tab opened.
+  const [tracker, setTracker] = useState(() => initialTracker(status));
+  useEffect(() => { setTracker(previous => trackPresence(previous, status, Date.now())); }, [status, control.observedAt]);
+  return <Routes>
+    <Route path="/status" element={<Suspense fallback={null}><StatusPage tracker={tracker} /></Suspense>} />
+    <Route path="*" element={<Conversation control={control} status={status} />} />
+  </Routes>;
+}
+
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
-createRoot(document.getElementById('root')!).render(<QueryClientProvider client={queryClient}><BrowserRouter><Routes><Route path="*" element={<Conversation />} /></Routes></BrowserRouter></QueryClientProvider>);
+createRoot(document.getElementById('root')!).render(<QueryClientProvider client={queryClient}><BrowserRouter><App /></BrowserRouter></QueryClientProvider>);
