@@ -2,6 +2,7 @@
 // steps are task-list lines, today's turns fill the minimap and Timeline, failures go to Problems,
 // and the status bar changes colour with the state, like VS Code's debug mode. With presence alone,
 // the document shows the presence facts and the work spans this page observed.
+import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import { easternTime } from '@kitbox/shared';
 import type { StatusRun, StatusSource, StatusView } from '../model';
@@ -45,7 +46,7 @@ export default function Workbench({ view }: { view: StatusView }) {
       <div className="wb-title">
         <span className="wb-lights" aria-hidden="true"><i /><i /><i /></span>
         <span className="wb-command">
-          {crumbs.map((crumb, index) => <span key={index}>{index > 0 && <em>›</em>}{crumb}</span>)}
+          {crumbs.map((crumb, index) => <Fragment key={index}>{index > 0 && <em>›</em>}<span>{crumb}</span></Fragment>)}
         </span>
         <span className="wb-title-right num">{easternTime(view.now)}</span>
       </div>

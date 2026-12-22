@@ -4,7 +4,7 @@
 
 ## Owner decisions (2026-12-21)
 
-- `/status` ships with **four themes**: **Bento** (default), **Observatory**, **Flight log** and **Swimlanes**. Orbit is retired. They are full layouts on one shared data model, not skins. A theme suits a screen size or a change of pace.
+- `/status` ships with **five themes**: **Bento** (default), **Observatory**, **Flight log**, **Swimlanes** and, added after the second review (2026-12-21), **Workbench**. Orbit, Departures and Kitfax are retired. They are full layouts on one shared data model, not skins. A theme suits a screen size or a change of pace.
 - Choosing a theme is the first **Settings** feature. The choice is remembered per device.
 - **Observatory never switches to an ambient view.** While idle it keeps the activity layout: the last turn's steps stay as dim, timestamped history, with chats, helpers and telemetry in place.
 - Bento keeps **Tools today** (count by category, colored bar).
@@ -40,8 +40,8 @@ The lab now shows exactly this: run it with tier 2 for the S3 end state.
 
 ## Architecture
 
-- **One view model, four views.** `web/apps/client/src/status/model.ts` ports the lab's `Snapshot` (minus lab-only fields) as `StatusView`, built from: Tier 0 `presence` (existing WS message); the Tier 1 fields added to presence in S2; and an owner-only `status` WS message in S3. Missing tiers become `undefined` fields, never placeholder text.
-- **Themes are presentational.** `web/apps/client/src/status/themes/{bento,observatory,flight-log,swimlanes}.tsx`, each `({ view }: { view: StatusView }) => JSX`, loaded with `React.lazy` so a device downloads only its theme. Shared pieces (`Glyph`, `StepMark`, `StepRow`, `RunHeader`, `SourceChip`, `Clock`, `LinkLine`, `Ribbon`, `PlanMeters`, `Meter`, `WaveBand`) move from `status-lab/parts.tsx` to `components/status/`. Theme CSS ports from `lab.css` into `status.css`, scoped by a theme class; tokens stay as in `style.css`.
+- **One view model, five views.** `web/apps/client/src/status/model.ts` ports the lab's `Snapshot` (minus lab-only fields) as `StatusView`, built from: Tier 0 `presence` (existing WS message); the Tier 1 fields added to presence in S2; and an owner-only `status` WS message in S3. Missing tiers become `undefined` fields, never placeholder text.
+- **Themes are presentational.** `web/apps/client/src/status/themes/{bento,observatory,flight-log,swimlanes,workbench}.tsx`, each `({ view }: { view: StatusView }) => JSX`, loaded with `React.lazy` so a device downloads only its theme. Shared pieces (`Glyph`, `StepMark`, `StepRow`, `RunHeader`, `SourceChip`, `Clock`, `LinkLine`, `Ribbon`, `PlanMeters`, `Meter`, `WaveBand`) move from `status-lab/parts.tsx` to `components/status/`. Theme CSS ports from `lab.css` into `status.css`, scoped by a theme class; tokens stay as in `style.css`.
 - **Graceful absence.** A module with no data is hidden, or collapses into its neighbor (Bento tiles reflow), and must never say why. The lab's "needs bridge" or "needs Hermes RPC" tags stay lab-only. There is no coverage wording anywhere (AGENTS.md).
 - **Themes must not differ in behaviour.** The headline state, the 20 s finish cue and its replacement, unknown-is-not-idle and staleness all come from `StatusView` helpers shared with `@kitbox/shared` presence labels. One test suite runs every theme against the same fixtures.
 

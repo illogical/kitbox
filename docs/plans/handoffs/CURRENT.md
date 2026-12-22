@@ -1,5 +1,17 @@
 # KitBox · current handoff
 
+**2026-12-21 · Workbench is the fifth Status theme.** After seeing the screenshots, the owner dropped Departures and Kitfax and kept Workbench. It's now a `/status` theme ([workbench.tsx](../../../web/apps/client/src/status/themes/workbench.tsx)), ported onto `StatusView` as described below. Most of it landed in the owner's commit `6da96ac`, made mid-session; a breadcrumb fix followed.
+- Absent modules are hidden. With presence alone, the document shows the presence facts, the sidebar lists "Seen on this page" and the bottom panel collapses.
+- Fixes from the lab version: the phone word-per-line wrap, the model name breaking, and its title bar, which inherited Talk's global `header` styles.
+- Departures and Kitfax are deleted from the lab, and their screenshots are removed.
+
+Checks:
+- Typecheck, 178 Vitest tests, the deploy-script tests and the build passed. Workbench is its own lazy chunk.
+- All 22 status Playwright tests passed in Chromium and Firefox with Workbench in every check, including the MacBook Air and iPad sizes. One failure, sources not visible at tier 2, was fixed in the breadcrumb.
+- The [screenshots](../../screenshots/README.md) cover all five themes.
+
+Talk is in hot-reload dev mode, so the shared schema change reached the live Talk origin on save; that change also restarts the Talk server. Not checked on the real devices.
+
 **2026-12-21 · Status roadmap, primary screens and screenshots.** The owner approved the four themes and asked how the dashboards become real. `/status` lives in KitBox Talk, not Hermes. Since the hot-reload dev mode commit, the Talk origin serves it from the working tree with live Tier 0 presence (`kitbox-web-preview.service` with `talk-dev.conf`: Vite on 17117, Fastify on 17119; checked with `systemctl --user status` and the listening sockets only). Nobody has opened it on a device yet. The roadmap has four steps:
 1. The owner checks `/status`.
 2. The owner sends Kit the [dashboard demo prompt](../2026-12-21-hermes-dashboard-demo.md). Kit does real but harmless work in its normal chats (sandbox tools, sleeps, helpers, a clarify question, a handled error, a long run to stop), saved as a Hermes skill. It uses the normal model, so some tokens. There's no bridge or profile change. The live observer runs turn-only, so steps and Needs you appear only after S2. The owner rejected a separate profile and a fake model as overkill. The prompt is written but not sent.

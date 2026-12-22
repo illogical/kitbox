@@ -39,7 +39,7 @@ cd web/apps/client && ./node_modules/.bin/vite --config vite.lab.config.ts --hos
 # UFW rule for 192.168.7.0/24 → 17118. Without --host it binds to loopback (VS Code port forwarding).
 ```
 
-The toolbar has the concepts (four themes since Orbit was retired, plus three exploration concepts added later), seven synthetic scenarios (tour, parallel chats, needs you, failure, interrupted, feed lost, ambient), a data-tier switch from 0 to 3 that greys out what each tier cannot supply, speed, scrubbing and a Levels overlay. Keys: 1–7 switch concepts, Space pauses, ← and → scrub, H hides the toolbar, L toggles Levels. The URL keeps the current view (`?c=4&s=parallel&t=2`). The lab clock is fixed at 4:12 PM so every concept has a day of history.
+The toolbar has the concepts (the five themes; Orbit, Departures and Kitfax were retired), seven synthetic scenarios (tour, parallel chats, needs you, failure, interrupted, feed lost, ambient), a data-tier switch from 0 to 3 that greys out what each tier cannot supply, speed, scrubbing and a Levels overlay. Keys: 1–7 switch concepts, Space pauses, ← and → scrub, H hides the toolbar, L toggles Levels. The URL keeps the current view (`?c=4&s=parallel&t=2`). The lab clock is fixed at 4:12 PM so every concept has a day of history.
 
 Concepts:
 1. **Observatory**: a hero state over the wave, then steps | now | telemetry, with today's ribbon below. When idle it keeps this layout, with the last turn's steps as dim history (the ambient view was dropped).
@@ -47,12 +47,10 @@ Concepts:
 3. **Flight log**: a live tree of runs, steps and helpers, like a CI log, with a slim status rail.
 4. **Swimlanes**: one lane per chat and helper on a time axis that fits the live runs. It is the weakest concept on a phone.
 
-**Added 2026-12-21, lab only, awaiting the owner's review** (not themes; the shipped `/status` is unchanged):
+**Added 2026-12-21; reviewed the same day.** The owner kept Workbench as the fifth `/status` theme and dropped Departures and Kitfax, which were removed from the lab.
 5. **Workbench**: a VS Code window in the owner's blue-omarchy colours. The state is the H1 of a live `kit.status.md`, steps are task-list lines, Needs you is a `[!WARNING]` callout, the minimap is today's timeline, Problems lists today's failures, and the status bar turns gold for Needs you. Tier 0 shows the presence facts as a JSON fence. Gold is reserved for Needs you; the dim greys (#627686, #5B6267) fail 4.5:1 and draw only line numbers and rules.
-6. **Departures**: a split-flap station board. Each turn is a service, its steps are calling points on a line diagram, finished turns become Arrivals, and one agent is one row. Needs you is a gold remark flap; live services sort to the top.
-7. **Kitfax**: experimental, a Ceefax-style teletext page: seven colours with blue only as a background, double-height state, mosaic block graphics, dotted index leaders and Fastext keys that pick subpages on a phone. While the feed is lost the header hunts through page numbers (steady with reduced motion).
 
-Each lives in `concepts/<name>.tsx` with its own prefixed stylesheet. Checks for these three: typecheck, 178 Vitest tests, the deploy-script tests and the build passed, and `dist` contains none of them; a Chromium sweep of concepts 5–7 × seven scenarios × tiers 0 and 3 at the seven sizes above (294 pages) found no horizontal overflow, no page scroll at 1180×750, no console errors and no requests to other hosts. Not yet seen on the iPad.
+Each lived in `concepts/<name>.tsx` with its own prefixed stylesheet. Checks for these three, before the review: typecheck, 178 Vitest tests, the deploy-script tests and the build passed, and `dist` contains none of them; a Chromium sweep of concepts 5–7 × seven scenarios × tiers 0 and 3 at the seven sizes above (294 pages) found no horizontal overflow, no page scroll at 1180×750, no console errors and no requests to other hosts. Not yet seen on the iPad.
 
 Typecheck, the 150 Vitest tests and the deploy-script tests passed. A Playwright Chromium sweep of every concept at 1180×820, 1180×750, 1376×1032, 1728×1000, 1000×700, 820×1180 and 393×852 found no horizontal overflow, no console errors and no requests to other hosts. Only compact phone layouts scroll vertically. At 1000×700, Observatory's telemetry column scrolls inside its panel.
 
@@ -63,5 +61,5 @@ Typecheck, the 150 Vitest tests and the deploy-script tests passed. A Playwright
 - S1 is served live through Talk's hot-reload dev mode (Tier 0). The owner checks it on the MacBook Air and iPad; see the [reference screenshots](../screenshots/README.md).
 - [Hermes dashboard demo](2026-12-21-hermes-dashboard-demo.md): Kit runs simple, harmless scenarios, so the live dashboards show real activity.
 - **S2** Tier 1 bridge fields. **S3** Tier 2 owner channel and a bounded history of today's turns kept on the server.
-- Review notes for concepts 5–7 (2026-12-21 screenshots): Workbench breaks words in its narrow phone column; the lab's Swimlanes axis labels overlap on phones (fixed in `/status`, not the lab); Departures cuts off its remark badges and the Arrivals header on phones; with one active chat, Flight log, Swimlanes and Kitfax leave large empty areas on the iPad and MacBook.
+- Review notes from the 2026-12-21 screenshots: Workbench broke words in its narrow phone column (fixed when it became a theme); the lab's Swimlanes axis labels overlap on phones (fixed in `/status`, not the lab); Departures cuts off its remark badges and the Arrivals header on phones; with one active chat, Flight log, Swimlanes and Kitfax leave large empty areas on the iPad and MacBook.
 - Multiple agents: `/status/:agent?`; modules take an agent descriptor; the agent summary comes at page, tile and row densities.
