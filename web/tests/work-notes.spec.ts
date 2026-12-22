@@ -34,8 +34,10 @@ async function liveCall(page: Page) {
   await page.routeWebSocket('**/events', socket => {
     push = message => socket.send(JSON.stringify(message));
     push({ type: 'live-mode', enabled: true });
-    const beat = setInterval(() => push({ type: 'heartbeat' }), 4000);
-    push({ type: 'presence', presence: { source: 'hermes', feed: 'available', state: 'quiet', connection: 'all', tracking: 'limited', active: 0 } });
+    // Presence is fresh for 5 s, so like the real bridge the fixture keeps sending it.
+    const presence = { type: 'presence', presence: { source: 'hermes', feed: 'available', state: 'quiet', connection: 'all', tracking: 'limited', active: 0 } };
+    const beat = setInterval(() => { push({ type: 'heartbeat' }); push(presence); }, 2000);
+    push(presence);
     socket.onClose(() => clearInterval(beat));
     socket.onMessage(data => {
       const command = JSON.parse(String(data));
@@ -84,7 +86,7 @@ test('Hermes work takes the area above the button, the voice sits below it, and 
   await expect(page.getByRole('status').filter({ hasText: /0:0\d/ })).toHaveCount(0);
 
   // The panel is open where it fits, on this call's text.
-  await expect(page.getByRole('tab', { name: 'Conversation', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible();
   const text = page.getByRole('region', { name: 'Conversation text' });
   await expect(text.getByRole('listitem').first()).toHaveText(/save my notes/);
   await expect(text.getByRole('listitem').first().locator('p')).toHaveText('save my notes');
@@ -145,22 +147,21 @@ test('Hermes work takes the area above the button, the voice sits below it, and 
   expect(sources.indexOf('work')).toBeLessThan(sources.indexOf('kit'));
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, location.href.includes('Search')])).toEqual([0, 0, false]);
 
-  // Activity keeps the steps as plain text, outlives End and holds nothing that was said.
-  await page.getByRole('tab', { name: 'Activity' }).click();
+  // The Tools terminal keeps the steps as plain text, one line each, outlives End and holds nothing that was said.
   const activityLog = page.getByRole('list', { name: 'Activity log' });
   await expect(activityLog).toContainText('Kit started working');
-  await expect(activityLog).toContainText('▸ tool · Search notes <b>x</b>');
+  await expect(activityLog.getByRole('listitem').filter({ hasText: 'Search notes <b>x</b>' })).toHaveCount(1);
+  await expect(activityLog.getByRole('listitem').filter({ hasText: 'Search notes <b>x</b>' })).toHaveAttribute('data-status', 'done');
   await expect(activityLog).toContainText(/Kit finished · took \d+ seconds? · 2 tool calls · 1 helper/);
   await expect(activityLog.locator('b')).toHaveCount(0);
   await expect(activityLog).not.toContainText(/save my notes|Fixture reply|Never shown/);
   await end.press('Enter');
   await expect(text).toHaveCount(0);
   await expect(page.getByTestId('work-headline')).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
   await expect(activityLog).toContainText('Voice call ended');
   await expect(activityLog).toContainText('Search notes');
   await start.click();
-  await expect(page.getByRole('tab', { name: 'Conversation', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Conversation text' })).toContainText('Nothing yet.');
   await expect(page.getByRole('region', { name: 'Conversation text' })).not.toContainText(/Worked|Search notes/);
 });
@@ -238,21 +239,84 @@ test('the panel toggle stays at one screen position whether the panel is open or
   }
 });
 
-test('the toggle does not cover End or the panel controls, and Escape returns focus to it', async ({ page }) => {
+test('the corner buttons do not cover End or the panel controls, and Escape returns focus to the toggle', async ({ page }) => {
   const call = await liveCall(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'New conversation' }).click();
   await expect.poll(() => call.sent.map(message => message.type)).toContain('live-start');
+  await page.evaluate(() => Reflect.get(window, 'liveFixture').emit({ type: 'session.started' }));
   const toggle = page.getByRole('button', { name: 'Hide panel' });
   const box = (await toggle.boundingBox())!;
-  for (const name of ['Conversation', 'Activity']) {
-    const tab = (await page.getByRole('tab', { name, exact: true }).boundingBox())!;
-    expect(tab.x + tab.width, name).toBeLessThanOrEqual(box.x);
-  }
-  await page.getByRole('tab', { name: 'Activity' }).click();
-  const clearButton = page.getByRole('button', { name: /^Clear/ });
-  if (await clearButton.count()) expect((await clearButton.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
-  await page.getByRole('tab', { name: 'Activity' }).press('Escape');
+  const gear = (await page.getByRole('button', { name: 'Settings', exact: true }).boundingBox())!;
+  const title = (await page.getByRole('heading', { name: 'Conversation', exact: true }).boundingBox())!;
+  expect(title.x + title.width).toBeLessThanOrEqual(gear.x);
+  // The terminal's controls sit below the corner, and End is clear of both panels.
+  const clearButton = (await page.getByRole('button', { name: 'Clear' }).boundingBox())!;
+  expect(clearButton.y).toBeGreaterThanOrEqual(box.y + box.height);
+  const end = (await page.getByRole('button', { name: 'End conversation' }).boundingBox())!;
+  const terminal = (await page.locator('.term-slot').boundingBox())!;
+  expect(end.y + end.height).toBeLessThanOrEqual(terminal.y);
+  await page.getByRole('region', { name: 'Conversation text' }).press('Escape');
   await expect(page.getByRole('button', { name: 'Show panel' })).toBeFocused();
   expect(await page.getByRole('button', { name: 'Show panel' }).boundingBox()).toEqual(box);
+});
+
+// The Talk | Status switch, the gear and both toggles stay put whichever panels are open.
+test('the switch, the gear and both toggles never move when the panels open or close', async ({ page }) => {
+  await liveCall(page);
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
+  for (const [width, height] of [[1470, 956], [1180, 820], [1133, 744], [1440, 900], [900, 900], [744, 1133]] as const) {
+    await page.setViewportSize({ width, height });
+    const label = `${width}x${height}`;
+    const side = page.getByRole('button', { name: /^(Hide|Show) panel$/ });
+    const tools = page.getByRole('button', { name: /^(Hide|Show) Tools$/ });
+    const boxes = () => Promise.all([page.getByRole('link', { name: 'Talk' }), page.getByRole('button', { name: 'Settings', exact: true }), tools, side]
+      .map(control => control.boundingBox()));
+    const seen: string[] = [];
+    for (const [sideOpen, toolsOpen] of [[true, true], [false, true], [false, false], [true, false]]) {
+      if ((await side.getAttribute('aria-expanded') === 'true') !== sideOpen) await side.click();
+      if ((await tools.getAttribute('aria-expanded') === 'true') !== toolsOpen) await tools.click();
+      seen.push(JSON.stringify(await boxes()));
+      const end = page.getByRole('button', { name: 'New conversation' });
+      await expect(end, `${label} side=${sideOpen} tools=${toolsOpen}`).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]), label).toEqual([width, height]);
+    }
+    expect(new Set(seen).size, `moved at ${label}`).toBe(1);
+  }
+});
+
+// Every chat's tool calls from the Hermes session feed: one line each, settled in place.
+test('the Tools terminal shows feed steps as they run and settles them in place, full paths included', async ({ page }) => {
+  const call = await liveCall(page);
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
+  const now = Date.now();
+  const path = 'read web/apps/client/src/components/status/themes/parts.tsx'; // 60 characters
+  const step = (status: 'running' | 'done') => ({ id: 's1', category: 'file', label: path, startedAt: now - 4000, status,
+    ...(status === 'done' ? { endedAt: now - 1000 } : {}) });
+  const feed = (status: 'running' | 'done') => ({ type: 'hermes-status', now, history: [], runs: [
+    { id: 'r1', title: 'Tidy the status parts', source: 'discord', startedAt: now - 5000, steps: [step(status)] }] });
+  call.push(feed('running'));
+  const log = page.getByRole('list', { name: 'Activity log' });
+  const line = log.getByRole('listitem').filter({ hasText: path });
+  await expect(line).toHaveAttribute('data-status', 'running');
+  await expect(log).toContainText('Tidy the status parts');
+  await expect(page.getByRole('region', { name: 'Tools' })).toContainText('1 running');
+  // Never cut short: the whole label is on screen.
+  const label = line.locator('.t-label');
+  expect(await label.evaluate(element => element.scrollWidth <= element.clientWidth && element.scrollHeight <= element.clientHeight + 1)).toBe(true);
+  call.push(feed('done'));
+  await expect(line).toHaveAttribute('data-status', 'done');
+  await expect(log.getByRole('listitem').filter({ hasText: path })).toHaveCount(1);
+  await expect(line.locator('.t-dur')).toHaveText('3s');
+  await expect(page.getByText(/coverage/i)).toHaveCount(0);
+  // The terminal is resizable from the keyboard, and the stage keeps Start in view.
+  const grip = page.getByRole('separator', { name: 'Resize Tools' });
+  const before = (await page.locator('.term-slot').boundingBox())!.height;
+  await grip.focus();
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(async () => (await page.locator('.term-slot').boundingBox())!.height).toBeGreaterThan(before);
+  for (let index = 0; index < 40; index++) await page.keyboard.press('PageUp');
+  await expect(page.getByRole('button', { name: 'New conversation' })).toBeInViewport({ ratio: 1 });
+  expect(JSON.parse(await page.evaluate(() => localStorage.getItem('kitbox.layout.v1') ?? '{}')).height).toBeGreaterThan(before);
 });

@@ -14,7 +14,6 @@
   background: radial-gradient(ellipse 80% 50% at 30% 0%, #112226, transparent 70%), var(--bg);
 
   & > header { margin: var(--edge) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left)); gap: 10px; }
-  & .header-actions { margin-right: 0; }
   & .status-body { position: relative; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; container: status / inline-size; }
   & .status-fallback { display: grid; place-items: center; height: 100%; color: var(--dim); }
   & .sim-chip { display: inline-flex; align-items: center; height: 26px; padding: 0 9px; border-radius: 8px; font: 600 .66rem var(--mono); letter-spacing: .1em;
@@ -23,8 +22,10 @@
   /* Settings share the side-panel slot: a right column from 900 px, a bottom sheet below. */
   & .settings-panel { gap: 6px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
   @media (min-width: 900px) {
-    &[data-panel="open"] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(320px, 380px); }
+    &[data-panel="open"] { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) min(380px, var(--side-w)); }
     &[data-panel="open"] .settings-panel { grid-area: 1 / 2 / -1 / 3; border-top: 0; border-left: 1px solid var(--line2); padding-top: var(--edge); }
+    /* The gear's corner sits over the panel's top-right. */
+    &[data-panel="open"] .settings-panel > :first-child { padding-right: var(--toggle-room); }
   }
   @media (max-width: 899.98px) {
     & .settings-panel { position: fixed; z-index: 20; inset: auto 0 0 0; max-height: min(78svh, 640px); border-radius: 18px 18px 0 0;

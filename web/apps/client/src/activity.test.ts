@@ -38,9 +38,11 @@ it('records a call and its request, survives End and never holds what was said',
   controller.end();
   const lines = controller.activityLog.store.getState().lines.map(line => [line.kind, line.text]);
   expect(lines).toEqual([
-    ['call', 'Voice call started'], ['work', 'Kit started working'], ['step', '▸ tool · Search notes'], ['step', '✓ tool · Search notes'],
+    ['call', 'Voice call started'], ['work', 'Kit started working'], ['step', 'Search notes'],
     ['done', 'Kit finished · took 23 seconds · 1 tool call'], ['call', 'Voice call ended'],
   ]);
+  // One line per step, settled in place.
+  expect(controller.activityLog.store.getState().lines.find(line => line.kind === 'step')).toMatchObject({ status: 'done', glyph: 'generic', source: 'talk' });
   expect(JSON.stringify(controller.activityLog.store.getState())).not.toMatch(/SYNTHETIC|Foreign|Never opened/);
   // The next call adds to the same log.
   await controller.start('grant');

@@ -160,7 +160,7 @@ export class CallController {
         const capped = this.state.getState().work?.capped;
         const work = update(work => work?.requestId === requestId ? stepWork(work, kind, label, phase) : work);
         if (work?.capped && !capped) journal.add('work', `More than ${activityStepLimit} steps; later steps are not listed`);
-        else if (work) journal.add('step', `${phase === 'start' ? '▸' : '✓'} ${kind === 'agent' ? 'helper' : 'tool'} · ${stepLabel(label)}`);
+        else if (work) journal.talkStep(requestId, kind, stepLabel(label), phase);
       },
       workSettle: (requestId: string, outcome: WorkOutcome) => {
         text.workSettle(requestId, outcome);

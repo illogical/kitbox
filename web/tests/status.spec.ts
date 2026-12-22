@@ -341,16 +341,16 @@ test('Talk opens Settings in its panel slot and the chosen theme opens on Status
   await panel.getByText('Swimlanes', { exact: true }).click();
   await expect(panel.getByRole('radio', { name: /Swimlanes/ })).toBeChecked();
   await gear.click();
-  await expect(panel.getByRole('tab', { name: 'Activity' })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: 'Conversations' })).toBeVisible();
   await gear.click();
   await panel.getByRole('radio', { name: /Swimlanes/ }).focus();
   await page.keyboard.press('Escape');
-  await expect(panel.getByRole('tab', { name: 'Activity' })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: 'Conversations' })).toBeVisible();
   await expect(gear).toBeFocused();
   // Starting a call returns the panel to the call's text.
   await gear.click();
   await page.getByRole('button', { name: 'New conversation' }).click();
-  await expect(panel.getByRole('tab', { name: 'Conversation' })).toBeVisible();
+  await expect(panel.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'End conversation' }).click();
   await page.getByRole('link', { name: 'Status' }).click();
   await expect(page.locator('.theme.lanes')).toBeVisible();
@@ -367,9 +367,11 @@ test('Talk’s header and End stay reachable with the switch at narrow sizes', a
       page.getByRole('button', { name: 'Settings', exact: true }), page.getByRole('button', { name: 'Simulation' })]) await expect(control, label).toBeInViewport({ ratio: 1 });
     const boxes = await Promise.all(['Talk', 'Status'].map(name => page.getByRole('link', { name }).boundingBox()));
     for (const box of boxes) expect(Math.round(box!.height), `${label}: 44 px target`).toBeGreaterThanOrEqual(44);
-    const toggle = (await page.locator('.panel-toggle').boundingBox())!;
+    const toggle = (await page.locator('.panel-toggle').first().boundingBox())!;
     const gear = (await page.getByRole('button', { name: 'Settings', exact: true }).boundingBox())!;
-    expect(gear.x + gear.width, `${label}: gear clear of the panel toggle`).toBeLessThanOrEqual(toggle.x);
+    expect(gear.x + gear.width, `${label}: gear clear of the panel toggles`).toBeLessThanOrEqual(toggle.x);
+    const talk = (await page.getByRole('link', { name: 'Status' }).boundingBox())!;
+    expect(talk.x + talk.width, `${label}: switch clear of the corner`).toBeLessThanOrEqual(gear.x);
     await expect(page.getByRole('button', { name: 'New conversation' }), label).toBeInViewport({ ratio: 1 });
   }
 });

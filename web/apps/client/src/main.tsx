@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
-import { Mic, PanelBottomClose, PanelBottomOpen, PanelRightClose, PanelRightOpen, Square, SlidersHorizontal, X } from 'lucide-react';
+import { MessageSquareText, Mic, PanelRightClose, PanelRightOpen, Square, SquareTerminal, SlidersHorizontal, X } from 'lucide-react';
 import { AppHeader } from './components/app-header';
 import { SettingsContent } from './components/settings-panel';
 import { initialTracker, trackPresence } from './status/model';
@@ -21,7 +21,8 @@ import type { WorkSummary } from './work-view';
 import { TranscriptLog } from './transcript';
 import { ConversationLog } from './components/conversation-log';
 import { ConversationPicker } from './components/conversation-picker';
-import { ActivityPanel } from './components/activity-panel';
+import { TerminalPanel } from './components/terminal-panel';
+import { sheetQuery, terminalHeightRange, useLayout, useMedia, wideQuery } from './layout';
 import { canContinue, ConversationReader, fetchConversation } from './components/conversation-view';
 import type { OpenChat } from './components/conversation-view';
 import { Button } from './components/ui/button';
@@ -49,7 +50,8 @@ function useControl() {
   const [connected, setConnected] = useState(false);
   const [observedAt, setObservedAt] = useState<number>();
   // What the owner's socket relays to the Status page: Talk's own calls and, later, the bridge's detail.
-  const [feeds, setFeeds] = useState<StatusFeeds>(emptyFeeds);
+  const [feeds, setFeedState] = useState<StatusFeeds>(emptyFeeds);
+  const latestFeeds = useRef<StatusFeeds>(emptyFeeds);
   const controller = useMemo(() => new CallController((message: ClientMessage) => {
     if (socket.current?.readyState !== WebSocket.OPEN) return false;
     try {
@@ -59,6 +61,12 @@ function useControl() {
   }, createChat, undefined, undefined, new TranscriptLog(conversationLog), workNotes), []);
   useEffect(() => {
     let disposed = false;
+    // The feed goes to Status as a view and to the terminal as lines; a lost link settles nothing.
+    function setFeeds(next: (previous: StatusFeeds) => StatusFeeds, live = true) {
+      latestFeeds.current = next(latestFeeds.current);
+      setFeedState(latestFeeds.current);
+      controller.activityLog.syncFeed(latestFeeds.current.hermes, Date.now(), live);
+    }
     let retry: ReturnType<typeof setTimeout>;
     let expiry: ReturnType<typeof setTimeout>;
     let heartbeat: ReturnType<typeof setTimeout>;
@@ -127,13 +135,13 @@ function useControl() {
         setLive(false);
         clearTimeout(heartbeat);
         clearPresence();
-        setFeeds(dropLive);
+        setFeeds(dropLive, false);
         controller.disconnect();
         retry = setTimeout(connect, 1000);
       };
       ws.onerror = () => ws.close();
     }
-    function offline() { clearPresence(); setFeeds(dropLive); socket.current?.close(); controller.disconnect(); }
+    function offline() { clearPresence(); setFeeds(dropLive, false); socket.current?.close(); controller.disconnect(); }
     function onHide() {
       if (document.hidden) controller.end();
       else if (Date.now() - lastPresenceAt >= freshnessMs) clearPresence();
@@ -174,6 +182,8 @@ function useNow(running: boolean) {
 // Presence lags a moment behind Talk's own result, so only work it reports after this grace
 // period counts as fresh.
 const presenceLagMs = 3000;
+// The least height the stage keeps for the presence lines and Start / End when panels take room.
+const stageRoom = 230;
 
 // Everything above Start and End is Hermes. This call's request, when there is one, is the headline;
 // otherwise the profile's own state is. The voice has its own line under the button.
@@ -220,15 +230,14 @@ function VoiceLine({ label, replyGenerated }: { label: string; replyGenerated: b
   </p>;
 }
 
-type IdleTab = 'activity' | 'conversations';
-type CallTab = 'conversation' | 'activity';
-type Tab = IdleTab | CallTab | 'settings';
-const tabNames: Record<Tab, string> = { activity: 'Activity', conversations: 'Conversations', conversation: 'Conversation', settings: 'Settings' };
+type Tab = 'tools' | 'conversations' | 'conversation' | 'settings';
+const tabNames: Record<Tab, string> = { tools: 'Tools', conversations: 'Conversations', conversation: 'Conversation', settings: 'Settings' };
 
-// The one panel slot: the right column from 900 px, a bottom sheet below that. Tabs follow the
-// ARIA tab pattern; Escape closes the panel and returns focus to its toggle.
-function SidePanel({ tabs, tab, onTab, onClose, children }: {
-  tabs: Tab[]; tab: Tab; onTab: (tab: Tab) => void; onClose: () => void; children: (tab: Tab) => ReactNode;
+// The side panel: the right column from 900 px, a block under the terminal below that. On phones
+// it is one bottom sheet that the terminal shares as a tab. Tabs follow the ARIA tab pattern;
+// Escape closes the panel and returns focus to its toggle.
+function SidePanel({ tabs, tab, onTab, onClose, sheet, children }: {
+  tabs: Tab[]; tab: Tab; onTab: (tab: Tab) => void; onClose: () => void; sheet: boolean; children: (tab: Tab) => ReactNode;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const selected = tabs.includes(tab) ? tab : tabs[0]!;
@@ -240,12 +249,14 @@ function SidePanel({ tabs, tab, onTab, onClose, children }: {
     onTab(tabs[index]!);
     list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]?.focus();
   }
-  return <aside id="side-panel" className="log" aria-label="Side panel"
+  return <aside id="side-panel" className="log" data-sheet={sheet || undefined} aria-label="Side panel"
     onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
     {tabs.length > 1 ? <div className="tabs" role="tablist" aria-label="Panel" ref={list} onKeyDown={move}>
       {tabs.map(name => <button key={name} role="tab" id={`tab-${name}`} aria-selected={name === selected}
         aria-controls="tab-panel" tabIndex={name === selected ? 0 : -1} onClick={() => onTab(name)}>{tabNames[name]}</button>)}
-    </div> : <h2 className="panel-title">{tabNames[selected]}</h2>}
+    </div> : selected === 'settings' ? <h2 className="panel-title">{tabNames[selected]}</h2>
+      // Each section carries its own heading; this only shows it.
+      : <p className="panel-title" aria-hidden="true">{tabNames[selected]}</p>}
     <div className="panel-body" id="tab-panel" role={tabs.length > 1 ? 'tabpanel' : undefined}
       aria-labelledby={tabs.length > 1 ? `tab-${selected}` : undefined}>{children(selected)}</div>
   </aside>;
@@ -261,30 +272,72 @@ function Conversation({ control, status }: { control: Control; status: Presence 
   const active = call.phase !== 'idle';
   const starting = call.phase === 'permission' || call.phase === 'connecting';
   const useMeter = live || meter && fixture === 'grant';
-  // One panel slot with tabs. It starts open where it fits beside the stage and closed on narrow
-  // screens, where it is a bottom sheet. The owner's choice then holds for the tab, across calls.
-  const [panelOpen, setPanelOpen] = useState(() => matchMedia('(min-width: 900px)').matches);
-  const [idleTab, setIdleTab] = useState<IdleTab>('activity');
-  const [callTab, setCallTab] = useState<CallTab>(conversationLog ? 'conversation' : 'activity');
-  // Every call opens on its own text.
-  const [wasActive, setWasActive] = useState(active);
-  // Settings share the panel slot. The gear shows them; the panel's tabs return when they close.
+  // Two panels: the terminal along the bottom and the side panel at the right, full height. Each
+  // device keeps its own choice. The side panel starts open where it fits beside the stage. On
+  // phones both share one bottom sheet, with a tab each.
+  const [saved, saveLayout] = useLayout();
+  const wide = useMedia(wideQuery);
+  const sheet = useMedia(sheetQuery);
+  // Until the owner chooses, each panel is open if it fitted when the page loaded: the side panel
+  // beside the stage, the terminal anywhere but a phone.
+  const [terminalDefault] = useState(() => !matchMedia(sheetQuery).matches);
+  const terminalOpen = saved.terminal ?? terminalDefault;
+  const [sideDefault] = useState(() => matchMedia(wideQuery).matches);
+  const sideOpen = saved.side ?? sideDefault;
+  const [sheetTab, setSheetTab] = useState<'tools' | 'side'>(terminalOpen ? 'tools' : 'side');
+  // Settings share the side panel. The gear shows them; the panel's own content returns when they close.
   const [showSettings, setShowSettings] = useState(false);
+  const [wasActive, setWasActive] = useState(active);
   if (wasActive !== active) {
     setWasActive(active);
     if (active) setShowSettings(false);
-    if (active && conversationLog) setCallTab('conversation');
+    // A call opens on its own text where the sheet holds both.
+    if (active && conversationLog && sheet) setSheetTab('side');
   }
+  // So does a call that moves onto a phone-sized screen.
+  const [wasSheet, setWasSheet] = useState(sheet);
+  if (wasSheet !== sheet) {
+    setWasSheet(sheet);
+    // The sheet opens on what the side panel showed; a call on its text.
+    if (sheet) setSheetTab(sideOpen || (active && conversationLog) ? 'side' : 'tools');
+  }
+  const sheetShown = sheet && (terminalOpen || sideOpen || showSettings);
+  const sideShown = sheet ? sheetShown : sideOpen || showSettings;
+  const terminalShown = !sheet && terminalOpen;
   const panelToggle = useRef<HTMLButtonElement>(null);
+  const terminalToggle = useRef<HTMLButtonElement>(null);
   const gear = useRef<HTMLButtonElement>(null);
+  const page = useRef<HTMLElement>(null);
   function toggleSettings() {
-    if (showSettings && panelOpen) {
-      setShowSettings(false);
-      return;
-    }
+    if (showSettings) return setShowSettings(false);
     setShowSettings(true);
-    setPanelOpen(true);
   }
+  function toggleTerminal() {
+    setShowSettings(false);
+    if (!sheet) return saveLayout({ terminal: !terminalOpen });
+    if (sheetShown && sheetTab === 'tools' && !showSettings) return saveLayout({ terminal: false, side: false });
+    saveLayout({ terminal: true });
+    setSheetTab('tools');
+  }
+  function toggleSide() {
+    setShowSettings(false);
+    if (!sheet) return saveLayout({ side: !(sideOpen || showSettings) });
+    if (sheetShown && sheetTab === 'side' && !showSettings) return saveLayout({ terminal: false, side: false });
+    saveLayout({ side: true });
+    setSheetTab('side');
+  }
+  // The terminal's height: dragged live, saved when let go, always leaving the stage its room.
+  const [dragHeight, setDragHeight] = useState<number>();
+  function resizeTerminal(height: number, done: boolean) {
+    const main = page.current;
+    const header = main?.querySelector('header');
+    const side = !wide && sideShown ? main?.querySelector<HTMLElement>('#side-panel')?.offsetHeight ?? 0 : 0;
+    const room = main && header ? main.clientHeight - header.offsetTop - header.offsetHeight - stageRoom - side : terminalHeightRange.max;
+    const next = Math.round(Math.max(terminalHeightRange.min, Math.min(height, room, terminalHeightRange.max)));
+    if (done) { setDragHeight(undefined); saveLayout({ height: next }); }
+    else setDragHeight(next);
+  }
+  const terminalHeight = dragHeight ?? saved.height;
   // A prior chat open for reading in the Conversations tab. Opening one never starts a call; the
   // big button continues it. After that call ends it is read again, so its saved text can be reviewed.
   const [openChat, setOpenChat] = useState<OpenChat>();
@@ -309,7 +362,7 @@ function Conversation({ control, status }: { control: Control; status: Presence 
   // A continued chat is read again once its call ends, so what Hermes saved can be reviewed.
   useEffect(() => {
     if (active || !openChat?.continued || openChat.status !== 'ready' || !openChat.view) return;
-    setIdleTab('conversations');
+    if (sheet) setSheetTab('side');
     readChat(openChat.row, openChat.view.handle);
     // Only the end of a call triggers this.
   }, [active]);
@@ -328,18 +381,29 @@ function Conversation({ control, status }: { control: Control; status: Presence 
 
   const shown = displayState(status);
 
-  return <main data-presence={shown} data-log={panelOpen ? 'open' : undefined}>
-    <AppHeader page="talk" phase={call.phase} settingsOpen={panelOpen && showSettings} onSettings={toggleSettings} gear={gear}>
-      {!live && <button className="settings" onClick={() => settings.current?.showModal()} aria-haspopup="dialog"
+  const sideExpanded = sheet ? sheetShown && sheetTab === 'side' && !showSettings : sideOpen;
+  const terminalExpanded = sheet ? sheetShown && sheetTab === 'tools' && !showSettings : terminalOpen;
+  const sideTab: Tab = active && conversationLog ? 'conversation' : 'conversations';
+  const tabs: Tab[] = showSettings ? ['settings'] : sheet ? ['tools', sideTab] : [sideTab];
+  const tab: Tab = showSettings ? 'settings' : sheet && sheetTab === 'tools' ? 'tools' : sideTab;
+
+  return <main ref={page} data-presence={shown} data-side={sideShown && !sheet ? 'open' : undefined}
+    data-term={terminalShown ? 'open' : undefined} data-sheet={sheetShown ? 'open' : undefined}
+    style={terminalHeight ? { '--term-h': `${terminalHeight}px` } as CSSProperties : undefined}>
+    <AppHeader page="talk" phase={call.phase} settingsOpen={showSettings} onSettings={toggleSettings} gear={gear}
+      lead={!live && <button className="settings" onClick={() => settings.current?.showModal()} aria-haspopup="dialog"
         aria-label={status.source === 'hermes' ? 'Voice simulation' : 'Simulation'}>
         <span className="settings-label">{status.source === 'hermes' ? 'Voice simulation' : 'Simulation'}</span> <SlidersHorizontal size={16} aria-hidden="true" />
       </button>}
-      <button ref={panelToggle} className="panel-toggle" aria-label={panelOpen ? 'Hide panel' : 'Show panel'} aria-expanded={panelOpen}
-        aria-controls="side-panel" onClick={() => { setPanelOpen(!panelOpen); setShowSettings(false); }}>
-        <span className="wide" aria-hidden="true">{panelOpen ? <PanelRightClose /> : <PanelRightOpen />}</span>
-        <span className="narrow" aria-hidden="true">{panelOpen ? <PanelBottomClose /> : <PanelBottomOpen />}</span>
-      </button>
-    </AppHeader>
+      corner={<>
+        <button ref={terminalToggle} className="panel-toggle" aria-label={terminalExpanded ? 'Hide Tools' : 'Show Tools'} aria-expanded={terminalExpanded}
+          aria-controls={sheet ? 'side-panel' : 'terminal'} onClick={toggleTerminal}><SquareTerminal aria-hidden="true" /></button>
+        <button ref={panelToggle} className="panel-toggle" aria-label={sideExpanded ? 'Hide panel' : 'Show panel'} aria-expanded={sideExpanded}
+          aria-controls="side-panel" onClick={toggleSide}>
+          <span className="wide" aria-hidden="true">{sideExpanded ? <PanelRightClose /> : <PanelRightOpen />}</span>
+          <span className="narrow" aria-hidden="true"><MessageSquareText /></span>
+        </button>
+      </>} />
     <div className="stage">
       <Profile status={status} inCall={active} observedAt={observedAt} work={call.work} />
       <div className="dial" data-mode={starting ? 'starting' : active ? 'active' : 'idle'}>
@@ -363,20 +427,23 @@ function Conversation({ control, status }: { control: Control; status: Presence 
         </div>}
       </div>
     </div>
-    {panelOpen && <SidePanel tabs={showSettings ? ['settings'] : active ? (conversationLog ? ['conversation', 'activity'] : ['activity']) : ['activity', 'conversations']}
-      tab={showSettings ? 'settings' : active ? callTab : idleTab} onTab={tab => active ? setCallTab(tab as CallTab) : setIdleTab(tab as IdleTab)}
+    {terminalShown && <div className="term-slot" id="terminal">
+      <TerminalPanel log={controller.activityLog} height={terminalHeight} onResize={resizeTerminal}
+        onHide={() => { saveLayout({ terminal: false }); terminalToggle.current?.focus(); }} />
+    </div>}
+    {sideShown && <SidePanel tabs={tabs} tab={tab} sheet={sheet} onTab={next => setSheetTab(next === 'tools' ? 'tools' : 'side')}
       onClose={() => {
-        const from = showSettings ? gear : panelToggle;
-        setShowSettings(false);
-        if (showSettings) from.current?.focus();
-        else { setPanelOpen(false); from.current?.focus(); }
+        if (showSettings) { setShowSettings(false); gear.current?.focus(); return; }
+        saveLayout(sheet ? { terminal: false, side: false } : { side: false });
+        (sheet && sheetTab === 'tools' ? terminalToggle : panelToggle).current?.focus();
       }}>
       {tab => tab === 'settings' ? <SettingsContent page="talk" />
+        : tab === 'tools' ? <TerminalPanel log={controller.activityLog} />
         : tab === 'conversation' ? <ConversationLog log={controller.transcript} />
         : tab === 'conversations' ? (openChat
           ? <ConversationReader chat={openChat} onBack={closeChat} onRetry={() => readChat(openChat.row)} />
           : <ConversationPicker onSelect={row => readChat(row)} />)
-        : <ActivityPanel log={controller.activityLog} />}
+        : <ConversationLog log={controller.transcript} />}
     </SidePanel>}
     {!live && <dialog ref={settings} aria-labelledby="controls">
       <div><h2 id="controls">{status.source === 'hermes' ? 'Voice simulation' : 'Simulation'}</h2>

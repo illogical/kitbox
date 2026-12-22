@@ -9,14 +9,21 @@
   color: #f2f7f7;
   --mint: #78f4cf;
   --muted: #a3b4bc;
+  /* Shared with Status, so Talk's terminal reads like its step lists. */
+  --soft: #c4d0d6; --dim: #7f9199; --faint: #5f7279;
+  --blue: #76cfff; --peach: #ffbc86; --coral: #ff8a7a; --gold: #ffd27a;
+  --cat-file: #8ab4ff; --cat-search: #c49bff; --cat-web: #5fd4e8; --cat-run: #ffd479; --cat-edit: #ff9fb8; --cat-generic: #a3b4bc; --cat-agent: #b6f28a;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
 }
 main {
   position: relative;
   --signal: var(--mint);
   --reply-wave: #ff7958;
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+  /* Rows: header, stage, terminal. The side panel is a full-height column from 900 px. */
+  height: 100svh;
+  min-height: 320px;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
   background: radial-gradient(ellipse at 50% 55%, #112226, transparent 68%);
   overflow-x: clip;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
@@ -30,11 +37,12 @@ header, dialog > div {
   justify-content: space-between;
 }
 /* --edge is the gap above the header, the panel's tabs and the panel toggle, so they share one top line. */
-main { --edge: clamp(12px, 2.6svh, 30px); --toggle-room: 54px; }
+main, .status-page { --edge: clamp(12px, 2.6svh, 30px); --toggle-room: 158px; --side-w: min(clamp(320px, 34vw, 440px), calc(50vw - 96px)); }
 header {
   margin: var(--edge) max(5vw, env(safe-area-inset-right)) 0 max(5vw, env(safe-area-inset-left));
   min-height: 44px;
 }
+main > header { grid-area: 1 / 1; }
 h1, .settings, .meta, .profile h2 {
   display: flex;
   align-items: center;
@@ -55,28 +63,37 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   background: #121a20;
 }
 .settings:hover, .secondary:hover, .panel-toggle:hover { background: #223237; }
-.header-actions { display: flex; align-items: center; gap: 10px; margin-right: var(--toggle-room); }
-/* The panel toggle: a right-column icon from 900 px, a bottom-sheet icon below. */
-.panel-toggle {
-  /* Pinned to the page's upper-right corner, so it sits at the same spot whether the panel is open or closed. */
+/* Gear, Tools and panel toggles, pinned to the page's upper-right corner: they sit at the same spot
+   whether either panel is open or closed, and the gear is where it is on Status. */
+.corner {
   position: absolute; z-index: 5; top: calc(env(safe-area-inset-top) + var(--edge)); right: max(16px, env(safe-area-inset-right));
-  display: grid; place-items: center; width: 44px; border-radius: 12px;
+  display: flex; gap: 8px;
+}
+.corner-slot { width: 44px; }
+.panel-toggle {
+  display: grid; place-items: center; width: 44px; border-radius: 12px; flex: none;
   color: #c4d0d6; border: 1px solid #304047; background: #121a20;
 }
 .panel-toggle[aria-expanded="true"] { color: var(--mint); border-color: color-mix(in srgb, var(--mint) 45%, #304047); }
 .panel-toggle svg { width: 20px; height: 20px; }
+.panel-toggle .narrow { display: contents; }
 .panel-toggle .wide { display: none; }
 @media (min-width: 900px) { .panel-toggle .wide { display: contents; } .panel-toggle .narrow { display: none; } }
+/* The stage takes whatever the panels leave and sizes its contents from that (cq units), so the
+   presence lines and Start / End always fit. It scrolls only as a last resort. */
 .stage {
-  flex: 1;
+  grid-area: 2 / 1;
+  container: stage / size;
+  overflow: hidden auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: clamp(55px, 11svh, 125px);
-  padding: 40px 16px max(65px, 12svh);
+  padding: 0 16px;
 }
+.stage > .profile { padding-top: clamp(6px, 4cqh, 40px); }
+.stage > .dial { margin: clamp(10px, 9cqh, 125px) 0 clamp(66px, 12cqh, 120px); }
 .profile h2 {
   text-transform: uppercase;
   font: 600 .75rem ui-monospace, monospace;
@@ -92,14 +109,14 @@ i {
   box-shadow: 0 0 12px currentColor;
 }
 .headline {
-  font-size: clamp(2.45rem, min(10vw, 8svh), 4.7rem);
+  font-size: clamp(1.6rem, min(10cqw, 8cqh), 4.7rem);
   letter-spacing: -.055em;
   font-weight: 500;
   line-height: 1.15;
   margin: 12px 0;
   min-height: max(1.15em, 44px);
 }
-.headline[data-long] { font-size: clamp(1.85rem, min(7vw, 6svh), 3.5rem); }
+.headline[data-long] { font-size: clamp(1.45rem, min(7cqw, 6cqh), 3.5rem); }
 .headline > span { display: block; animation: headline-in .22s ease-out both; }
 .profile .meta { min-height: 1.5em; flex-wrap: wrap; }
 .meta { font-size: .93rem; color: var(--muted); gap: 0 12px; }
@@ -120,7 +137,7 @@ i {
 .voice-line ~ .call-notices { margin-top: max(calc(var(--size) * .3 + 8px), 70px); }
 .dial {
   transition: --tone .55s ease;
-  --size: clamp(136px, min(47vw, 25svh), 235px);
+  --size: clamp(72px, min(47cqw, 28cqh), 235px);
   --tone: var(--mint);
   position: relative;
   width: 100%;
@@ -128,10 +145,10 @@ i {
 canvas {
   position: absolute;
   pointer-events: none;
-  width: 100vw;
+  width: 100cqw;
   height: calc(var(--size) * 1.6);
   top: calc(var(--size) * -.3);
-  left: calc(50% - 50vw);
+  left: calc(50% - 50cqw);
   color: var(--signal);
   mask-image: linear-gradient(90deg, #0008, black 23%, transparent 49%, black 77%, #0008);
 }
@@ -258,6 +275,7 @@ select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 
 .log .tabs button[aria-selected="true"] { color: #f2f7f7; border-bottom-color: var(--mint); }
 .log .tabs button:hover { color: #f2f7f7; }
 .panel-title { margin-bottom: 6px; }
+.log p.panel-title { font-size: 1rem; font-weight: 600; }
 .panel-body, .panel-section { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
 .panel-bar { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .log .panel-action { flex: none; min-height: 32px; border-radius: 10px; }
@@ -305,14 +323,6 @@ select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 
 .reader-head { display: flex; align-items: flex-start; gap: 8px; }
 .log .reader-head .back { flex: none; width: 44px; display: grid; place-items: center; padding: 0; border-radius: 12px; }
 .reader-title { overflow-wrap: anywhere; line-height: 1.3; padding-top: 2px; }
-/* Open text takes its own space, so the mic state, End and notices are never covered. */
-main[data-log="open"] { height: 100svh; min-height: 540px; }
-main[data-log="open"] .stage { flex: 0 0 auto; gap: 22px; padding: 10px 16px 58px; }
-main[data-log="open"] .headline { font-size: clamp(1.6rem, 6vw, 2.4rem); margin: 4px 0; min-height: 0; }
-main[data-log="open"] .dial { --size: clamp(76px, 13svh, 130px); }
-main[data-log="open"] .log { flex: 1; }
-main[data-log="open"] .call-notices { margin-top: 40px; }
-main[data-log="open"] .voice-line { top: calc(var(--size) + 30px); }
 .log li[data-source="work"] p { color: var(--mint); }
 .log li[data-source="work"][data-outcome="failed"] p, .log li[data-source="work"][data-outcome="cancelled"] p { color: #ffc09e; }
 .log li[data-source="work"][data-outcome="done"] p { color: var(--muted); }
@@ -321,39 +331,64 @@ main[data-log="open"] .voice-line { top: calc(var(--size) + 30px); }
 .log li[data-source="work"] ol { padding-left: 4px; }
 .log li[data-source="work"] ol[hidden] { display: none; }
 .log li[data-source="work"] ol li { padding: 2px 0; border: 0; font-size: .82rem; color: #a9b8bf; overflow-wrap: anywhere; }
+/* Panels. From 900 px the side panel is a full-height right column and the terminal spans the
+   bottom of the stage column. Below that, both stack under the stage. On phones they share one
+   sheet (data-sheet); the query matches sheetQuery in layout.ts. */
+main[data-term="open"] { --term-height: max(120px, min(var(--term-h, var(--term-h-default, clamp(170px, 34svh, 360px))), calc(100svh - 350px - var(--side-h, 0px)))); }
+.term-slot { grid-area: 3 / 1; height: var(--term-height); min-height: 0; display: flex;
+  padding: 0 max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+main[data-side="open"] .log, main[data-sheet="open"] .log { min-height: 0; }
 @media (min-width: 900px) {
-  main[data-log="open"] { display: grid; grid-template: auto 1fr auto / minmax(0, 1fr) minmax(320px, 420px); }
-  main[data-log="open"] header { grid-column: 1; }
-  /* The header ends where the panel starts, and the toggle sits over the panel's blank top-right. */
-  main[data-log="open"] .header-actions { margin-right: 0; }
-  main[data-log="open"] .log { padding-top: var(--edge); }
-  main[data-log="open"] .log > :first-child { padding-right: var(--toggle-room); min-height: 44px; }
-  main[data-log="open"] .stage { grid-area: 2 / 1; justify-content: center; }
-  main[data-log="open"] .log { grid-area: 1 / 2 / -1 / 3; min-height: 0; border-top: 0; border-left: 1px solid #304047; }
-  main[data-log="open"] canvas { width: 100%; left: 0; }
+  main[data-side="open"] { grid-template-columns: minmax(0, 1fr) var(--side-w); }
+  main[data-side="open"] .log { grid-area: 1 / 2 / -1 / 3; border-top: 0; border-left: 1px solid #304047; padding-top: var(--edge); }
+  /* The corner buttons sit over the panel's blank top-right. */
+  main[data-side="open"] .log > :first-child { padding-right: var(--toggle-room); min-height: 44px; }
+  main[data-side="open"] .term-slot { padding-right: 12px; }
+}
+@media (max-width: 899.98px) {
+  .panel-toggle .wide { display: none; }
+  main[data-side="open"] { --side-h: clamp(200px, 28svh, 380px); grid-template-rows: auto minmax(0, 1fr) auto var(--side-h); }
+  main[data-side="open"] .log { grid-area: 4 / 1; }
+  main[data-term="open"] { --term-h-default: clamp(150px, 24svh, 300px); }
+}
+@media (min-width: 900px) { .panel-toggle .narrow { display: none; } }
+@media (max-width: 599.98px), (max-width: 899.98px) and (max-height: 699.98px) {
+  /* The sheet leaves the stage enough for the presence lines, Start / End and the voice line. */
+  main[data-sheet="open"] .log { grid-area: 3 / 1; height: max(180px, min(clamp(240px, 52svh, 560px), calc(100svh - 340px))); border-radius: 18px 18px 0 0;
+    padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .log[data-sheet] .term { border: 0; border-radius: 10px; margin-top: 2px; }
+}
+/* Landscape phones: the sheet is a right column beside the stage. */
+@media (max-width: 899.98px) and (max-height: 540px) and (min-width: 600px) {
+  main[data-sheet="open"] { grid-template-columns: minmax(0, 1fr) min(50vw, 420px); }
+  main[data-sheet="open"] .log { grid-area: 1 / 2 / -1 / 3; height: auto; border-radius: 0; border-top: 0; border-left: 1px solid #304047; padding-top: var(--edge); }
+  main[data-sheet="open"] .log > :first-child { padding-right: var(--toggle-room); min-height: 44px; }
+}
+/* Little room: drop the eyebrow and the observed time before anything that matters. */
+@container stage (max-height: 400px) {
+  .profile h2, .observed { display: none; }
+  .headline { margin: 2px 0; min-height: 0; }
 }
 @keyframes headline-in { from { opacity: .42; transform: translateY(4px); } }
 @keyframes pulse { from { opacity: .5; transform: scale(.9); } to { opacity: 0; transform: scale(1.28); } }
 @keyframes reply-cue { 50% { opacity: .65; } }
 @keyframes setup-turn { from { rotate: 0turn; } to { rotate: 1turn; } }
 @media (max-height: 540px) and (min-width: 600px) {
-  .stage { flex-direction: row; gap: 0; padding: 25px 0 12px; }
-  .profile, .dial { width: 48%; }
-  .dial { --size: clamp(88px, 34svh, 160px); }
-  canvas { width: 100%; left: 0; }
-  .stage { padding-bottom: 56px; }
-  main[data-log="open"] { height: auto; }
-  main[data-log="open"] .stage { padding-bottom: 48px; }
-  main[data-log="open"] .log { flex: none; height: 300px; }
+  main:not([data-sheet], [data-term], [data-side]) .stage { flex-direction: row; padding: 0; }
+  main:not([data-sheet], [data-term], [data-side]) :is(.profile, .dial) { width: 48%; }
+  main:not([data-sheet], [data-term], [data-side]) .dial { --size: clamp(88px, 34svh, 160px); margin: 0 0 56px; }
+  main:not([data-sheet], [data-term], [data-side]) canvas { width: 100%; left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
-/* The shared header: KitBox, the Talk | Status switch and the Settings gear. */
-.app-header { gap: 10px; }
+/* The shared header: KitBox, the Talk | Status switch and the Settings gear. From 600 px the switch
+   is centred on the page, never on what the panels leave, so it stays put. */
+.app-header { gap: 10px; justify-content: flex-start; padding-right: var(--toggle-room); }
+@media (max-width: 899.98px) { .settings-label { display: none; } .settings { padding: 0 13px; } }
 .app-header h1 { flex: none; }
-.page-switch { position: relative; display: flex; gap: 2px; padding: 2px; border-radius: 14px; background: #070b0e; border: 1px solid #304047; }
+.page-switch { position: relative; z-index: 4; display: flex; gap: 2px; padding: 2px; border-radius: 14px; background: #070b0e; border: 1px solid #304047; }
 .page-switch a {
   display: grid; place-items: center; min-height: 44px; padding: 0 14px; border-radius: 11px;
   font-size: .88rem; font-weight: 600; color: var(--muted); text-decoration: none; touch-action: manipulation;
@@ -361,6 +396,10 @@ main[data-log="open"] .voice-line { top: calc(var(--size) + 30px); }
 .page-switch a:hover { color: #f2f7f7; background: #121a20; }
 .page-switch a[aria-current="page"] { color: #f2f7f7; background: #1a2a31; box-shadow: inset 0 -2px 0 var(--mint); }
 .page-switch a[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+/* Landscape phones keep it beside the mark: there the sheet takes the right half. */
+@media (min-width: 900px), (min-width: 600px) and (min-height: 541px) {
+  .page-switch { position: absolute; left: 50%; translate: -50% 0; top: calc(env(safe-area-inset-top) + var(--edge)); }
+}
 .nav-hint {
   display: none; position: absolute; z-index: 30; top: calc(100% + 8px); left: 50%; translate: -50% 0; white-space: nowrap;
   padding: 7px 11px; border-radius: 10px; font-size: .82rem; color: #ffc09e; background: #121c22; border: 1px solid #394849; box-shadow: 0 8px 30px #000a;
@@ -378,12 +417,112 @@ main[data-log="open"] .voice-line { top: calc(var(--size) + 30px); }
 .log .theme-card, .log .switch-row { border-radius: 12px; }
 @media (max-width: 560px) {
   .app-header .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .settings-label { display: none; }
-  .settings { padding: 0 13px; }
 }
 @media (max-width: 400px) {
   .app-header { gap: 8px; }
   .app-header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .page-switch a { padding: 0 10px; font-size: .84rem; }
-  .app-header .header-actions { gap: 6px; }
+  main, .status-page { --toggle-room: 144px; }
+  .corner { gap: 4px; }
+  .app-header { gap: 6px; }
+  .page-switch a { padding: 0 8px; }
+  .settings { padding: 0 9px; }
 }
+
+/* The Tools terminal: modern, in the Status step lists' idiom (glyphs, category colours, a running
+   edge, duration bars). One line per tool call, settled in place. */
+.term {
+  position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  border: 1px solid #1b272d; border-radius: 16px;
+  background: linear-gradient(180deg, #0c1418f0, #080c0ff2);
+  box-shadow: 0 -12px 40px #0007, inset 0 1px 0 #ffffff0a;
+  backdrop-filter: blur(10px);
+}
+.term-grip { position: absolute; z-index: 2; inset: 0 0 auto; height: 12px; cursor: ns-resize; touch-action: none; }
+.term-grip::after { content: ""; position: absolute; left: 50%; top: 4px; width: 38px; height: 4px; translate: -50% 0; border-radius: 2px; background: #2a3a41; transition: background .15s; }
+.term-grip:hover::after, .term-grip:focus-visible::after { background: var(--mint); }
+.term-grip:focus-visible { outline: 0; }
+.term-bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px 8px 14px; border-bottom: 1px solid #141f24; }
+.term-bar h2 { display: flex; align-items: center; gap: 7px; font: 600 .74rem var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+.term-bar h2 svg { color: var(--mint); }
+.term-live { display: inline-flex; align-items: center; gap: 6px; font: 600 .74rem var(--mono); color: var(--blue); }
+.term-note { margin-left: auto; font-size: .74rem; color: var(--faint); }
+.term-action { min-height: 30px; padding: 0 12px; border-radius: 9px; font-size: .8rem; color: var(--soft); border: 1px solid #263439; background: #10191e; }
+.term-action:enabled:hover { background: #1b2a30; color: #f2f7f7; }
+.term-action.icon { display: grid; place-items: center; width: 30px; padding: 0; }
+.term-log { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 6px 10px; font: .8rem/1.45 var(--mono); color: var(--soft); scroll-padding-bottom: 10px; }
+.term-log > li {
+  display: grid; grid-template-columns: 6.4em 16px 16px minmax(0, 1fr) minmax(54px, 92px); align-items: center; gap: 2px 9px;
+  padding: 3px 8px; border-radius: 8px; border-left: 2px solid transparent; animation: term-in .2s ease-out both;
+}
+.term-log time { font-size: .7rem; color: var(--faint); white-space: nowrap; }
+.term-log .t-label { overflow-wrap: anywhere; }
+.term-log .t-label em { font-style: normal; color: var(--cat-agent); }
+.term-log > li[data-kind="run"] {
+  grid-template-columns: 6.4em auto minmax(0, 1fr) auto; margin-top: 8px; padding: 6px 8px 3px;
+  font: 600 .86rem/1.35 system-ui, sans-serif; color: #f2f7f7; letter-spacing: -.01em;
+}
+.term-log > li[data-kind="run"]:not(:has(.chip)) { grid-template-columns: 6.4em minmax(0, 1fr) auto; }
+.term-log > li[data-kind="run"][data-cont] { margin-top: 6px; padding-top: 2px; font-size: .78rem; font-weight: 500; color: var(--dim); }
+.term-log > li[data-kind="run"]:first-child { margin-top: 0; }
+.term-log .t-title { overflow-wrap: anywhere; }
+.term-log .t-model { font: .7rem var(--mono); color: var(--faint); }
+.term-log > li[data-status="done"] .t-label { color: #b5c3ca; }
+.term-log > li[data-status="running"] { color: #f2f7f7; border-left-color: var(--blue); background: linear-gradient(90deg, #76cfff1f, transparent 85%); }
+.term-log > li[data-status="running"] .t-label { color: #f2f7f7; font-weight: 600; }
+.term-log > li[data-status="failed"], .term-log > li[data-status="failed"] .t-label { color: #ffc2b8; }
+.term-log > li[data-status="waiting"] { border-left-color: var(--gold); background: color-mix(in srgb, var(--gold) 8%, transparent); }
+.term-log > li[data-status="waiting"] .t-label { color: var(--gold); font-weight: 600; }
+.term-log > li[data-status="unknown"] .t-label { color: var(--dim); }
+.term-log > li[data-kind="presence"] .t-label { color: #9bd8f7; }
+.term-log > li[data-kind="call"] .t-label { color: var(--soft); }
+.term-log > li[data-kind="work"] .t-label, .term-log > li[data-kind="done"] .t-label { color: var(--mint); }
+.term-log > li[data-kind="problem"] .t-label { color: var(--peach); }
+.t-dur { position: relative; justify-self: stretch; text-align: right; padding: 0 2px 3px; font-size: .72rem; color: var(--dim); white-space: nowrap; }
+.t-dur i { position: absolute; right: 0; bottom: 0; height: 2px; min-width: 2px; border-radius: 1px; background: color-mix(in srgb, var(--soft) 35%, transparent); }
+.term-log > li[data-status="running"] .t-dur { color: var(--blue); }
+.term-log > li[data-status="running"] .t-dur i { background: var(--blue); }
+.term-log > li[data-status="failed"] .t-dur i { background: var(--coral); }
+.term-log > li[data-status="waiting"] .t-dur { color: var(--gold); }
+.t-dot { width: 7px; height: 7px; margin: auto; color: var(--blue); box-shadow: 0 0 8px currentColor; }
+.t-wait { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; font: 700 .66rem system-ui; color: #1a1406; background: var(--gold); }
+.term .spin { display: inline-block; flex: none; width: 13px; height: 13px; border-radius: 50%; margin: 1px;
+  border: 2px solid color-mix(in srgb, var(--blue) 22%, transparent); border-top-color: var(--blue); animation: setup-turn .8s linear infinite; }
+.term .mark { flex: none; color: var(--soft); }
+.term .mark.done { color: color-mix(in srgb, var(--mint) 80%, #000); }
+.term .mark.failed { color: var(--coral); }
+.term .mark.unknown { color: var(--dim); }
+.term .glyph { flex: none; color: var(--cat); }
+.term [data-cat="file"] { --cat: var(--cat-file); } .term [data-cat="search"] { --cat: var(--cat-search); } .term [data-cat="web"] { --cat: var(--cat-web); }
+.term [data-cat="run"] { --cat: var(--cat-run); } .term [data-cat="edit"] { --cat: var(--cat-edit); } .term [data-cat="generic"] { --cat: var(--cat-generic); }
+.term [data-cat="agent"] { --cat: var(--cat-agent); }
+.term .chip { display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 7px; border-radius: 6px; font: 600 .64rem var(--mono); letter-spacing: .06em;
+  text-transform: uppercase; color: var(--c, var(--muted)); border: 1px solid color-mix(in srgb, var(--c, var(--muted)) 40%, transparent);
+  background: color-mix(in srgb, var(--c, var(--muted)) 9%, transparent); }
+.term .chip[data-source="web"] { --c: #7cc4ff; } .term .chip[data-source="discord"] { --c: #a3a9ff; } .term .chip[data-source="cron"] { --c: #ffd479; }
+.term .chip[data-source="talk"] { --c: var(--mint); } .term .chip[data-source="desktop"] { --c: #d5c2a8; }
+.term-empty { padding: 10px 8px; font: .8rem system-ui, sans-serif; color: var(--dim); }
+.term-latest { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; min-height: 32px; padding: 0 14px; border-radius: 16px; font-size: .8rem;
+  color: #f2f7f7; border: 1px solid #304047; background: #16232a; box-shadow: 0 6px 20px #000a; }
+@keyframes term-in { from { opacity: .3; } }
+@container term (max-width: 560px) {
+  .term-note { display: none; }
+  .term-log > li { grid-template-columns: 5.6em 15px 15px minmax(0, 1fr) 50px; gap: 2px 7px; padding: 3px 6px; }
+  .term-log > li[data-kind="run"] { grid-template-columns: 5.6em auto minmax(0, 1fr); }
+  .term-log > li[data-kind="run"] .t-model { display: none; }
+  .term-log time { font-size: .64rem; }
+}
+.term { container: term / inline-size; }
+.term-bar > .term-action:first-of-type { margin-left: auto; }
+.term-note + .term-action { margin-left: 0; }
+/* In the phone sheet the tab already says Tools; and on a narrow terminal, step rows drop their
+   time (the chat's line keeps it) so paths get the width. */
+.log[data-sheet] .term-bar h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container term (max-width: 440px) {
+  .term-log > li:not([data-kind="run"]) { grid-template-columns: 15px 15px minmax(0, 1fr) 46px; }
+  .term-log > li:not([data-kind="run"]) > time { display: none; }
+  .term-log > li[data-kind="run"] { grid-template-columns: 4.6em auto minmax(0, 1fr); }
+}
+.log .term-log > li { border-bottom: 0; }
+.log .term-action { border-radius: 9px; padding: 0 12px; font-size: .8rem; }
+.log .term-action.icon { padding: 0; }

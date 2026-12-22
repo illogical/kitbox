@@ -381,53 +381,67 @@ test('live mode starts a WebRTC offer from the button and releases synthetic med
   })).toEqual({ closed: true, requests: 1, track: 'ended' });
 });
 
-test('the header toggle opens the panel where it fits, its tabs follow the keyboard and Escape closes it', async ({ page }) => {
-  // 1280 px wide: open on load, on Activity.
+test('the side panel and the Tools terminal open where they fit, follow the keyboard and Escape closes them', async ({ page }) => {
+  // 1280 px wide: both open on load. The side panel is one section, the terminal holds Activity.
   const hide = page.getByRole('button', { name: 'Hide panel' });
   await expect(hide).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('tab')).toHaveText(['Activity', 'Conversations']);
-  const activity = page.getByRole('tab', { name: 'Activity' });
-  await expect(activity).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('list', { name: 'Activity log' })).toContainText('Hermes: ');
-  await activity.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tab', { name: 'Conversations' })).toBeFocused();
-  await expect(page.getByRole('tab', { name: 'Conversations' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('button', { name: 'Hide Tools' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Conversations' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Conversation list' })).toBeVisible();
-  await page.keyboard.press('Home');
-  await expect(activity).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('list', { name: 'Activity log' })).toContainText('Hermes: ');
+  await page.getByRole('region', { name: 'Conversation list' }).getByRole('button').first().focus();
   await page.keyboard.press('Escape');
   await expect(page.locator('#side-panel')).toHaveCount(0);
   const show = page.getByRole('button', { name: 'Show panel' });
   await expect(show).toBeFocused();
   await expect(show).toHaveAttribute('aria-expanded', 'false');
-  // There is no panel button at the bottom of the page any more.
-  await expect(page.getByRole('button', { name: /Conversation/ })).toHaveCount(0);
+  // The terminal stays until its own toggle hides it.
+  await expect(page.getByRole('list', { name: 'Activity log' })).toBeVisible();
+  await page.getByRole('button', { name: 'Collapse Tools' }).click();
+  await expect(page.getByRole('list', { name: 'Activity log' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show Tools' })).toBeFocused();
+  // Both choices are this device's, and nothing else is saved.
+  expect(await page.evaluate(() => [Object.keys(localStorage), localStorage.getItem('kitbox.layout.v1'), sessionStorage.length]))
+    .toEqual([['kitbox.layout.v1'], JSON.stringify({ terminal: false, side: false }), 0]);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Show panel' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('button', { name: 'Show Tools' })).toHaveAttribute('aria-expanded', 'false');
 
-  // Narrow portrait starts closed; the toggle stays in the header.
+  // A phone starts with both closed; they share one sheet with tabs, which follow the arrow keys.
+  await page.evaluate(() => localStorage.clear());
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await expect(show).toHaveAttribute('aria-expanded', 'false');
-  await expect(show).toBeInViewport({ ratio: 1 });
   await expect(page.locator('#side-panel')).toHaveCount(0);
-  // The owner's choice holds across a call, which opens on its text; Activity outlives End.
-  await show.click();
+  await page.getByRole('button', { name: 'Show Tools' }).click();
+  await expect(page.getByRole('tab')).toHaveText(['Tools', 'Conversations']);
+  const tools = page.getByRole('tab', { name: 'Tools' });
+  await expect(tools).toHaveAttribute('aria-selected', 'true');
+  await tools.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('tab', { name: 'Conversations' })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Conversation list' })).toBeVisible();
+  await page.keyboard.press('Home');
+  await expect(tools).toHaveAttribute('aria-selected', 'true');
+  // A call opens on its text; Activity outlives End.
   await page.getByRole('button', { name: 'New conversation' }).click();
   await expect(page.getByRole('tab', { name: 'Conversation', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'End conversation' }).click();
-  await expect(activity).toHaveAttribute('aria-selected', 'true');
+  await tools.click();
   const lines = page.getByRole('list', { name: 'Activity log' });
   await expect(lines).toContainText('Voice call started');
   await expect(lines).toContainText('Voice call ended');
   await page.getByRole('button', { name: 'Clear' }).click();
-  await expect(lines).toHaveText('No Hermes activity seen in this tab yet.');
-  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+  await expect(lines).toHaveText('Kit’s tool calls from every chat appear here as they run.');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#side-panel')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show Tools' })).toBeFocused();
 });
 
 test('call text is inert, bounded to the call and keeps End reachable', async ({ page }) => {
   await page.getByRole('button', { name: 'New conversation' }).click();
   await expect(page.locator('#phase')).toHaveText('Listening');
-  await expect(page.getByRole('tab', { name: 'Conversation', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Simulation' }).click();
   await page.getByRole('button', { name: 'Delegate fixture task' }).click();
   await expect(page.locator('#phase')).toHaveText('Speaking');
@@ -442,10 +456,7 @@ test('call text is inert, bounded to the call and keeps End reachable', async ({
     await end.scrollIntoViewIfNeeded();
     await expect(end).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    const box = (await end.boundingBox())!;
-    const panel = (await page.locator('.log').boundingBox())!;
-    const clear = box.y + box.height <= panel.y || box.x + box.width <= panel.x;
-    expect(clear, `End is covered at ${width}x${height}`).toBe(true);
+    await clearOfPanel(page, end, `End at ${width}x${height}`);
   }
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, location.href.includes('fixture')])).toEqual([0, 0, false]);
   await end.press('Enter');
@@ -457,10 +468,19 @@ test('call text is inert, bounded to the call and keeps End reachable', async ({
 
 const markers = /SYNTHETIC|Morning planning|fixture calendar/;
 
+// From 900 px the list is the side panel itself; on phones it is a tab of the shared sheet.
+async function showConversations(page: import('@playwright/test').Page, reload = false) {
+  // The list loads with the panel, so a test that changes its answers loads the page again.
+  if (reload) await page.reload();
+  const tab = page.getByRole('tab', { name: 'Conversations' });
+  if (await tab.count()) await tab.click();
+  await expect(page.getByRole('region', { name: 'Conversation list' })).toBeVisible();
+}
+
 test('a prior chat opens for reading without a call, continues from the big button and is read again after End', async ({ page }) => {
   const posts: string[] = [];
   page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()); });
-  await page.getByRole('tab', { name: 'Conversations' }).click();
+  await showConversations(page);
   const list = page.getByRole('region', { name: 'Conversation list' });
   const rows = list.getByRole('listitem');
   await expect(rows).toHaveCount(20);
@@ -491,7 +511,7 @@ test('a prior chat opens for reading without a call, continues from the big butt
   await rows.nth(0).getByRole('button').click();
   await resume.click();
   await expect(page.locator('#phase')).toHaveText('Listening');
-  await expect(page.getByRole('tab', { name: 'Conversation', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible();
   const text = page.getByRole('region', { name: 'Conversation text' });
   await expect(text.getByRole('heading', { name: 'Earlier in this chat · from Hermes' })).toBeVisible();
   await expect(text).toContainText('SYNTHETIC-HISTORY-MARKER');
@@ -504,17 +524,15 @@ test('a prior chat opens for reading without a call, continues from the big butt
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, location.href, document.cookie]))
     .toEqual([0, 0, 'http://127.0.0.1:15173/', '']);
   expect(await (await page.request.get('/api/presence')).text()).not.toMatch(markers);
-  await expect(page.getByRole('list', { name: 'Activity log' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Activity log' })).not.toContainText(markers);
 
   // After End the chat stays open, read again from Hermes, with a way back to the list.
   await page.getByRole('button', { name: 'End conversation' }).press('Enter');
   await expect(text).toHaveCount(0);
-  await expect(page.getByRole('tab', { name: 'Conversations' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.panel-title')).toHaveText('Conversations');
   await expect(reader).toContainText('SYNTHETIC-HISTORY-MARKER');
   await expect(resume).toBeEnabled();
-  await page.getByRole('tab', { name: 'Activity' }).click();
   await expect(page.getByRole('list', { name: 'Activity log' })).not.toContainText(markers);
-  await page.getByRole('tab', { name: 'Conversations' }).click();
   await page.getByRole('button', { name: 'Back to conversations' }).last().click();
   await expect(rows).toHaveCount(20);
   await page.getByRole('button', { name: 'New conversation' }).click();
@@ -533,7 +551,7 @@ test('a refused continuation explains itself and never starts a new chat', async
   // The chat reads, but the server no longer knows it when the call starts.
   await page.route('**/api/conversations/*', route => route.fulfill({ json: {
     messages: [{ role: 'you', text: 'Removed fixture question' }], handle: 'V'.repeat(22), continueHandle: 'W'.repeat(22) } }));
-  await page.getByRole('tab', { name: 'Conversations' }).click();
+  await showConversations(page, true);
   await page.getByRole('button', { name: /Removed fixture chat/ }).click();
   await page.getByRole('button', { name: 'Continue this conversation' }).click();
   await expect(page.getByRole('alert')).toHaveText('That conversation can’t be continued here. Open it in Hermes Web.');
@@ -550,7 +568,7 @@ test('a chat that is in use or expired explains itself and never starts a call',
   ] } }));
   let status = 409;
   await page.route('**/api/conversations/*', route => route.fulfill({ status, json: { error: 'x' } }));
-  await page.getByRole('tab', { name: 'Conversations' }).click();
+  await showConversations(page, true);
   await page.getByRole('button', { name: /Busy fixture chat/ }).click();
   await expect(page.getByRole('alert')).toContainText('This chat is in use.');
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
@@ -563,7 +581,7 @@ test('a chat that is in use or expired explains itself and never starts a call',
 
 test('the list is unavailable without hiding New conversation', async ({ page }) => {
   await page.route('**/api/conversations', route => route.fulfill({ status: 503, json: { error: 'Conversations unavailable' } }));
-  await page.getByRole('tab', { name: 'Conversations' }).click();
+  await showConversations(page, true);
   await expect(page.getByRole('alert')).toHaveText('Conversations are unavailable right now.');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
@@ -578,14 +596,19 @@ async function clearOfPanel(page: import('@playwright/test').Page, control: impo
   await expect(control, label).toBeInViewport({ ratio: 1 });
   const box = (await control.boundingBox())!;
   const panel = (await page.locator('.log').boundingBox())!;
-  const clear = box.y + box.height <= panel.y || box.x + box.width <= panel.x;
-  expect(clear, `${label} is covered`).toBe(true);
+  // Neither the side panel nor the terminal covers it.
+  const terminal = page.locator('.term-slot');
+  for (const element of [panel, await terminal.count() ? await terminal.boundingBox() : null]) {
+    if (!element) continue;
+    const clear = box.y + box.height <= element.y || box.x + box.width <= element.x;
+    expect(clear, `${label} is covered`).toBe(true);
+  }
   return panel;
 }
 
 test('the list and continued call text fit the device matrix without covering End or the call state', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.getByRole('tab', { name: 'Conversations' }).click();
+  await showConversations(page);
   await expect(page.getByRole('region', { name: 'Conversation list' }).getByRole('listitem')).toHaveCount(20);
   for (const [width, height] of matrix) {
     await page.setViewportSize({ width, height });
@@ -593,9 +616,11 @@ test('the list and continued call text fit the device matrix without covering En
     expect(await page.evaluate(() => document.documentElement.scrollWidth), label).toBe(width);
     const panel = await clearOfPanel(page, page.getByRole('button', { name: 'New conversation' }), label);
     // From 900 px the toggle sits in the blank corner of the panel's tab row, never over its tabs.
-    if (width >= 900) await expect(page.getByRole('button', { name: 'Hide panel' }), label).toBeInViewport({ ratio: 1 });
+    // From 900 px, and beside a landscape phone's sheet, the corner sits over the panel's blank top-right.
+    if (width >= 900 || height <= 540) await expect(page.getByRole('button', { name: 'Hide panel' }), label).toBeInViewport({ ratio: 1 });
     else await clearOfPanel(page, page.getByRole('button', { name: 'Hide panel' }), label);
-    if (width >= 900) expect(panel.x, `${label} uses the right column`).toBeGreaterThan(width / 2);
+    // Landscape phones put the shared sheet beside the stage.
+    if (width >= 900 || height <= 540) expect(panel.x, `${label} uses the right column`).toBeGreaterThan(width / 2);
     else expect(panel.width, `${label} uses the bottom sheet`).toBe(width);
   }
   await page.setViewportSize({ width: 390, height: 844 });

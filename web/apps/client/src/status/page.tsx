@@ -89,9 +89,8 @@ export default function StatusPage({ tracker, feeds }: { tracker: PresenceTracke
   const Theme = themeViews[theme];
   const simulated = view.presence.source === 'fixture';
   return <main className="status-page" data-panel={panelOpen ? 'open' : undefined} data-theme={theme}>
-    <AppHeader page="status" settingsOpen={panelOpen} onSettings={() => panelOpen ? close() : setPanelOpen(true)} gear={gear}>
-      {simulated && <span className="sim-chip">{fixture ? 'Simulated data' : 'Simulation'}</span>}
-    </AppHeader>
+    <AppHeader page="status" settingsOpen={panelOpen} onSettings={() => panelOpen ? close() : setPanelOpen(true)} gear={gear}
+      lead={simulated && <span className="sim-chip">{fixture ? 'Simulated data' : 'Simulation'}</span>} />
     <div className="status-body" data-testid="status-body">
       <Suspense fallback={<div className="status-fallback" />}>
         <Theme view={view} />
