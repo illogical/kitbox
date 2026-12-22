@@ -1,7 +1,7 @@
 // The Status page's view model. Tier 0 (presence) is always there; richer tiers are optional
-// fields that are simply absent until their source exists, never placeholder text. In S1 only the
-// simulation server sends the richer fields, as fixtures. Nothing here ever carries conversation
-// text, tool arguments, results or identifiers.
+// fields that are simply absent until their source exists, never placeholder text. Live, the
+// richer fields come from the Hermes session feed (owner-only). Nothing here ever carries
+// conversation text, tool results or Hermes identifiers; step labels name what a tool works on.
 import { z } from 'zod';
 import { presenceSchema } from './index.js';
 
@@ -76,59 +76,18 @@ export const statusViewSchema = z.object({
 }).strict();
 export type StatusView = z.infer<typeof statusViewSchema>;
 
-// ─── Talk's own calls ────────────────────────────────────────────────────────────────────────────
-// The Talk server watches the request it submitted for a call and relays the label-only shape of it,
-// over the owner-authenticated /events socket, so a Status page on any device shows its steps. Only
-// labels, categories, counts, times and the outcome: never arguments, results, summaries or text.
-// `now` is the server's clock at sending, so a client with a skewed clock can align the times.
-export const talkStatusMessageSchema = z.object({
-  type: z.literal('talk-status'), now: time,
-  // The latest request of the current or last call, active or ended. Absent while no call has run.
-  run: statusRunSchema.optional(),
+// ─── Hermes session feed ─────────────────────────────────────────────────────────────────────────
+// The Talk server reads Hermes's session database read-only and sends the owner's /events sockets
+// what every chat is doing: runs with step labels, titles, sources and helpers, and today's ended
+// turns. Owner-authenticated socket only; never presence, never logs. `now` is the server's clock at
+// sending, so a client whose clock is off can line the times up.
+export const hermesStatusMessageSchema = z.object({
+  type: z.literal('hermes-status'), now: time,
+  runs: z.array(statusRunSchema).max(32), // active turns and those that ended in the last 20 s
+  lastRun: statusRunSchema.optional(), // the latest ended turn
+  history: z.array(statusHistoryTurnSchema).max(300), // today's ended turns (Eastern)
 }).strict();
-export type TalkStatusMessage = z.infer<typeof talkStatusMessageSchema>;
-
-// ─── S2 · what the bridge's /presence will add (Tier 1) ──────────────────────────────────────────
-// Allowlisted, relative-age fields from the profile observer. A lane is an opaque per-boot key the
-// bridge makes up for a turn, never the observer's HMAC. Ages are whole seconds, so no clock needs
-// to agree. Nothing here names a chat, a tool's arguments or any text.
-const seconds = z.number().int().min(0).max(86_400);
-const count = z.number().int().min(0).max(10_000);
-export const bridgeToolSchema = z.object({
-  n: z.number().int().min(0).max(100_000), // sequence within the turn, to tell one tool from the next
-  category: statusCategorySchema,
-  age: seconds, // since the tool started
-  took: seconds.optional(), // present once the tool ended
-}).strict();
-export const bridgeTurnSchema = z.object({
-  lane: z.string().regex(/^[0-9a-f]{8,16}$/),
-  age: seconds, // the turn's age
-  tools: z.array(bridgeToolSchema).max(12), // the newest, oldest first
-  counts: z.partialRecord(statusCategorySchema, count), // tools started this turn, by category
-  prompt: z.object({ kind: z.enum(['approval', 'clarify']), age: seconds }).strict().optional(),
-}).strict();
-export const bridgeOutcomeSchema = z.object({
-  lane: z.string().regex(/^[0-9a-f]{8,16}$/),
-  outcome: statusOutcomeSchema,
-  ended: seconds, // seconds ago
-  took: seconds.optional(),
-  counts: z.partialRecord(statusCategorySchema, count),
-}).strict();
-export const bridgeDetailSchema = z.object({
-  turns: z.array(bridgeTurnSchema).max(32),
-  outcomes: z.array(bridgeOutcomeSchema).max(16),
-}).strict();
-export type BridgeDetail = z.infer<typeof bridgeDetailSchema>;
-
-// What the Talk server derives from the bridge's detail and relays to the owner: runs with absolute
-// times (the server's clock, in `now`), and today's day log of ended turns.
-export const observedStatusMessageSchema = z.object({
-  type: z.literal('observed-status'), now: time,
-  runs: z.array(statusRunSchema).max(32),
-  lastRun: statusRunSchema.optional(),
-  history: z.array(statusHistoryTurnSchema).max(300),
-}).strict();
-export type ObservedStatusMessage = z.infer<typeof observedStatusMessageSchema>;
+export type HermesStatusMessage = z.infer<typeof hermesStatusMessageSchema>;
 export type StatusRun = z.infer<typeof statusRunSchema>;
 export type StatusStep = z.infer<typeof statusStepSchema>;
 export type StatusHelper = z.infer<typeof statusHelperSchema>;

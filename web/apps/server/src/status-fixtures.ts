@@ -94,9 +94,9 @@ export const fixtureEpoch = (wall = Date.now()) => easternMidnight(wall) + (16 *
 const runEnd = (run: ScriptRun) => run.at + 1 + run.steps.reduce((sum, step) => sum + step.d, 0);
 
 // t is scenario seconds (wrapped to the script's length); tier is 0 (presence), 1 (bridge) or 2 (owner channel).
-// With `talk`, tier 0 also carries the first scripted run as a call Talk itself made: its steps with real
-// labels and nothing else, which is all the owner's socket relays for it.
-export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 | 2, epoch = fixtureEpoch(), options: { talk?: boolean } = {}): StatusView {
+// With `live`, tier 2 is what the Hermes session feed sends today: real labels, titles, sources and
+// helpers for every chat, but no owner channel (plan allowance, background count) and no context %.
+export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 | 2, epoch = fixtureEpoch(), options: { live?: boolean } = {}): StatusView {
   const script = scripts.find(item => item.id === id)!;
   const t = Math.max(0, seconds) % script.length;
   const wall = (sec: number) => Math.round(epoch + sec * 1000);
@@ -107,7 +107,6 @@ export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 |
   const history: StatusHistoryTurn[] = [...seed];
   let lastEnd: { run: ScriptRun; end: number } | undefined;
   let lastRun: StatusRun | undefined;
-  const talkRuns: StatusRun[] = [];
   for (const run of script.runs) {
     if (t < run.at) continue;
     const end = runEnd(run);
@@ -115,9 +114,8 @@ export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 |
     const steps: StatusStep[] = [];
     let cursor = run.at + 1;
     const counts: StatusHistoryTurn['categories'] = {};
-    // Real labels exist only for Talk's own calls; every other chat shows the category caption.
-    const talkCall = options.talk === true && tier === 0 && run === script.runs[0];
-    const realLabel = (tier >= 2 && run.source === 'talk') || talkCall;
+    // Real labels come with the session feed (tier 2); the bridge alone would give category captions.
+    const realLabel = tier >= 2;
     for (const [index, step] of run.steps.entries()) {
       if (t < cursor) break;
       const stepEnd = cursor + step.d;
@@ -141,11 +139,8 @@ export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 |
       ...(tier >= 2 ? { title: run.title, source: run.source, model: run.model ?? 'gpt-5.5', helpers } : {}),
       ...(ended ? { endedAt: wall(end), outcome: run.outcome } : {}),
       ...(attention ? { attention } : {}),
-      ...(tier >= 2 && run.source === 'talk' ? { usage: { contextPct: Math.min(92, 9 + done * 6 + Math.round((t - run.at) * .4)) } } : {}),
+      ...(tier >= 2 && !options.live && run.source === 'talk' ? { usage: { contextPct: Math.min(92, 9 + done * 6 + Math.round((t - run.at) * .4)) } } : {}),
     };
-    if (talkCall) {
-      talkRuns.push(live);
-    }
     if (ended) {
       history.push({ startedAt: wall(run.at), endedAt: wall(end), outcome: run.outcome, title: run.title, source: run.source, steps: run.steps.length, categories: counts });
       if (!lastEnd || end > lastEnd.end) { lastEnd = { run, end }; lastRun = live; }
@@ -222,10 +217,6 @@ export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 |
   const view: StatusView = {
     now, presence, observedAt,
     ...(tier === 0 ? { seen: [...earlierSpans, ...seen], watchedSince, seenTurns, samples } : {}),
-    ...(tier === 0 && options.talk ? {
-      runs: talkRuns.filter(run => run.endedAt === undefined || now - run.endedAt < 20_000),
-      ...(talkRuns.find(run => run.endedAt !== undefined) ? { lastRun: talkRuns.find(run => run.endedAt !== undefined)! } : {}),
-    } : {}),
     ...(workingSince !== undefined && !lost ? { workingSince } : {}),
     ...(activeSeenAt !== undefined ? { activeSeenAt } : {}),
     ...(cue && !lost ? { cue } : {}),
@@ -235,7 +226,7 @@ export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 |
       ...(notice && !lost ? { notice } : {}),
       history: history.map(turn => tier >= 2 ? turn : { startedAt: turn.startedAt, endedAt: turn.endedAt, outcome: turn.outcome, steps: turn.steps, categories: turn.categories }),
     } : {}),
-    ...(tier >= 2 ? { owner: {
+    ...(tier >= 2 && !options.live ? { owner: {
       background: active.reduce((sum, run) => sum + run.steps.filter(step => step.status === 'running' && step.category === 'run').length, 0),
       plan: { name: 'ChatGPT Pro', windows: [
         { label: '5-hour', usedPct: Math.min(99, 31 + Math.floor(stepsToday / 9)), resetsAt: epoch + 132 * 60_000 },

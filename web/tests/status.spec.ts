@@ -168,21 +168,23 @@ test('live mode shows presence only, keeps unknown apart from idle and never ask
   expect(fixtures).toEqual([]);
 });
 
-test('a Talk call’s steps reach every theme from the relay, with labels only and no source chips', async ({ page }) => {
+test('the Hermes session feed shows a Discord turn’s steps, title and helpers in every theme', async ({ page }) => {
   const presence = { source: 'hermes', feed: 'available', state: 'working', connection: 'all', tracking: 'limited', active: 1 };
   let timer: ReturnType<typeof setInterval> | undefined;
   await page.routeWebSocket('**/events', socket => {
     const post = () => {
       const now = Date.now();
       socket.send(JSON.stringify({ type: 'presence', presence }));
-      socket.send(JSON.stringify({ type: 'talk-status', now, run: {
-        id: 't1', source: 'talk', startedAt: now - 9000,
+      socket.send(JSON.stringify({ type: 'hermes-status', now, history: [
+        { startedAt: now - 900_000, endedAt: now - 840_000, outcome: 'finished', steps: 4, categories: { file: 2, run: 2 }, source: 'discord', title: 'Morning check' },
+      ], runs: [{
+        id: 'h1', source: 'discord', title: 'Dashboard demo', model: 'gpt-5.5', startedAt: now - 9000,
         steps: [
-          { id: 's1', category: 'file', label: 'Read docs/TASKS.md', status: 'done', startedAt: now - 8000, endedAt: now - 5000 },
-          { id: 's2', category: 'run', label: 'Run the unit tests', status: 'running', startedAt: now - 4000 },
-          { id: 's3', category: 'web', label: 'Fetch the release notes', status: 'running', startedAt: now - 3000 },
+          { id: 's1', category: 'file', label: 'Read ~/dev/kitbox-demo/notes.txt', status: 'done', startedAt: now - 8000, endedAt: now - 7900 },
+          { id: 's2', category: 'run', label: 'Run sleep 14', status: 'running', startedAt: now - 4000 },
         ],
-      } }));
+        helpers: [{ id: 'h2', goal: 'Demo helper A', status: 'running', startedAt: now - 3000 }],
+      }] }));
     };
     post();
     clearInterval(timer);
@@ -193,13 +195,15 @@ test('a Talk call’s steps reach every theme from the relay, with labels only a
     for (const theme of themes) {
       await page.goto(`/status?theme=${theme}&scenario=tour`);
       const label = `${theme} at ${width}x${height}`;
-      await expect(page.locator('.theme'), label).toHaveAttribute('data-detail', '0');
-      await expect(page.locator('.status-body').getByText('Run the unit tests').filter({ visible: true }).first(), label).toBeVisible();
-      await expect(page.locator('.status-body').getByText('Read docs/TASKS.md').filter({ visible: true }).first(), label).toBeVisible();
+      const body = page.locator('.status-body');
+      await expect(page.locator('.theme'), label).toHaveAttribute('data-detail', '2');
+      await expect(body.getByText('Run sleep 14').filter({ visible: true }).first(), label).toBeVisible();
+      await expect(body.getByText('Dashboard demo').filter({ visible: true }).first(), label).toBeVisible();
       const box = await layout(page);
       expect(box.text, label).not.toMatch(/coverage|limited/i);
       expect(box.bodyHeight, `${label}: no scroll`).toBeLessThanOrEqual(box.bodyClientHeight + 1);
       await expect(page.locator('.sim-chip'), label).toHaveCount(0);
+      if (shots) await page.screenshot({ path: `${shots}/${test.info().project.name}-${theme}-feed-${width}x${height}.png` });
     }
   }
   clearInterval(timer);

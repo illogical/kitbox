@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { bridgeDetailSchema, observedStatusMessageSchema, talkStatusMessageSchema } from './status.js';
+import { hermesStatusMessageSchema } from './status.js';
 
 export * from './presence-labels.js';
 export * from './status.js';
@@ -51,9 +51,6 @@ export const bridgePresenceSchema = z.object({
   activityStatus: z.literal('notice').optional(),
   overflow: z.boolean().optional(),
   simulated: z.literal(false).optional(),
-  // S2: per-turn detail from the profile observer. Absent until the bridge sends it. Read into the
-  // owner-only status messages and never into presence.
-  detail: bridgeDetailSchema.optional().catch(undefined),
 });
 export type Presence = z.infer<typeof presenceSchema>;
 export const unavailablePresence: Presence = { state: 'unknown', connection: 'none', tracking: 'unavailable', active: 0, source: 'pending', feed: 'unavailable' };
@@ -98,9 +95,8 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('live-activity'), callId: id, requestId: id, kind: z.enum(['tool', 'agent']),
     label: z.string().min(1).max(activityLabelMax), phase: z.enum(['start', 'end']) }).strict(),
   z.object({ type: z.literal('presence'), presence: presenceSchema }).strict(),
-  // Owner-authenticated socket only: what Status shows beyond presence. Labels, counts and times.
-  talkStatusMessageSchema,
-  observedStatusMessageSchema,
+  // Owner-authenticated socket only: what every Hermes chat is doing, from the session feed.
+  hermesStatusMessageSchema,
   z.object({ type: z.literal('phase'), callId: id, phase: callPhaseSchema }).strict(),
   z.object({ type: z.literal('result'), callId: id, requestId: id, text: z.string().max(300) }).strict(),
   z.object({ type: z.literal('error'), callId: id, code: errorCodeSchema }).strict(),

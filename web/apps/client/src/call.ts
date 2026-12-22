@@ -227,7 +227,7 @@ export class CallController {
   receive(message: ServerMessage) {
     // Status feeds belong to the Status page, not to the call.
     if (message.type === 'meter' || message.type === 'presence' || message.type === 'heartbeat' ||
-        message.type === 'live-mode' || message.type === 'talk-status' || message.type === 'observed-status' ||
+        message.type === 'live-mode' || message.type === 'hermes-status' ||
         message.callId !== this.callId) return;
     if (message.type === 'live-progress') {
       const progress = {

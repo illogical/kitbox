@@ -40,7 +40,7 @@ describe('live presence projection', () => {
     request.mockResolvedValueOnce(new Response(JSON.stringify(quiet)));
     expect(await readPresence(url, signal, request)).toEqual(projectPresence(quiet));
     expect(request.mock.calls[0]?.[1]).toMatchObject({ redirect: 'error', cache: 'no-store' });
-    for (const response of [new Response('oops'), new Response('x'.repeat(70000)), new Response('', { status: 503 })]) {
+    for (const response of [new Response('oops'), new Response('x'.repeat(17000)), new Response('', { status: 503 })]) {
       request.mockResolvedValueOnce(response);
       expect(await readPresence(url, signal, request)).toEqual(unavailableBridge);
     }

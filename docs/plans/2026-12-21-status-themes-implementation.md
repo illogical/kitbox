@@ -1,6 +1,6 @@
 # KitBox Status · themes implementation plan
 
-**Status:** Planned 2026-12-21, after the owner reviewed the [status lab](2026-12-21-presence-dashboard.md). **S1 implemented 2026-12-21** (see [Status page](../../web/README.md#status-page) and the deviations under S1). Since Talk switched to [hot-reload dev mode](../../web/README.md#talk-hot-reload-dev-mode) the same day, the owner's Talk origin serves `/status` from the working tree with live Tier 0 presence; nobody has opened it on the iPad yet. Next is the [Hermes dashboard demo](2026-12-21-hermes-dashboard-demo.md), then S2 and S3, which are not started. The primary screens are the 13″ MacBook Air (1470×956) and the 11″ iPad Air M4 in landscape (1180×820); [reference screenshots](../screenshots/README.md) cover both. Source findings come from the Hermes `364f6582025` checkout and the current `web/` tree; nothing here was checked live. Each phase below is a separate coding session.
+**Status:** Planned 2026-12-21, after the owner reviewed the [status lab](2026-12-21-presence-dashboard.md). **S1 implemented 2026-12-21** (see [Status page](../../web/README.md#status-page) and the deviations under S1). Since Talk switched to [hot-reload dev mode](../../web/README.md#talk-hot-reload-dev-mode) the same day, the owner's Talk origin serves `/status` from the working tree with live Tier 0 presence; nobody has opened it on the iPad yet. Live data now comes from the [Hermes session feed](#hermes-session-feed-built-2026-12-21), which replaces S2. S3 (the plan allowance) is not started. The primary screens are the 13″ MacBook Air (1470×956) and the 11″ iPad Air M4 in landscape (1180×820); [reference screenshots](../screenshots/README.md) cover both. Source findings come from the Hermes `364f6582025` checkout and the current `web/` tree; nothing here was checked live. Each phase below is a separate coding session.
 
 ## Owner decisions (2026-12-21)
 
@@ -13,6 +13,8 @@
 - Kept from the [dashboard plan](2026-12-21-presence-dashboard.md): iPad Air 11″ landscape is the primary always-on display, other devices are fluid targets; the owner is the only viewer, so titles and helper goals may appear over the owner-authenticated path; Talk stays `/`.
 
 ## Feasibility: what the lab showed and where it comes from
+
+> **Superseded in part (2026-12-21).** This table predates the [Hermes session feed](#hermes-session-feed-built-2026-12-21). Steps with real labels, outcomes, today's turns, titles, sources and helpers now come from it for every chat, with no S2. "Needs you" still comes from presence, and the plan allowance still needs S3.
 
 Tiers as in the [dashboard plan](2026-12-21-presence-dashboard.md#what-data-exists): 0 is today's `/presence`, 1 is bridge fields the observer already sends, 2 is read-only Hermes gateway RPC on Talk's owner path, 3 is attaching to chats started elsewhere (unproven).
 
@@ -79,45 +81,15 @@ No server or bridge changes, no deploy. Release later needs `pnpm deploy:talk` a
 - No web manifest exists yet, so the `/status` shortcut is deferred to the PWA milestone.
 - 200% zoom is approximated as a 590×410 viewport at 2× scale; a real browser zoom is still unchecked.
 
-**After S1 (2026-12-21, source only): live data beyond presence.** The live page was nearly empty with presence alone, so two things changed, both web-only and owner-only:
-- **Talk's own calls feed Status** through a server relay (`talk-status` to every `/events` socket), label-only, so every theme shows steps, outcome and the real finish time for a Talk call without any bridge change. Details in the [web README](../../web/README.md#status-page).
-- **Tier 0 has its own layout in every theme.** It shows what the page itself saw since it began watching: turns seen, busy time, longest stretch, last finish and length, most at once, an active-count chart (unwatched time hatched) and the seen stretches. These are not "today" figures (the page cannot see earlier) and are not persisted. A `localStorage` copy would let a reload keep them; not built.
-- `detail` now follows `hasOwner ? 2 : hasHistory ? 1 : 0`, not "has steps", because Talk steps alone no longer move a theme to its Tier 1 layout.
+**After S1 (2026-12-21): Tier 0 layouts.** Every theme has a presence-only layout for when the session feed is unavailable: what the page itself saw since it began watching (turns seen, busy time, longest stretch, last finish, most at once, an active-count chart and the seen stretches). These are not "today" figures and are not persisted. A label-only relay of Talk's own calls was built the same day and then removed: the owner pointed out that Status matters for chats they aren't watching, not for a Talk call, which the home page already shows.
 
 ### Before S2 · Hermes dashboard demo
 
 Kit runs simple, harmless scenarios in its normal chats (sandbox tools, sleeps, helpers, a clarify question, a handled error, a long run to stop), saved as a Hermes skill. The live observer reports them, so `/status` shows real activity with no bridge or profile change. See the [demo plan](2026-12-21-hermes-dashboard-demo.md). Rerun it after S2 to check steps, Needs you and outcomes.
 
-### S2 · Tier 1 bridge fields (needs approvals)
+### S2 · Tier 1 bridge fields (superseded, not planned)
 
-- In dev mode, web edits go live on save, and server edits restart Fastify, which ends any active call. Make server edits between calls. The bridge and Hermes keep their approval gates.
-
-**Built on the web side (2026-12-21, fixtures only, nothing live).** Strict schemas in [status.ts](../../web/packages/shared/src/status.ts) (`bridgeDetailSchema`: `turns`, `outcomes`), an optional `detail` on `bridgePresenceSchema` that falls back to absent if malformed (so bad detail never costs the presence feed), `projectDetail` in [presence.ts](../../web/apps/server/src/presence.ts) (only from usable presence; the read cap is 64 KB), [observed-runs.ts](../../web/apps/server/src/observed-runs.ts) (lanes to runs, steps, prompts to attention, outcomes to the day log, bounded at 300 turns with an Eastern-midnight reset) and the client mapping in [feeds.ts](../../web/apps/client/src/status/feeds.ts). Silent until `detail` first appears, so today's live bridge changes nothing. Tests use bridge-shaped fixtures, including hostile fields.
-
-**Proposed bridge change (not made; needs approval).** Presence stays as it is. `/presence` gains an optional `detail` object, built only through an allowlist:
-
-```text
-detail: {
-  turns:    [{ lane, age, tools: [{ n, category, age, took? }] (newest 12), counts: {category: n}, prompt?: { kind: approval|clarify, age } }]  (≤ 32)
-  outcomes: [{ lane, outcome: finished|failed|interrupted, ended, took?, counts }]                                                        (≤ 16)
-}
-```
-
-Ages are whole seconds, so no clock has to agree. `lane` is 8–16 hex characters from a **new per-boot random key** (a counter or random token per turn), never the reducer's HMAC ids, so it cannot be joined to a session or turn outside the bridge. Nothing carries a name, an argument, a result or text. Changes, in [profile-observer.mjs](../../profile-observer.mjs) and the `/presence` handler in [server.mjs](../../server.mjs):
-1. The reducer keeps only the currently open tool per id, and `tool_end` replaces its category with `null`. Keep a bounded per-turn log instead: `{n, category, started, ended?}` (at most 128 entries, matching the existing cap) next to the open-tool map, plus a per-turn category count. Preserve the existing caps and `coverage` handling, and keep `coverage` internal.
-2. `turn_end` currently drops the turn and remembers only that it ended. Record its outcome (`finished|failed|interrupted`, not `unknown`) in a short ring (at most 16, 5 minutes) for `outcomes`, separate from `notices`, so completion cues, 20 s expiry and the "never queue old success cues" rule are untouched.
-3. Prompts already carry a kind and open time; expose the kind and age on the owning turn only when the observer maps the prompt to a turn (otherwise leave it off; the headline already carries attention).
-4. A new `detail()` projection in the reducer, allowlisted field by field, added to the public `/presence` object. The panel and `publicProfilePresence` are unchanged.
-5. Tests in `profile-observer.test.mjs` and the server tests: no field outside the allowlist, bounds, lane never equals or derives from an HMAC id, nothing after `snapshotReady` replacement leaks old lanes, `detail` absent when presence is unusable. `TMPDIR=/tmp make test` (Node 26).
-
-**Without the bridge change the observer features alone give no steps**, and with `KITBOX_OBSERVER_FEATURES=tools,prompts` the observer emits only categories, which is what `detail` reports.
-
-**Approvals needed, in order:**
-1. A bridge change and release (the diff above), with an independent readback of `/presence`. It touches the USB-owning bridge process, so the standing hardware gates apply.
-2. Enable `KITBOX_OBSERVER_FEATURES=tools,prompts` on Kit's gateway, which restarts it. That can interrupt Kit's running turns.
-3. A live check: rerun the [demo](2026-12-21-hermes-dashboard-demo.md) and watch `/status`. Until then the web side is verified against fixtures only.
-
-**Talk's own calls need none of this.** The Talk server already receives `tool.*` frames for calls it started, so those show full labels now through the `talk-status` relay (built 2026-12-21; owner-only, label-only). See the [web README](../../web/README.md#status-page).
+The plan was to add allowlisted per-turn fields to the bridge's `/presence` and enable the observer's `tools,prompts` features, which needs a bridge release and a gateway restart, and would give only tool categories. The [session feed](#hermes-session-feed-built-2026-12-21) gives real labels, titles, sources, helpers and history with no bridge, observer or gateway change, so S2 is dropped. The web-side S2 code (bridge schemas, `projectDetail`, `observed-runs.ts`) was removed with it. If S2 is ever revived: the reducer in `profile-observer.mjs` erases a tool's category when it ends and keeps no turn outcome, so it would need a bounded per-turn tool log and an outcome ring, with lanes as a per-boot random token, never the HMAC ids.
 
 **Labels for chats Talk did not start (Hermes `a6a705983d7`, source only; nothing was called).**
 - There is no unattached, read-only subscription to tool labels. `tool.start` and `tool.complete` events (with `labels`) reach only attached subscribers (`FanoutTransport` in `gateway/session_events.py`), and `session.events.since` serves only an attached session.
@@ -125,6 +97,20 @@ Ages are whole seconds, so no clock has to agree. `lane` is 8–16 hex character
 - Per-generation progress (`SessionEvents.progress_for`) holds only a raw tool name and a time, no labels, and is reachable only through the hosted-room `_info` call or the API runs projection for API-created runs.
 - Attaching as a viewer (`session.resume`) would show labels, but the interactive ticket also grants submit, control, approve and respond, so it is read-only only by convention. On local sources it also refreshes or adopts the session, and attaching changes viewer state. That is Tier 3 and needs its own approval and design.
 - The observer plugin already runs in-process (`on_tool_start`, `post_tool_call`) and sees `tool_name`. A label-bearing variant would need an observer change and a strict allowlist. Labels such as "Read docs/TASKS.md" carry file paths, so only a fixed vocabulary (for example the category caption) should ever leave the gateway process. This is the more conservative route if the owner wants more than categories for other chats.
+
+### Hermes session feed (built 2026-12-21)
+
+The owner pointed out that `/status` only matters for chats they aren't watching: Discord and Hermes Web, not Talk. Hermes writes each tool call to its session database before running it, and each result afterwards, so a read-only reader in the Talk server can show every chat's steps live with no Hermes, observer, bridge or gateway change.
+- `~/.hermes/state.db` runs in WAL mode (schema version 35). The tables are `sessions` (source, title, model, token counts, started and ended times, `last_activity_at`) and `messages` (`role`, `tool_calls` with JSON arguments, `tool_name`, `tool_call_id`, `timestamp`). Helpers appear as `delegate_task` calls, with state in `async_delegations`.
+- **Live probe** (a Discord turn at 8:41 PM; timings and tool names only, no content read): every tool-call row appeared within 0.05–0.25 s of its timestamp, which is mostly the probe's 0.25 s poll. Each step's row lands when it starts, so a running step is visible: a `terminal` step showed as running for 10 s before its result arrived. The user message row landed 5.2 s after its timestamp, so the turn's start is known a few seconds late (presence already covers that). Queries took 0.1 ms (max 0.3), with no busy errors over 420 polls.
+- History works too: the 8:23 PM demo turns are all there, with per-step start and end times.
+- **Limits:** the schema isn't a public API, so the reader checks its columns and falls back to presence when they don't match. It never writes to the database and keeps each read short, so Hermes's WAL checkpoints aren't held up. Approval and clarify prompts aren't in these tables, so "Needs you" still comes from presence. Labels are built in Talk from the tool name and arguments, and arguments (paths, commands) stay on the owner-only path, never in presence or logs.
+- This replaces S2 as the way to get steps, and covers much of S3 (titles, source, model, helpers) without gateway RPC.
+
+**As built (2026-12-21, source and tests; served live through hot reload, not yet seen by the owner).** [hermes-sessions.ts](../../web/apps/server/src/hermes-sessions.ts) in the Talk server, read-only through Node's built-in `node:sqlite`, polling every 0.5 s while an owner socket is open. It sends `hermes-status` (runs, the last run and today's history) to owner sockets only. Details are in the [web README](../../web/README.md#status-page).
+- **Mapping:** a user row starts a turn; an assistant row with `tool_calls` starts one step per call, labelled from the tool name and a few arguments; the matching `tool` row ends it (failed if its JSON has `error` or a non-zero `exit_code`); a final assistant row ends the turn (`finish_reason = interrupted` → interrupted, `display_kind = failed_turn` → failed, else finished; `hidden` replies are skipped). Helper sessions (`parent_session_id`) are listed as helpers of the turn running when they started, by their titles. Sources: `discord`, `cron`, and `gui`/`webapp` as Hermes Web; Talk's own and desktop chats share `local`, so they show no source.
+- **Checked:** read-only against the real database, 22 of today's turns parsed (21 Discord, 1 cron, all titled) in 52 ms, with real labels and step times for the 8:42 PM demo turn. Unit tests use a stand-in database with the same columns and a secret marker in every content column, which never appears in a message. Browser tests cover every theme at both primary screens.
+- **Open:** the owner's live check while a Discord turn runs; Hermes Web's real source value (assumed `gui`); helper titles as Hermes sets them.
 
 ### S3 · owner-gated status channel (needs an approved read-only probe first)
 

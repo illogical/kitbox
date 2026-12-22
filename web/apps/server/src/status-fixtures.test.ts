@@ -31,13 +31,20 @@ describe('status fixtures', () => {
     expect(two.owner?.plan?.windows).toHaveLength(2);
   });
 
-  it('uses real step labels only for Talk calls', () => {
+  it('uses real step labels with the session feed (tier 2) and category captions below it', () => {
     const view = statusFixture('parallel', 40, 2, epoch);
-    const talk = view.runs!.find(run => run.source === 'talk')!;
-    expect(talk.steps[0]!.label).toBe('Read calendar');
-    for (const run of view.runs!.filter(item => item.source !== 'talk')) {
+    expect(view.runs!.find(run => run.source === 'talk')!.steps[0]!.label).toBe('Read calendar');
+    expect(view.runs!.some(run => run.source !== 'talk' && run.steps.some(step => !/^(Reading a file|Searching files|Using the web|Running a tool|Editing a file|Using a tool)$/.test(step.label)))).toBe(true);
+    for (const run of statusFixture('parallel', 40, 1, epoch).runs!) {
       for (const step of run.steps) expect(step.label).toMatch(/^(Reading a file|Searching files|Using the web|Running a tool|Editing a file|Using a tool)$/);
     }
+  });
+
+  it('plays the live feed’s shape with `live`: titles and helpers, no owner channel or context %', () => {
+    const view = statusFixture('parallel', 40, 2, epoch, { live: true });
+    expect(view.owner).toBeUndefined();
+    expect(view.runs!.every(run => run.usage === undefined)).toBe(true);
+    expect(view.runs!.some(run => run.title)).toBe(true);
   });
 
   it('shows the finish cue for under 20 s after the actual completion, then stands by', () => {

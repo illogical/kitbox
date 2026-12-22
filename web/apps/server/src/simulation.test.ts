@@ -22,30 +22,6 @@ describe('fixture server', () => {
     expect(response.headers['permissions-policy']).toBe('microphone=(), camera=()');
     expect(response.json()).toHaveLength(3);
   });
-  it('relays a call’s label-only run to every owner socket, including one that joins later', async () => {
-    app = await createSimulation({ origin, resultDelay: 100 });
-    const caller = await app.injectWS('/events', { headers });
-    const watcher = await app.injectWS('/events', { headers });
-    const calls: ServerMessage[] = [];
-    const watched: ServerMessage[] = [];
-    caller.on('message', raw => calls.push(JSON.parse(raw.toString())));
-    watcher.on('message', raw => watched.push(JSON.parse(raw.toString())));
-    caller.send(JSON.stringify({ type: 'start', callId: 'c', chatId: 'fixture-1', quota: false }));
-    await expect.poll(() => calls.some(m => m.type === 'phase' && m.phase === 'listening')).toBe(true);
-    caller.send(JSON.stringify({ type: 'delegate', callId: 'c', requestId: 'job' }));
-    await expect.poll(() => watched.some(m => m.type === 'talk-status' && m.run?.outcome === 'finished')).toBe(true);
-    const run = watched.filter(m => m.type === 'talk-status').at(-1)!.run!;
-    expect(run.source).toBe('talk');
-    expect(run.steps.length).toBeGreaterThan(0);
-    expect(Object.keys(run).sort()).not.toContain('title');
-    // No call text or request ids ride along.
-    expect(JSON.stringify(run)).not.toMatch(/job|fixture-1/);
-    const joined: ServerMessage[] = [];
-    // The run is sent as the socket opens, so listen from the start.
-    const late = await app.injectWS('/events', { headers }, { onInit: socket => { socket.on('message', raw => joined.push(JSON.parse(raw.toString()))); } });
-    await expect.poll(() => joined.some(m => m.type === 'talk-status' && m.run?.outcome === 'finished')).toBe(true);
-    caller.close(); watcher.close(); late.close();
-  });
   it('keeps only the most recent 100 inactive fixture chats', async () => {
     app = await createSimulation({ origin });
     for (let i = 0; i < 101; i++) {
@@ -96,6 +72,32 @@ describe('fixture server', () => {
 });
 
 describe('live presence preview', () => {
+  it('sends the Hermes session feed to owner sockets only, and refuses it without live presence', async () => {
+    const { fakeHermes, secret } = await import('./hermes-db.fixture.js');
+    const hermes = fakeHermes();
+    const now = Date.now();
+    hermes.session('d', 'discord', now - 4000, { title: 'Dashboard demo' });
+    hermes.user('d', now - 4000);
+    hermes.calls('d', now - 3000, [hermes.call('c', 'terminal', { command: 'sleep 10' })]);
+    await expect(createSimulation({ origin, hermesState: hermes.path })).rejects.toThrow(/live service/);
+    const owner = 'owner@example.test';
+    const liveOrigin = 'https://talk.example.ts.net';
+    const ownerHeaders = { host: 'talk.example.ts.net', origin: liveOrigin, 'tailscale-user-login': owner };
+    const socket = { remoteAddress: '127.0.0.1' } as Socket;
+    const working = { state: 'working', connection: 'all', tracking: 'limited', active: 1, source: 'hermes', feed: 'available' } as const;
+    app = await createSimulation({ origin: liveOrigin, backendHost: '127.0.0.1:17117', hermesState: hermes.path,
+      livePresence: { owner, read: async () => working } });
+    await app.ready();
+    await expect(app.injectWS('/events', { headers: { ...ownerHeaders, 'tailscale-user-login': 'other@example.test' }, socket })).rejects.toThrow();
+    const messages: ServerMessage[] = [];
+    const ws = await app.injectWS('/events', { headers: ownerHeaders, socket }, { onInit: client => { client.on('message', raw => messages.push(JSON.parse(raw.toString()))); } });
+    await expect.poll(() => messages.some(m => m.type === 'hermes-status' && m.runs.length === 1), { timeout: 3000 }).toBe(true);
+    const status = messages.find(m => m.type === 'hermes-status')!;
+    expect(status.type === 'hermes-status' && status.runs[0]).toMatchObject({ title: 'Dashboard demo', source: 'discord', steps: [{ label: 'Run sleep 10', status: 'running' }] });
+    expect(JSON.stringify(messages)).not.toContain(secret);
+    expect(JSON.stringify(messages.filter(m => m.type === 'presence'))).not.toMatch(/Dashboard demo|sleep/);
+    ws.close();
+  });
   it('gates HTTP and sockets by owner and sends shared presence independently of voice', async () => {
     const { projectPresence } = await import('./presence.js');
     const real = projectPresence({

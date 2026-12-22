@@ -22,7 +22,10 @@ export const sourceName: Record<StatusSource, string> = { web: 'Hermes Web', dis
 // What each module needs. Absent means hidden.
 export const hasSteps = (view: StatusView) => view.runs !== undefined;
 export const hasHistory = (view: StatusView) => view.history !== undefined;
-export const hasOwner = (view: StatusView) => view.owner !== undefined;
+// Chats are known (titles, sources, helpers): from the Hermes session feed, or the owner channel.
+export const hasOwner = (view: StatusView) => view.owner !== undefined ||
+  [...(view.runs ?? []), ...(view.lastRun ? [view.lastRun] : [])].some(run => run.title !== undefined || run.source !== undefined) ||
+  (view.history ?? []).some(turn => turn.title !== undefined || turn.source !== undefined);
 
 export const activeRuns = (view: StatusView) => (view.runs ?? []).filter(run => run.endedAt === undefined);
 export const currentStep = (run: StatusRun) => [...run.steps].reverse().find(step => step.status === 'running');
@@ -247,5 +250,5 @@ export function liveView(tracker: PresenceTracker, now: number, feeds: StatusFee
     ...(tracker.activeSeenAt !== undefined ? { activeSeenAt: tracker.activeSeenAt } : {}),
     ...(tracker.finishedSince !== undefined && observed === 'finished' ? { cue: { endedAt: tracker.finishedSince } } : {}),
   };
-  return applyFeeds(base, feeds, tracker.finishedSince);
+  return applyFeeds(base, feeds);
 }

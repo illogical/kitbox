@@ -47,7 +47,7 @@ if ((bridge || owner) && (!bridge || !owner?.trim() || !httpsOrigin || lanPrevie
 const url = bridge ? bridgeUrl(bridge) : undefined;
 const localMeter = process.env.KITBOX_LOCAL_METER === '1';
 if (localMeter && !url) throw new Error('Local meter requires the owner-only HTTPS preview.');
-const livePresence = url && owner ? { owner, localMeter, read: (signal: AbortSignal, onDetail?: Parameters<typeof readPresence>[3]) => readPresence(url, signal, fetch, onDetail) } : undefined;
+const livePresence = url && owner ? { owner, localMeter, read: (signal: AbortSignal) => readPresence(url, signal) } : undefined;
 let liveVoice;
 if (live) {
   if (!livePresence || !httpsOrigin || !served || lanPreview) throw new Error('Live voice requires the owner-only HTTPS service.');
@@ -60,7 +60,10 @@ if (live) {
     token: await readDeploymentToken(process.env.KITBOX_HERMES_TOKEN_FILE ?? ''),
   });
 }
-const app = await createSimulation({ origin, backendHost: `${host}:${port}`, assets, livePresence, liveVoice });
+// The Status page's session feed reads Kit's Hermes session database, read-only, beside live presence.
+const hermesHome = livePresence && process.env.KITBOX_HERMES_PROFILE_HOME ? await realpath(process.env.KITBOX_HERMES_PROFILE_HOME) : undefined;
+const hermesState = hermesHome && process.env.KITBOX_HERMES_SESSION_FEED !== '0' ? `${hermesHome}/state.db` : undefined;
+const app = await createSimulation({ origin, backendHost: `${host}:${port}`, assets, livePresence, liveVoice, hermesState });
 await app.listen({ host, port });
 console.log(`KitBox Web ${liveVoice ? "LIVE VOICE" : livePresence ? "LIVE PRESENCE / VOICE SIMULATION" : "SIMULATION"} · ${origin}`);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

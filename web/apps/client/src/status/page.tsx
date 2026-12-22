@@ -30,10 +30,10 @@ function useFixture(search: string, simulated: boolean): StatusView | undefined 
   const params = new URLSearchParams(search);
   const scenario = statusScenarioSchema.safeParse(params.get('scenario'));
   const tier = statusFixtureTierSchema.safeParse(params.get('tier') ?? 2);
-  const talk = params.get('talk') === '1' ? '1' : '';
+  const live = params.get('live') === '1' ? '1' : '';
   const at = params.get('at');
   const fixed = at !== null && /^\d{1,4}(\.\d)?$/.test(at) ? Number(at) : undefined;
-  const key = scenario.success && simulated ? `${scenario.data}:${tier.success ? tier.data : 2}:${fixed ?? ''}:${talk}` : undefined;
+  const key = scenario.success && simulated ? `${scenario.data}:${tier.success ? tier.data : 2}:${fixed ?? ''}:${live}` : undefined;
   const [view, setView] = useState<{ key: string; view: StatusView }>();
   useEffect(() => {
     if (!key) return;
@@ -43,7 +43,7 @@ function useFixture(search: string, simulated: boolean): StatusView | undefined 
     async function load() {
       const seconds = fixed ?? (performance.now() - started) / 1000;
       try {
-        const response = await fetch(`/api/status/fixture?scenario=${name}&tier=${level}&at=${seconds.toFixed(1)}${talk ? '&talk=1' : ''}`, { cache: 'no-store', signal: abort.signal });
+        const response = await fetch(`/api/status/fixture?scenario=${name}&tier=${level}&at=${seconds.toFixed(1)}${live ? '&live=1' : ''}`, { cache: 'no-store', signal: abort.signal });
         if (!response.ok) return;
         const parsed = statusViewSchema.safeParse(await response.json());
         if (parsed.success && !abort.signal.aborted) setView({ key: key!, view: parsed.data });
@@ -52,7 +52,7 @@ function useFixture(search: string, simulated: boolean): StatusView | undefined 
     void load();
     const timer = fixed === undefined ? setInterval(load, 1000) : undefined;
     return () => { abort.abort(); clearInterval(timer); };
-  }, [key, fixed, talk]);
+  }, [key, fixed, live]);
   return key && view?.key === key ? view.view : undefined;
 }
 

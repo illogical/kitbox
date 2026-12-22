@@ -1,6 +1,6 @@
 # KitBox Status · Hermes dashboard demo
 
-**Status:** Planned 2026-12-21, revised twice the same day. Kit (Hermes, on its normal ChatGPT model) performs real, harmless activity in its usual chats, so the live observer reports it to `/status`. There's no separate profile, fake model or bridge change. It uses some tokens; the prompt keeps replies short. The prompt below hasn't been sent yet. It comes between S1 and S2 in the [themes implementation plan](2026-12-21-status-themes-implementation.md#phases).
+**Status:** Planned 2026-12-21, revised twice the same day. Kit (Hermes, on its normal ChatGPT model) performs real, harmless activity in its usual chats, so the live observer reports it to `/status`. There's no separate profile, fake model or bridge change. It uses some tokens; the prompt keeps replies short. The owner sent it and ran the `steps` scenario from Discord on 2026-12-21; with presence alone `/status` showed little, which led to the session feed.
 
 ## What it does
 
@@ -15,11 +15,11 @@ Kit saves the scenarios as a Hermes skill, so a later run is just "run the dashb
 
 **What appears where**
 
-| Shown | When |
+| Shown | Source |
 |---|---|
-| Working, active turn count, timers, the 20 s finish cue, stale or lost feed | Now: the live observer runs in turn-only mode (Tier 0) |
-| Tool steps by category, Needs you, failed or interrupted outcomes, Tools today | After S2 and the approved switch to the observer's `tools,prompts` features |
-| Chat titles, helper goals, Codex allowance | After S3 |
+| Working, active turn count, Needs you, the 20 s finish cue, stale or lost feed | Presence (the live observer) |
+| Every step with its label and duration, failed steps, outcomes, chat titles and sources, helpers, today's turns | The [Hermes session feed](2026-12-21-status-themes-implementation.md#hermes-session-feed-built-2026-12-21) (Talk reads Hermes's session database read-only; built 2026-12-21) |
+| Codex 5-hour and weekly allowance | S3, not started |
 
 The same scenarios work through every stage, so each phase can be checked by rerunning them. Kit's activity also shows on the KitBox panel and in Raycast, as normal activity.
 
@@ -54,7 +54,7 @@ After each run, one line: the scenario, the number of tool calls, the number of 
 
 1. Send the prompt once. Kit creates the sandbox and the skill and lists the scenarios.
 2. With `/status` open on the MacBook Air and the iPad, run `tour`, then `helpers`, then two scenarios in parallel from two chats, then `long` with a stop.
-3. Note what each theme shows. Today expect Working, the active count, timers and the finish cue. After S2, rerun the same scenarios for steps, Needs you and outcomes.
+3. Note what each theme shows: steps with labels as they run, the chat's title and source, helpers, outcomes and today's turns, plus Needs you from presence.
 4. Record what you observed in the [themes plan](2026-12-21-status-themes-implementation.md), separately from fixture results.
 
 A fully offline alternative remains possible later: a script that drives the observer plugin's hooks with no Hermes at all, extending [profile_simulator.py](../../integrations/hermes/profile_simulator.py). It isn't planned now.

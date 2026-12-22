@@ -33,10 +33,11 @@ test('reference screenshots at the owner’s primary screens', async ({ page, br
         await page.screenshot({ path: `${root}${name}/${theme}-${scenario}.jpg`, type: 'jpeg', quality: 90 });
       }
     }
-    // What live /status shows today: presence only (Tier 0), and the same with a Talk call's steps.
+    // What live /status shows: presence alone (Tier 0, if the session feed is unavailable), and with
+    // the Hermes session feed (steps, titles and helpers for every chat; no plan allowance yet).
     for (const theme of themes) {
-      for (const [suffix, extra] of [['live-presence', ''], ['live-talk', '&talk=1']] as const) {
-        await page.goto(`/status?theme=${theme}&scenario=parallel&at=30&tier=0${extra}`);
+      for (const [suffix, query] of [['live-presence', 'tier=0'], ['live-feed', 'tier=2&live=1']] as const) {
+        await page.goto(`/status?theme=${theme}&scenario=parallel&at=30&${query}`);
         await expect(page.locator('.status-body .theme')).toBeVisible();
         await page.waitForTimeout(300);
         await page.screenshot({ path: `${root}${name}/${theme}-${suffix}.jpg`, type: 'jpeg', quality: 90 });

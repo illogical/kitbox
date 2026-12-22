@@ -8,7 +8,7 @@ import { Mic, PanelBottomClose, PanelBottomOpen, PanelRightClose, PanelRightOpen
 import { AppHeader } from './components/app-header';
 import { SettingsContent } from './components/settings-panel';
 import { initialTracker, trackPresence } from './status/model';
-import { dropLive, emptyFeeds, receiveObserved, receiveTalk } from './status/feeds';
+import { dropLive, emptyFeeds, receiveHermes } from './status/feeds';
 import type { StatusFeeds } from './status/feeds';
 import { PresenceWave } from './presence-wave';
 import { activityLabel, chatSchema, displayState, freshnessMs, isObserved, linkDetail, observedLabel, serverMessageSchema, unavailablePresence } from '@kitbox/shared';
@@ -112,12 +112,9 @@ function useControl() {
           } else if (parsed.data.type === 'presence') {
             receivePresence(parsed.data.presence);
             setConnected(true);
-          } else if (parsed.data.type === 'talk-status') {
+          } else if (parsed.data.type === 'hermes-status') {
             const message = parsed.data;
-            setFeeds(previous => receiveTalk(previous, message, Date.now()));
-          } else if (parsed.data.type === 'observed-status') {
-            const message = parsed.data;
-            setFeeds(previous => receiveObserved(previous, message, Date.now()));
+            setFeeds(previous => receiveHermes(previous, message, Date.now()));
           }
           else controller.receive(parsed.data);
         } catch { ws.close(); }

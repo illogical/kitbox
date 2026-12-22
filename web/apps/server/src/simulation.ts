@@ -7,12 +7,11 @@ import {
 } from '@kitbox/shared';
 import { ConversationBusyError, ConversationCursorError, ConversationExpiredError, createConversationHandles, listConversations, readConversation } from './conversations.js';
 import { createLiveCalls } from './live.js';
-import { createTalkRuns } from './talk-run.js';
-import { createObservedRuns } from './observed-runs.js';
+import { createSessionFeed } from './hermes-sessions.js';
 import { statusFixture } from './status-fixtures.js';
 import type { HermesVoice } from './hermes.js';
 import { pollPresence, unavailableBridge } from './presence.js';
-import type { BridgeDetail, Chat, ClientMessage, ConversationRow, HistoryMessage, Presence, ServerMessage } from '@kitbox/shared';
+import type { Chat, ClientMessage, ConversationRow, HistoryMessage, Presence, ServerMessage } from '@kitbox/shared';
 
 interface Options {
   origin: string;
@@ -20,7 +19,9 @@ interface Options {
   assets?: string;
   resultDelay?: number;
   liveVoice?: HermesVoice;
-  livePresence?: { read: (signal: AbortSignal, onDetail?: (detail: BridgeDetail | undefined) => void) => Promise<Presence>; owner: string; localMeter?: boolean };
+  livePresence?: { read: (signal: AbortSignal) => Promise<Presence>; owner: string; localMeter?: boolean };
+  // Kit's Hermes session database, read-only, for the Status page (owner-only, with live presence).
+  hermesState?: string;
 }
 interface Call {
   socket: WebSocket;
@@ -30,7 +31,8 @@ interface Call {
 }
 
 // Fixture chats are in memory; live calls are delegated to the scoped Hermes adapter.
-export async function createSimulation({ origin, backendHost, assets, resultDelay = 1200, livePresence, liveVoice }: Options) {
+export async function createSimulation({ origin, backendHost, assets, resultDelay = 1200, livePresence, liveVoice, hermesState }: Options) {
+  if (hermesState && !livePresence) throw new Error('The Hermes session feed requires the owner-only live service.');
   if (livePresence && (!livePresence.owner.trim() || new URL(origin).protocol !== 'https:' ||
       !backendHost?.startsWith('127.0.0.1:'))) throw new Error('Live presence requires a private HTTPS owner and loopback backend.');
   if (liveVoice && !livePresence) throw new Error('Live voice requires the owner-only HTTPS service.');
@@ -86,11 +88,10 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     if (socket.bufferedAmount > (liveVoice ? 512 * 1024 : 16 * 1024)) return socket.terminate();
     socket.send(JSON.stringify(serverMessageSchema.parse(message)));
   }
-  // The Status page's view of Talk's own calls: relayed to every owner socket (see talk-run.ts).
-  const talk = createTalkRuns(message => { for (const socket of sockets) send(socket, message); });
-  // S2: what the bridge's per-turn detail adds. Silent until the bridge sends any.
-  const observed = createObservedRuns(message => { for (const socket of sockets) send(socket, message); });
-  const live = liveVoice ? createLiveCalls(liveVoice, send, event => console.info(JSON.stringify(event)), handles, talk) : undefined;
+  const live = liveVoice ? createLiveCalls(liveVoice, send, event => console.info(JSON.stringify(event)), handles) : undefined;
+  // What every Hermes chat is doing, for the Status page. Every socket here is the owner's (see the
+  // identity check below). It polls only while one is open.
+  let sessionFeed: ReturnType<typeof createSessionFeed> | undefined;
   function publishPresence() {
     for (const socket of sockets) send(socket, { type: 'presence', presence: presence() });
   }
@@ -136,17 +137,7 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     if (jobs.has(call.chatId) || call.requests.size >= 100) return error('busy');
     call.requests.add(message.requestId);
     send(socket, { type: 'phase', callId: call.id, phase: 'thinking' });
-    // Two synthetic steps, so the Status page can be checked against a fixture call.
-    const run = talk.begin();
-    const steps = [{ key: 'fixture-1', label: 'Read the fixture file', category: 'file' as const, from: .1, to: .45 },
-      { key: 'fixture-2', label: 'Run the fixture check', category: 'run' as const, from: .45, to: .9 }];
-    const stepTimers = steps.flatMap(step => [
-      setTimeout(() => talk.step(run, { key: step.key, kind: 'tool', label: step.label, category: step.category }, 'start'), resultDelay * step.from),
-      setTimeout(() => talk.step(run, { key: step.key, kind: 'tool', label: step.label, category: step.category }, 'end'), resultDelay * step.to),
-    ]);
     const timer = setTimeout(() => {
-      stepTimers.forEach(clearTimeout);
-      talk.settle(run, 'finished');
       jobs.delete(call.chatId);
       completed = true;
       const chat = chats.find(item => item.id === call.chatId);
@@ -234,21 +225,19 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   app.get('/api/presence', async () => presence());
   // Status page fixtures, in pure simulation only: never beside live presence or voice.
   if (!livePresence && !liveVoice) {
-    app.get<{ Querystring: { scenario?: unknown; tier?: unknown; at?: unknown; talk?: unknown } }>('/api/status/fixture', async (request, reply) => {
+    app.get<{ Querystring: { scenario?: unknown; tier?: unknown; at?: unknown; live?: unknown } }>('/api/status/fixture', async (request, reply) => {
       const scenario = statusScenarioSchema.safeParse(request.query.scenario);
       const tier = statusFixtureTierSchema.safeParse(request.query.tier ?? 2);
       const at = typeof request.query.at === 'string' && /^\d{1,5}(\.\d{1,3})?$/.test(request.query.at) ? Number(request.query.at) : 0;
       if (!scenario.success || !tier.success) return reply.code(400).send({ error: 'Invalid fixture' });
-      return statusFixture(scenario.data, at, tier.data as 0 | 1 | 2, undefined, { talk: request.query.talk === '1' });
+      return statusFixture(scenario.data, at, tier.data as 0 | 1 | 2, undefined, { live: request.query.live === '1' });
     });
   }
   app.get('/events', { websocket: true }, socket => {
     if (sockets.size >= 16) return socket.close(1013);
     sockets.add(socket);
-    const lastTalk = talk.message();
-    if (lastTalk.run) send(socket, lastTalk);
-    const lastObserved = observed.message();
-    if (lastObserved) send(socket, lastObserved);
+    const lastStatus = sessionFeed?.message();
+    if (lastStatus) send(socket, lastStatus);
     if (live) send(socket, { type: 'live-mode', enabled: true });
     else if (meter) send(socket, { type: 'meter', enabled: true });
     let alive = true;
@@ -289,10 +278,16 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   let stopPresence: (() => void) | undefined;
   app.addHook('onReady', async () => {
     if (livePresence) {
-      stopPresence = pollPresence(signal => livePresence.read(signal, detail => observed.ingest(detail)), snapshot => {
+      stopPresence = pollPresence(livePresence.read, snapshot => {
         realPresence = snapshot;
         publishPresence();
       });
+      if (hermesState) {
+        sessionFeed = createSessionFeed({
+          path: hermesState, presence, watching: () => sockets.size > 0, log: text => console.warn(text),
+          publish: message => { for (const socket of sockets) send(socket, message); },
+        });
+      }
     } else {
       const interval = setInterval(publishPresence, 1000);
       stopPresence = () => clearInterval(interval);
@@ -300,7 +295,7 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   });
   app.addHook('preClose', async () => {
     stopPresence?.();
-    talk.stop();
+    sessionFeed?.stop();
     for (const socket of sockets) socket.terminate();
     for (const timer of jobs.values()) clearTimeout(timer);
     jobs.clear();
