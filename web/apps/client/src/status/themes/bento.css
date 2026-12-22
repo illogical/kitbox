@@ -31,27 +31,31 @@
       "state state state state state state state state clock clock clock clock"
       "steps steps steps steps steps steps steps steps focus focus focus focus";
   }
+  /* With steps: the step list takes the left half from under the state tile to the bottom; the right
+     half stacks chats, the plan, tools and today at the size they need. */
   &[data-detail="1"] {
-    grid-template-rows: minmax(0, 1.2fr) minmax(0, 1.9fr) auto;
+    grid-template-rows: minmax(160px, .3fr) minmax(0, 1fr) auto;
     grid-template-areas:
       "state state state state state state clock clock clock focus focus focus"
-      "steps steps steps steps steps steps m3 m3 m3 cats cats cats"
-      "today today today today today today today today today today today today";
+      "steps steps steps steps steps steps cats cats cats cats cats cats"
+      "steps steps steps steps steps steps today today today today today today";
   }
   &[data-detail="2"] {
-    grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .9fr) auto;
+    grid-template-rows: minmax(160px, .3fr) minmax(0, 1fr) auto auto;
     grid-template-areas:
       "state state state state state state clock clock clock focus focus focus"
-      "steps steps steps steps chats chats chats chats chats help help help"
-      "steps steps steps steps m3 m3 m3 cats cats cats cats cats"
-      "today today today today today today today today today today today today";
+      "steps steps steps steps steps steps chats chats chats chats chats chats"
+      "steps steps steps steps steps steps cats cats cats cats cats cats"
+      "steps steps steps steps steps steps today today today today today today";
   }
   &[data-detail="2"][data-plan] {
+    grid-template-rows: minmax(160px, .3fr) minmax(0, 1fr) auto auto auto;
     grid-template-areas:
       "state state state state state state clock clock clock focus focus focus"
-      "steps steps steps steps chats chats chats chats chats help help help"
-      "steps steps steps steps m1 m1 m2 m2 m3 m3 cats cats"
-      "today today today today today today today today today today today today";
+      "steps steps steps steps steps steps chats chats chats chats chats chats"
+      "steps steps steps steps steps steps m1 m1 m1 m2 m2 m2"
+      "steps steps steps steps steps steps cats cats cats cats cats cats"
+      "steps steps steps steps steps steps today today today today today today";
   }
 
   & .tile { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; padding: 14px 16px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
@@ -73,22 +77,57 @@
   & .t-focus[data-tone="live"] .big { color: var(--blue); }
   & .t-focus[data-tone="attention"] { border-color: color-mix(in srgb, var(--gold) 55%, transparent); background: color-mix(in srgb, var(--gold) 8%, var(--panel)); animation: st-glow 2s ease-in-out infinite; }
   & .t-focus[data-tone="attention"] .big, & .t-focus[data-tone="attention"] .eyebrow { color: var(--gold); }
-  & .t-steps { grid-area: steps; } & .t-steps ol { overflow: auto; flex: 1; min-height: 0; scrollbar-width: none; }
-  & .t-chats { grid-area: chats; } & .t-helpers { grid-area: help; } & .m1 { grid-area: m1; } & .m2 { grid-area: m2; } & .m3 { grid-area: m3; }
+  & .t-steps { grid-area: steps; }
+  & .b-runs { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  /* Each open chat shares the height and keeps its newest steps in view; older ones clip at the top. */
+  & .b-run { display: flex; flex-direction: column; min-height: 0; flex: none; }
+  & .b-run[data-open] { flex: 1 1 0; min-height: 96px; }
+  & .b-run[data-ended]:not([data-open]) { opacity: .55; }
+  & .b-run[data-resting] { opacity: .65; }
+  & .b-run + .b-run { padding-top: 10px; border-top: 1px solid var(--line); }
+  & .b-run-head { display: grid; grid-template-columns: 16px auto minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 4px 6px; font-size: .95rem; font-weight: 600; }
+  & .b-run-head:has(.chip:empty), & .b-run-head:not(:has(.chip)) { grid-template-columns: 16px minmax(0, 1fr) auto; }
+  & .b-run:not([data-open]) .b-run-head { padding-bottom: 0; font-size: .86rem; }
+  & .b-run-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .b-run-meta { font: .74rem var(--mono); color: var(--dim); white-space: nowrap; }
+  & .b-run-meta em { font-style: normal; color: var(--soft); }
+  & .b-run ol { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+  & .b-run ol[data-full] { justify-content: flex-end; mask-image: linear-gradient(transparent, black 28px); }
+  & .b-step { flex: none; display: grid; grid-template-columns: 16px 16px minmax(0, 1fr) 84px; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 8px;
+    border-left: 2px solid transparent; font: .82rem/1.35 var(--mono); color: var(--dim); }
+  & .b-label { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  & .b-label em { font-style: normal; color: var(--green, var(--mint)); }
+  & .b-step[data-status="done"] .b-label { color: var(--soft); }
+  & .b-step[data-status="running"] { color: var(--text); font-weight: 600; border-left-color: var(--blue); background: linear-gradient(90deg, #76cfff1c, transparent 85%); }
+  & .b-step[data-status="running"] .b-label { color: var(--text); }
+  & .b-step[data-status="failed"], & .b-step[data-status="failed"] .b-label { color: #ffc2b8; }
+  & .b-step[data-status="attention"] { color: var(--gold); border-left-color: var(--gold); background: color-mix(in srgb, var(--gold) 8%, transparent); }
+  & .b-step[data-status="attention"] .b-label { color: var(--gold); font-weight: 600; }
+  & .b-wait { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 4px; background: var(--gold); color: #2a1d00; font-size: .7rem; font-weight: 800; }
+  /* Durations: right-aligned, with a faint bar scaled to the chat's longest step so slow ones stand out. */
+  & .b-dur { position: relative; justify-self: stretch; text-align: right; padding: 0 2px 3px; font-size: .76rem; color: var(--dim); }
+  & .b-dur i { position: absolute; right: 0; bottom: 0; height: 2px; min-width: 2px; border-radius: 1px; background: color-mix(in srgb, var(--soft) 35%, transparent); }
+  & .b-step[data-status="running"] .b-dur { color: var(--blue); } & .b-step[data-status="running"] .b-dur i { background: var(--blue); }
+  & .b-step[data-status="failed"] .b-dur i { background: var(--coral); }
+  & .b-step[data-status="attention"] .b-dur { color: var(--gold); }
+  & .t-pace { margin-top: auto; padding-top: 8px; font: .74rem var(--mono); color: var(--dim); } & .t-pace b { color: var(--text); font-weight: 500; }
+  & .t-chats { grid-area: chats; } & .m1 { grid-area: m1; } & .m2 { grid-area: m2; } & .m3 { grid-area: m3; }
   & .t-cats { grid-area: cats; } & .t-today { grid-area: today; }
   & .t-facts { grid-area: facts; padding: 0; background: none; border: 0; overflow: visible; }
   & .t-facts .facts > div { background: var(--panel); border-radius: 18px; padding: 14px 16px; }
   & .t-chart { grid-area: chart; gap: 6px; }
   & .t-chart .eyebrow { justify-content: space-between; }
   & .t-chart-body { flex: 1; min-height: 0; }
-  & .t-steps ol[data-resting] { opacity: .6; }
-  & .t-chats ul, & .t-helpers ul { overflow: auto; min-height: 0; scrollbar-width: none; }
-  & .t-chats li, & .t-helpers li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
-  & .t-helpers li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  & .t-chats ul { overflow: auto; min-height: 0; scrollbar-width: none; }
+  & .t-chats li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
   & .t-chats li.past { color: var(--dim); } & .t-chats li.past .chat-title { font-weight: 500; }
-  & .t-chats .num, & .t-helpers .num { font: .72rem var(--mono); color: var(--dim); }
+  & .t-chats .num { font: .72rem var(--mono); color: var(--dim); }
   & .chat-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-  & .chat-step { grid-column: 3 / -1; display: flex; align-items: center; gap: 6px; min-width: 0; font: .76rem var(--mono); color: var(--soft); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  & .chat-step { grid-column: 3 / -1; display: flex; align-items: center; gap: 6px; min-width: 0; font: .76rem var(--mono); color: var(--soft); white-space: nowrap; }
+  & .chat-step span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  & .chat-step em { margin-left: auto; font-style: normal; color: var(--dim); }
+  & .t-chats .eyebrow .num { margin-left: auto; }
+  & .t-chats ul { flex: 1; mask-image: linear-gradient(black calc(100% - 24px), transparent); } & .t-chats li:not(.past) + li.past { margin-top: 6px; }
   & .t-metric { align-items: flex-start; gap: 4px; }
   & .t-metric > p { font: .7rem var(--mono); color: var(--dim); }
   & .t-metric .big { font-size: clamp(1.6rem, 2.6vw, 2.2rem); font-weight: 300; color: var(--text); }
@@ -124,20 +163,20 @@
     &[data-detail="0"][data-steps]:not([data-facts]) {
       grid-template-rows: 200px 120px 240px; grid-template-areas: "state state state state state state" "clock clock clock focus focus focus" "steps steps steps steps steps steps";
     }
+    /* Steps come straight after the state, at a fixed share of the screen; chats keep a short list. */
     &[data-detail="1"] {
-      grid-template-rows: 210px 150px 150px 130px auto;
-      grid-template-areas: "state state state state clock clock" "focus focus steps steps steps steps" "m3 m3 steps steps steps steps"
-        "cats cats cats cats cats cats" "today today today today today today";
+      grid-template-rows: 200px minmax(320px, 62svh) auto auto;
+      grid-template-areas: "state state state state clock clock" "steps steps steps steps steps steps" "focus focus cats cats cats cats" "today today today today today today";
     }
     &[data-detail="2"] {
-      grid-template-rows: 210px 150px 150px minmax(170px, auto) 130px auto;
-      grid-template-areas: "state state state state clock clock" "focus focus steps steps steps steps" "m3 m3 steps steps steps steps"
-        "chats chats chats help help help" "cats cats cats cats cats cats" "today today today today today today";
+      grid-template-rows: 200px minmax(320px, 62svh) 210px auto auto;
+      grid-template-areas: "state state state state clock clock" "steps steps steps steps steps steps" "focus focus chats chats chats chats"
+        "cats cats cats cats cats cats" "today today today today today today";
     }
     &[data-detail="2"][data-plan] {
-      grid-template-rows: 210px 150px 150px minmax(170px, auto) 160px auto;
-      grid-template-areas: "state state state state clock clock" "focus focus steps steps steps steps" "m1 m2 steps steps steps steps"
-        "chats chats chats help help help" "m3 cats cats cats cats cats" "today today today today today today";
+      grid-template-rows: 200px minmax(320px, 62svh) 210px 150px auto auto;
+      grid-template-areas: "state state state state clock clock" "steps steps steps steps steps steps" "focus focus chats chats chats chats"
+        "m1 m1 m1 m2 m2 m2" "cats cats cats cats cats cats" "today today today today today today";
     }
   }
 }
@@ -153,12 +192,15 @@
       grid-template-areas: "state state" "focus clock" "facts facts" "chart chart" "steps steps"; }
     &[data-detail="0"][data-steps]:not([data-facts]) { height: auto; min-height: 100%; grid-template-rows: 190px 140px minmax(200px, auto);
       grid-template-areas: "state state" "focus clock" "steps steps"; }
-    &[data-detail="1"] { grid-template-rows: 190px 140px minmax(220px, auto) 140px auto; grid-template-areas: "state state" "focus clock" "steps steps" "m3 cats" "today today"; }
-    &[data-detail="2"] { grid-template-rows: 190px 140px minmax(220px, auto) auto auto 140px auto;
-      grid-template-areas: "state state" "focus clock" "steps steps" "chats chats" "help help" "m3 cats" "today today"; }
-    &[data-detail="2"][data-plan] { grid-template-rows: 190px 140px minmax(220px, auto) auto auto 140px 140px auto;
-      grid-template-areas: "state state" "focus clock" "steps steps" "chats chats" "help help" "m1 m2" "m3 cats" "today today"; }
+    &[data-detail="1"] { grid-template-rows: 190px 140px minmax(300px, 60svh) auto auto; grid-template-areas: "state state" "focus clock" "steps steps" "cats cats" "today today"; }
+    &[data-detail="2"] { grid-template-rows: 190px 140px minmax(300px, 60svh) 220px auto auto;
+      grid-template-areas: "state state" "focus clock" "steps steps" "chats chats" "cats cats" "today today"; }
+    &[data-detail="2"][data-plan] { grid-template-rows: 190px 140px minmax(300px, 60svh) 220px 140px auto auto;
+      grid-template-areas: "state state" "focus clock" "steps steps" "chats chats" "m1 m2" "cats cats" "today today"; }
     &:not([data-detail="0"]) .t-clock .link-line { display: none; }
-    & .t-steps ol { max-height: 46svh; }
+    & .b-run-head, & .b-run-head:not(:has(.chip)) { grid-template-columns: 16px auto minmax(0, 1fr); }
+    & .b-run-meta { justify-self: end; } & .b-run-head:not(:has(.chip)) .b-run-meta { grid-column: 3; }
+    & .b-run-title { grid-row: 2; grid-column: 1 / -1; white-space: normal; }
+    & .b-step { grid-template-columns: 16px 16px minmax(0, 1fr) 52px; gap: 6px; }
   }
 }
