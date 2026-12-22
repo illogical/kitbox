@@ -5,13 +5,15 @@ declare global {
   interface Window { fixtureMediaRequests: { count: number }; wakeRequests: { taken: number; released: number } }
 }
 
-const themes = ['bento', 'observatory', 'flight-log', 'swimlanes'] as const;
-const themeNames = { bento: 'Bento', observatory: 'Observatory', 'flight-log': 'Flight log', swimlanes: 'Swimlanes' };
+const themes = ['bento', 'observatory', 'flight-log', 'swimlanes', 'workbench'] as const;
+const themeNames = { bento: 'Bento', observatory: 'Observatory', 'flight-log': 'Flight log', swimlanes: 'Swimlanes', workbench: 'Workbench' };
 // A representative moment of each scenario, at the richest tier the fixtures carry.
 const scenarios = { tour: 30, parallel: 36, attention: 20, failure: 30, interrupt: 25, stale: 20, quiet: 10 } as const;
-// The plan's size matrix. 590×410 at 2× stands in for an 1180×820 window at 200% zoom.
-const matrix = [[1180, 820], [1180, 750], [1376, 1032], [1728, 1000], [1000, 700], [820, 1180], [393, 852], [899, 900], [900, 900], [590, 410]] as const;
-const noPageScroll = new Set(['1180x820', '1180x750', '1376x1032', '1728x1000']);
+// The plan's size matrix. The owner's primary screens are the 13″ MacBook Air (1470×956 full screen,
+// about 1470×834 in a browser window) and the 11″ iPad Air M4 in landscape (1180×820 standalone,
+// 1180×750 in a Safari tab). 590×410 at 2× stands in for an 1180×820 window at 200% zoom.
+const matrix = [[1470, 956], [1470, 834], [1180, 820], [1180, 750], [1376, 1032], [1728, 1000], [1000, 700], [820, 1180], [393, 852], [899, 900], [900, 900], [590, 410]] as const;
+const noPageScroll = new Set(['1470x956', '1470x834', '1180x820', '1180x750', '1376x1032', '1728x1000']);
 const shots = process.env.STATUS_SHOTS;
 
 test.beforeEach(async ({ page }) => {
@@ -320,11 +322,11 @@ test('Talk downloads no theme, and Status loads only the theme it shows', async 
   page.on('request', request => { if (/\/status\//.test(new URL(request.url()).pathname)) modules.push(new URL(request.url()).pathname); });
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
-  expect(modules.filter(path => /themes\/(bento|observatory|flight-log|swimlanes)\.tsx/.test(path))).toEqual([]);
+  expect(modules.filter(path => /themes\/(bento|observatory|flight-log|swimlanes|workbench)\.tsx/.test(path))).toEqual([]);
   expect(modules.filter(path => path.endsWith('/status/page.tsx'))).toEqual([]);
   await page.goto('/status?theme=observatory');
   await expect(page.locator('.theme.obs')).toBeVisible();
-  const themesLoaded = modules.filter(path => /themes\/(bento|observatory|flight-log|swimlanes)\.tsx/.test(path)).map(path => path.split('/').at(-1));
+  const themesLoaded = modules.filter(path => /themes\/(bento|observatory|flight-log|swimlanes|workbench)\.tsx/.test(path)).map(path => path.split('/').at(-1));
   expect([...new Set(themesLoaded)]).toEqual(['observatory.tsx']);
 });
 

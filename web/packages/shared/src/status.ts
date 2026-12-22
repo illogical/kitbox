@@ -82,7 +82,7 @@ export const statusFixtureTierSchema = z.coerce.number().int().min(0).max(2);
 
 // Per-device client settings, kept in localStorage. Each field falls back on its own, so one
 // corrupt or unknown value never resets the others.
-export const statusThemeIds = ['bento', 'observatory', 'flight-log', 'swimlanes'] as const;
+export const statusThemeIds = ['bento', 'observatory', 'flight-log', 'swimlanes', 'workbench'] as const;
 export const statusThemeSchema = z.enum(statusThemeIds);
 export type StatusTheme = z.infer<typeof statusThemeSchema>;
 export const defaultClientSettings = { statusTheme: 'bento', keepAwake: true } as const satisfies { statusTheme: StatusTheme; keepAwake: boolean };

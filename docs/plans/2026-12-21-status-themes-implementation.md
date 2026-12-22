@@ -1,6 +1,6 @@
 # KitBox Status · themes implementation plan
 
-**Status:** Planned 2026-12-21, after the owner reviewed the [status lab](2026-12-21-presence-dashboard.md). **S1 implemented 2026-12-21** (source only, not released; see [Status page](../../web/README.md#status-page) and the deviations under S1). S2 and S3 are not started. Source findings come from the Hermes `364f6582025` checkout and the current `web/` tree; nothing here was checked live. Each phase below is a separate coding session.
+**Status:** Planned 2026-12-21, after the owner reviewed the [status lab](2026-12-21-presence-dashboard.md). **S1 implemented 2026-12-21** (see [Status page](../../web/README.md#status-page) and the deviations under S1). Since Talk switched to [hot-reload dev mode](../../web/README.md#talk-hot-reload-dev-mode) the same day, the owner's Talk origin serves `/status` from the working tree with live Tier 0 presence; nobody has opened it on the iPad yet. Next is the [Hermes dashboard demo](2026-12-21-hermes-dashboard-demo.md), then S2 and S3, which are not started. The primary screens are the 13″ MacBook Air (1470×956) and the 11″ iPad Air M4 in landscape (1180×820); [reference screenshots](../screenshots/README.md) cover both. Source findings come from the Hermes `364f6582025` checkout and the current `web/` tree; nothing here was checked live. Each phase below is a separate coding session.
 
 ## Owner decisions (2026-12-21)
 
@@ -79,7 +79,13 @@ No server or bridge changes, no deploy. Release later needs `pnpm deploy:talk` a
 - No web manifest exists yet, so the `/status` shortcut is deferred to the PWA milestone.
 - 200% zoom is approximated as a 590×410 viewport at 2× scale; a real browser zoom is still unchecked.
 
+### Before S2 · Hermes dashboard demo
+
+Kit runs simple, harmless scenarios in its normal chats (sandbox tools, sleeps, helpers, a clarify question, a handled error, a long run to stop), saved as a Hermes skill. The live observer reports them, so `/status` shows real activity with no bridge or profile change. See the [demo plan](2026-12-21-hermes-dashboard-demo.md). Rerun it after S2 to check steps, Needs you and outcomes.
+
 ### S2 · Tier 1 bridge fields (needs approvals)
+
+- In dev mode, web edits go live on save, and server edits restart Fastify, which ends any active call. Make server edits between calls. The bridge and Hermes keep their approval gates.
 
 - In `observer.mjs`, add optional fields to `/presence`: per active turn an opaque per-boot lane key (never the HMAC itself), age, category and status of the current tool, tool counts by category, open prompt kind and age, plus recent outcomes. Extend `bridgePresenceSchema`/`presenceSchema` strictly. Projection uses an allowlist; no identifiers, arguments or text. Host tests via `TMPDIR=/tmp make test` (Node 26).
 - Talk server: a bounded in-memory day log (turn start, end, outcome, category counts and per-step timings for the last turn only; at most 300 turns; reset at Eastern midnight). It can be persisted to a small state file outside Git if the owner wants the ribbon to survive restarts. Also `lastRun`.
@@ -87,6 +93,7 @@ No server or bridge changes, no deploy. Release later needs `pnpm deploy:talk` a
 
 ### S3 · owner-gated status channel (needs an approved read-only probe first)
 
+- Hermes moved from `364f6582025` to `a6a705983d7`. Recheck the RPC names and fields below in source before the probe.
 - **Probe (approved separately, like C0):** with Talk's existing gateway token, call `session.active_list`, `subagent.roster` and `model.options`. Record field names and whether Discord and cron sessions appear; record no values.
 - Talk server poller (5 s for chats and helpers; 60 s for `model.options` usage, which Hermes caches anyway). It only becomes active while an owner `/status` socket is open. Strict zod schemas with bounded lengths. Send an owner-only `status` WS message; never presence, never logs.
 - Fields: running chats (title, source, model, status, started), helpers (goal, status, started) and background count; Codex windows (label, % used, reset time) and plan name; context % for Talk calls only. Join bridge lanes to chats only when the match is unambiguous.

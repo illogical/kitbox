@@ -1,4 +1,4 @@
-// The Status page's view model: one StatusView, four themes. Every theme takes its headline, finish
+// The Status page's view model: one StatusView, five themes. Every theme takes its headline, finish
 // cue, staleness and day boundaries from these helpers, so they never disagree about Kit's state.
 // Richer tiers are optional fields; a module whose field is absent is hidden, never explained.
 import { activityLabel, displayState, easternTime, freshnessMs, hermesTimeZone, isObserved, linkDetail } from '@kitbox/shared';

@@ -60,5 +60,8 @@ Typecheck, the 150 Vitest tests and the deploy-script tests passed. A Playwright
 
 - [x] First review (2026-12-21): Orbit retired; the rest become themes; Bento default; Observatory without ambient mode; telemetry reduced to what Hermes provides (Codex plan windows, model, Pace; no speed, cache or tokens).
 - [x] **S1** (implemented 2026-12-21, not released) `/status` on Tier 0 data, client only, with the Talk | Status switch. During a call the switch is disabled with "End the call to open Status", because a route change would end the call. Add a Wake Lock toggle and fixture scenarios.
+- S1 is served live through Talk's hot-reload dev mode (Tier 0). The owner checks it on the MacBook Air and iPad; see the [reference screenshots](../screenshots/README.md).
+- [Hermes dashboard demo](2026-12-21-hermes-dashboard-demo.md): Kit runs simple, harmless scenarios, so the live dashboards show real activity.
 - **S2** Tier 1 bridge fields. **S3** Tier 2 owner channel and a bounded history of today's turns kept on the server.
+- Review notes for concepts 5–7 (2026-12-21 screenshots): Workbench breaks words in its narrow phone column; the lab's Swimlanes axis labels overlap on phones (fixed in `/status`, not the lab); Departures cuts off its remark badges and the Arrivals header on phones; with one active chat, Flight log, Swimlanes and Kitfax leave large empty areas on the iPad and MacBook.
 - Multiple agents: `/status/:agent?`; modules take an agent descriptor; the agent summary comes at page, tile and row densities.
