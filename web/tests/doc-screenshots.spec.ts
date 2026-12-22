@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const enabled = Boolean(process.env.DOC_SHOTS);
 const root = fileURLToPath(new URL('../../docs/screenshots/status/', import.meta.url));
 const screens = { 'macbook-air-13-1470x956': [1470, 956], 'ipad-air-11-1180x820': [1180, 820] } as const;
-const themes = ['bento', 'observatory', 'flight-log', 'swimlanes', 'workbench'] as const;
+const themes = ['bento', 'flight-log', 'swimlanes', 'workbench'] as const;
 // The same representative moments as status.spec.ts.
 const scenarios = { tour: 30, parallel: 36, attention: 20, failure: 30, quiet: 10 } as const;
 

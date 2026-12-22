@@ -431,14 +431,14 @@ test('the side panel and the Tools terminal open where they fit, follow the keyb
   const lines = page.getByRole('list', { name: 'Activity log' });
   await expect(lines).toContainText('Voice call started');
   await expect(lines).toContainText('Voice call ended');
-  await page.getByRole('button', { name: 'Clear' }).click();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect(lines).toHaveText('Kit’s tool calls from every chat appear here as they run.');
   await page.keyboard.press('Escape');
   await expect(page.locator('#side-panel')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Show Tools' })).toBeFocused();
 });
 
-test('call text is inert, bounded to the call and keeps End reachable', async ({ page }) => {
+test('call text is inert, bounded, kept after End and keeps End reachable', async ({ page }) => {
   await page.getByRole('button', { name: 'New conversation' }).click();
   await expect(page.locator('#phase')).toHaveText('Listening');
   await expect(page.getByRole('heading', { name: 'Conversation', exact: true })).toBeVisible();
@@ -460,10 +460,75 @@ test('call text is inert, bounded to the call and keeps End reachable', async ({
   }
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, location.href.includes('fixture')])).toEqual([0, 0, false]);
   await end.press('Enter');
-  await expect(log).toHaveCount(0);
+  // The ended call stays in place, with its rows, until the owner leaves it.
+  await expect(page.getByRole('heading', { name: /^Ended call · / })).toBeVisible();
+  await expect(log.getByRole('listitem')).toHaveCount(4);
+  await expect(page.getByRole('meter')).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Activity log' })).not.toContainText(/fixture tests|Fixture task completed/);
   await page.getByRole('button', { name: 'New conversation' }).click();
   await expect(log).toContainText('Nothing yet.');
+});
+
+test('the latest call is kept in this browser: pinned after a reload, replaced by the next call and cleared on request', async ({ page }) => {
+  const posts: string[] = [];
+  page.on('request', request => { if (request.method() !== 'GET' && !request.url().includes('/@')) posts.push(request.url()); });
+  async function fixtureCall() {
+    await page.getByRole('button', { name: 'New conversation' }).click();
+    await expect(page.locator('#phase')).toHaveText('Listening');
+    await page.getByRole('button', { name: 'Simulation' }).click();
+    await page.getByRole('button', { name: 'Delegate fixture task' }).click();
+    await expect(page.getByRole('region', { name: 'Conversation text' }).getByRole('listitem')).toHaveCount(4);
+    await page.getByRole('button', { name: 'End conversation' }).click();
+    await expect(page.getByRole('heading', { name: /^Ended call · / })).toBeVisible();
+  }
+  await fixtureCall();
+  const log = page.getByRole('region', { name: 'Conversation text' });
+  // Back leaves it for the list, where it is pinned above the Hermes chats.
+  await page.getByRole('button', { name: 'Back to conversations' }).click();
+  const pinned = page.getByRole('list', { name: 'Kept in this browser' }).getByRole('button');
+  await expect(pinned).toContainText('Last call');
+  await expect(pinned).toContainText('This browser');
+  await page.reload();
+  await expect(pinned).toContainText('Last call');
+  await pinned.click();
+  await expect(log.getByRole('listitem')).toHaveText([
+    /Which fixture tests failed\?/, /I’ll check with Kit\./, /Fixture task completed in the new chat\./, /Kit finished the fixture task\./,
+  ]);
+  // Kept only in IndexedDB, with no request identifier; nothing else stores it.
+  const stored = await page.evaluate(() => new Promise<string>((resolve, reject) => {
+    const open = indexedDB.open('kitbox-last-call');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const get = open.result.transaction('call').objectStore('call').get('latest');
+      get.onsuccess = () => { resolve(JSON.stringify(get.result)); open.result.close(); };
+    };
+  }));
+  expect(stored).toContain('Fixture task completed in the new chat.');
+  expect(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie])).toEqual([0, 0, '']);
+  expect(await (await page.request.get('/api/presence')).text()).not.toContain('fixture tests');
+  // The next call replaces it.
+  await page.getByRole('button', { name: 'Back to conversations' }).click();
+  await fixtureCall();
+  await page.reload();
+  await expect(pinned).toHaveCount(1);
+  await pinned.click();
+  await expect(log.getByRole('listitem')).toHaveCount(4);
+  // Clear removes it from the view and from this browser.
+  await page.getByRole('button', { name: 'Clear call' }).click();
+  await expect(page.getByRole('region', { name: 'Conversation list' })).toBeVisible();
+  await expect(pinned).toHaveCount(0);
+  // The delete is asynchronous; wait for it before reloading.
+  await expect.poll(() => page.evaluate(() => new Promise(resolve => {
+    const open = indexedDB.open('kitbox-last-call');
+    open.onsuccess = () => {
+      const get = open.result.transaction('call').objectStore('call').get('latest');
+      get.onsuccess = () => { resolve(get.result === undefined); open.result.close(); };
+    };
+  }))).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Conversation list' })).toBeVisible();
+  await expect(pinned).toHaveCount(0);
+  expect(posts.filter(url => !url.endsWith('/api/chats'))).toEqual([]);
 });
 
 const markers = /SYNTHETIC|Morning planning|fixture calendar/;
@@ -526,15 +591,21 @@ test('a prior chat opens for reading without a call, continues from the big butt
   expect(await (await page.request.get('/api/presence')).text()).not.toMatch(markers);
   await expect(page.getByRole('list', { name: 'Activity log' })).not.toContainText(markers);
 
-  // After End the chat stays open, read again from Hermes, with a way back to the list.
+  // After End the call's own view stays, earlier text included. Back shows the chat read again
+  // from Hermes, with a way back to the list.
   await page.getByRole('button', { name: 'End conversation' }).press('Enter');
+  await expect(page.getByRole('heading', { name: /^Ended call · / })).toBeVisible();
+  await expect(text.locator('li:not([data-earlier])')).toHaveCount(4);
+  await page.getByRole('button', { name: 'Back to conversations' }).click();
   await expect(text).toHaveCount(0);
   await expect(page.locator('.panel-title')).toHaveText('Conversations');
   await expect(reader).toContainText('SYNTHETIC-HISTORY-MARKER');
   await expect(resume).toBeEnabled();
   await expect(page.getByRole('list', { name: 'Activity log' })).not.toContainText(markers);
   await page.getByRole('button', { name: 'Back to conversations' }).last().click();
-  await expect(rows).toHaveCount(20);
+  // The ended call is now pinned above the 20 Hermes chats.
+  await expect(rows).toHaveCount(21);
+  await expect(rows.first()).toContainText('Last call');
   await page.getByRole('button', { name: 'New conversation' }).click();
   await expect(text).toContainText('Nothing yet.');
   await expect(text).not.toContainText('Earlier in this chat');
@@ -643,4 +714,73 @@ test('the list and continued call text fit the device matrix without covering En
     await clearOfPanel(page, page.locator('.headline'), `${label} Hermes state`);
     await clearOfPanel(page, page.locator('#phase'), `${label} voice state`);
   }
+});
+
+test('the handoff meter fills with live call talk, warns in words without a percentage and stays after End', async ({ page }) => {
+  await page.routeWebSocket('**/events', socket => {
+    socket.send(JSON.stringify({ type: 'live-mode', enabled: true }));
+    socket.send(JSON.stringify({ type: 'presence', presence: {
+      source: 'hermes', feed: 'available', state: 'quiet', connection: 'all', tracking: 'limited', active: 0,
+    } }));
+    const beat = setInterval(() => socket.send(JSON.stringify({ type: 'heartbeat' })), 2000);
+    socket.onClose(() => clearInterval(beat));
+    socket.onMessage(data => {
+      const command = JSON.parse(String(data));
+      if (command.type === 'live-start') socket.send(JSON.stringify({ type: 'live-answer', callId: command.callId, sdp: 'v=0\r\nfixture-answer\r\n', greeting: '' }));
+    });
+  });
+  await page.reload();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: async () => {
+      const context = new AudioContext();
+      const output = context.createMediaStreamDestination();
+      return output.stream;
+    } });
+    const channel = Object.assign(new EventTarget(), { readyState: 'open', bufferedAmount: 0, send() {}, close() {} });
+    Reflect.set(window, 'emit', (payload: object) => channel.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(payload) })));
+    Object.defineProperty(window, 'RTCPeerConnection', { configurable: true, value: function () {
+      return Object.assign(new EventTarget(), {
+        createDataChannel: () => channel, addTrack() {},
+        createOffer: async () => ({ type: 'offer', sdp: 'v=0\r\nfixture-offer\r\n' }), setLocalDescription: async () => {},
+        localDescription: { type: 'offer', sdp: 'v=0\r\nfixture-offer\r\n' }, iceGatheringState: 'complete',
+        setRemoteDescription: async () => {}, getReceivers: () => [], close() {},
+      });
+    } });
+  });
+  const talk = (count: number, from: number) => page.evaluate(({ count, from }) => {
+    const emit = Reflect.get(window, 'emit') as (payload: object) => void;
+    for (let index = from; index < from + count; index++) emit({ type: 'input_transcript.added', item: { text: ` word${index}` } });
+  }, { count, from });
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await page.evaluate(() => (Reflect.get(window, 'emit') as (payload: object) => void)({ type: 'session.started' }));
+  await expect(page.locator('#phase')).toHaveText('Listening');
+  const meter = page.getByRole('meter', { name: 'Handoff to Kit' });
+  const handoff = page.locator('.handoff');
+  await expect(meter).toHaveCount(0);
+  await talk(10, 0);
+  await expect(meter).toHaveAttribute('aria-valuetext', 'Room to spare');
+  await expect(handoff).toHaveAttribute('data-level', 'ok');
+  // No percentage is ever printed.
+  await expect(handoff).not.toContainText('%');
+  await talk(70, 10);
+  await expect(handoff).toHaveAttribute('data-level', 'filling');
+  await expect(handoff).toContainText('Getting full');
+  await expect(meter).toHaveAttribute('aria-valuetext', 'Getting full');
+  await talk(15, 80);
+  await expect(handoff).toHaveAttribute('data-level', 'full');
+  await expect(handoff).toContainText('Full — older talk is being dropped');
+  await expect(handoff).not.toContainText('%');
+  // The rolling window stays full rather than emptying.
+  await talk(20, 95);
+  await expect(meter).toHaveAttribute('aria-valuenow', '100');
+  const end = page.getByRole('button', { name: 'End conversation' });
+  for (const [width, height] of [[1440, 900], [844, 390], [390, 844], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(end).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await end.click();
+  await expect(page.getByRole('heading', { name: /^Ended call · / })).toBeVisible();
+  await expect(handoff).toHaveAttribute('data-level', 'full');
 });

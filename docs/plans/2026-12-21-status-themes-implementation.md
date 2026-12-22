@@ -4,6 +4,8 @@
 
 ## Owner decisions (2026-12-21)
 
+**Update 2026-12-22:** Observatory is retired (owner decision). Bento's step list covers it. Four themes remain, and a stored `observatory` setting falls back to Bento.
+
 - `/status` ships with **five themes**: **Bento** (default), **Observatory**, **Flight log**, **Swimlanes** and, added after the second review (2026-12-21), **Workbench**. Orbit, Departures and Kitfax are retired. They are full layouts on one shared data model, not skins. A theme suits a screen size or a change of pace.
 - Choosing a theme is the first **Settings** feature. The choice is remembered per device.
 - **Observatory never switches to an ambient view.** While idle it keeps the activity layout: the last turn's steps stay as dim, timestamped history, with chats, helpers and telemetry in place.

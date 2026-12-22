@@ -5,8 +5,8 @@ declare global {
   interface Window { fixtureMediaRequests: { count: number }; wakeRequests: { taken: number; released: number } }
 }
 
-const themes = ['bento', 'observatory', 'flight-log', 'swimlanes', 'workbench'] as const;
-const themeNames = { bento: 'Bento', observatory: 'Observatory', 'flight-log': 'Flight log', swimlanes: 'Swimlanes', workbench: 'Workbench' };
+const themes = ['bento', 'flight-log', 'swimlanes', 'workbench'] as const;
+const themeNames = { bento: 'Bento', 'flight-log': 'Flight log', swimlanes: 'Swimlanes', workbench: 'Workbench' };
 // A representative moment of each scenario, at the richest tier the fixtures carry.
 const scenarios = { tour: 30, parallel: 36, attention: 20, failure: 30, interrupt: 25, stale: 20, quiet: 10 } as const;
 // The plan's size matrix. The owner's primary screens are the 13″ MacBook Air (1470×956 full screen,
@@ -253,12 +253,12 @@ test('Settings choose a theme at once, keep it per device and let ?theme= overri
   await page.goto('/status');
   await expect(page.locator('.theme.flog')).toBeVisible();
   // Choosing the theme a link shows saves it and drops the override.
-  await page.goto('/status?theme=observatory');
+  await page.goto('/status?theme=workbench');
   await gear.click();
-  await panel.getByText('Observatory', { exact: true }).click();
+  await panel.getByText('Workbench', { exact: true }).click();
   await expect(page).toHaveURL(/\/status$/);
   await page.reload();
-  await expect(page.locator('.theme.obs')).toBeVisible();
+  await expect(page.locator('.theme.wb')).toBeVisible();
   // Corrupt storage falls back to Bento.
   await page.evaluate(() => localStorage.setItem('kitbox.settings.v1', '{"statusTheme":"orbit"'));
   await page.reload();
@@ -381,12 +381,12 @@ test('Talk downloads no theme, and Status loads only the theme it shows', async 
   page.on('request', request => { if (/\/status\//.test(new URL(request.url()).pathname)) modules.push(new URL(request.url()).pathname); });
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();
-  expect(modules.filter(path => /themes\/(bento|observatory|flight-log|swimlanes|workbench)\.tsx/.test(path))).toEqual([]);
+  expect(modules.filter(path => /themes\/(bento|flight-log|swimlanes|workbench)\.tsx/.test(path))).toEqual([]);
   expect(modules.filter(path => path.endsWith('/status/page.tsx'))).toEqual([]);
-  await page.goto('/status?theme=observatory');
-  await expect(page.locator('.theme.obs')).toBeVisible();
-  const themesLoaded = modules.filter(path => /themes\/(bento|observatory|flight-log|swimlanes|workbench)\.tsx/.test(path)).map(path => path.split('/').at(-1));
-  expect([...new Set(themesLoaded)]).toEqual(['observatory.tsx']);
+  await page.goto('/status?theme=swimlanes');
+  await expect(page.locator('.theme.lanes')).toBeVisible();
+  const themesLoaded = modules.filter(path => /themes\/(bento|flight-log|swimlanes|workbench)\.tsx/.test(path)).map(path => path.split('/').at(-1));
+  expect([...new Set(themesLoaded)]).toEqual(['swimlanes.tsx']);
 });
 
 test('reduced motion stops the Status animations', async ({ page }) => {

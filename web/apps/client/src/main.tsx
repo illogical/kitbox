@@ -19,6 +19,7 @@ import { profileView } from './profile-view';
 import { hermesStatus, voiceLabel } from './work-view';
 import type { WorkSummary } from './work-view';
 import { TranscriptLog } from './transcript';
+import { clearLastCall, loadLastCall, saveLastCall } from './last-call';
 import { ConversationLog } from './components/conversation-log';
 import { ConversationPicker } from './components/conversation-picker';
 import { TerminalPanel } from './components/terminal-panel';
@@ -59,6 +60,14 @@ function useControl() {
       return true;
     } catch { return false; }
   }, createChat, undefined, undefined, new TranscriptLog(conversationLog), workNotes), []);
+  // The latest call is kept in this browser only, and shown again after a reload.
+  useEffect(() => {
+    if (!conversationLog) return;
+    let disposed = false;
+    controller.transcript.onRetain = transcript => void saveLastCall(transcript);
+    void loadLastCall().then(transcript => { if (!disposed && transcript) controller.transcript.restore(transcript); });
+    return () => { disposed = true; controller.transcript.onRetain = undefined; };
+  }, [controller]);
   useEffect(() => {
     let disposed = false;
     // The feed goes to Status as a view and to the terminal as lines; a lost link settles nothing.
@@ -287,9 +296,13 @@ function Conversation({ control, status }: { control: Control; status: Presence 
   const [sheetTab, setSheetTab] = useState<'tools' | 'side'>(terminalOpen ? 'tools' : 'side');
   // Settings share the side panel. The gear shows them; the panel's own content returns when they close.
   const [showSettings, setShowSettings] = useState(false);
+  const lastCall = useStore(controller.transcript.store, transcript => transcript.ended);
+  // The ended call stays open in the panel until the owner goes back to the list.
+  const [viewingEnded, setViewingEnded] = useState(false);
   const [wasActive, setWasActive] = useState(active);
   if (wasActive !== active) {
     setWasActive(active);
+    setViewingEnded(!active && conversationLog);
     if (active) setShowSettings(false);
     // A call opens on its own text where the sheet holds both.
     if (active && conversationLog && sheet) setSheetTab('side');
@@ -359,7 +372,8 @@ function Conversation({ control, status }: { control: Control; status: Presence 
     setOpenChat(undefined);
   }
   useEffect(() => () => reading.current?.abort(), []);
-  // A continued chat is read again once its call ends, so what Hermes saved can be reviewed.
+  // A continued chat is read again once its call ends, so what Hermes saved can be reviewed behind
+  // the ended call's own richer view: Back from that view shows it.
   useEffect(() => {
     if (active || !openChat?.continued || openChat.status !== 'ready' || !openChat.view) return;
     if (sheet) setSheetTab('side');
@@ -383,7 +397,12 @@ function Conversation({ control, status }: { control: Control; status: Presence 
 
   const sideExpanded = sheet ? sheetShown && sheetTab === 'side' && !showSettings : sideOpen;
   const terminalExpanded = sheet ? sheetShown && sheetTab === 'tools' && !showSettings : terminalOpen;
-  const sideTab: Tab = active && conversationLog ? 'conversation' : 'conversations';
+  const showEnded = !active && viewingEnded && !!lastCall;
+  const sideTab: Tab = (active && conversationLog) || showEnded ? 'conversation' : 'conversations';
+  const endedActions = showEnded ? {
+    onBack: () => setViewingEnded(false),
+    onClear: () => { controller.transcript.clear(); void clearLastCall(); setViewingEnded(false); },
+  } : undefined;
   const tabs: Tab[] = showSettings ? ['settings'] : sheet ? ['tools', sideTab] : [sideTab];
   const tab: Tab = showSettings ? 'settings' : sheet && sheetTab === 'tools' ? 'tools' : sideTab;
 
@@ -439,10 +458,10 @@ function Conversation({ control, status }: { control: Control; status: Presence 
       }}>
       {tab => tab === 'settings' ? <SettingsContent page="talk" />
         : tab === 'tools' ? <TerminalPanel log={controller.activityLog} />
-        : tab === 'conversation' ? <ConversationLog log={controller.transcript} />
+        : tab === 'conversation' ? <ConversationLog log={controller.transcript} ended={endedActions} />
         : tab === 'conversations' ? (openChat
           ? <ConversationReader chat={openChat} onBack={closeChat} onRetry={() => readChat(openChat.row)} />
-          : <ConversationPicker onSelect={row => readChat(row)} />)
+          : <ConversationPicker onSelect={row => readChat(row)} lastCall={lastCall} onOpenLast={() => setViewingEnded(true)} />)
         : <ConversationLog log={controller.transcript} />}
     </SidePanel>}
     {!live && <dialog ref={settings} aria-labelledby="controls">

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commentaryFrames, taskIntent } from './live-voice';
+import { commentaryFrames, handoffContext, handoffFraction, handoffLimits, taskIntent } from './live-voice';
 
 describe('GPT-Live subscription protocol', () => {
   it('uses frameless bidi context appends with UTF-8-bounded speakable chunks', () => {
@@ -204,4 +204,29 @@ it('asks to continue a chat only with its opaque handle', async () => {
     await voice.start(new AbortController().signal, 'H'.repeat(22));
     expect(sent).toEqual([{ type: 'live-start', callId: 'call', sdp: 'v=0\r\n', progress: true, resume: 'H'.repeat(22) }]);
   } finally { voice.close(); vi.unstubAllGlobals(); }
+});
+
+describe('handoff window', () => {
+  const you = (text: string) => ({ speaker: 'user', text }) as const;
+  const kit = (text: string) => ({ speaker: 'assistant', text }) as const;
+
+  it('counts the labelled text that is sent as context, including labels and line breaks', () => {
+    const fragments = [you('Check the'), kit('Sure')];
+    const context = handoffContext(fragments);
+    expect(context).toBe('User: Check the\nVoice: Sure');
+    expect(handoffFraction(fragments)).toBeCloseTo(Math.max(context.length / handoffLimits.hermesChars, 2 / handoffLimits.fragments));
+    expect(handoffFraction([])).toBe(0);
+  });
+
+  it('fills on characters or fragments, whichever bites first, and clamps at full', () => {
+    expect(handoffFraction([you('x'.repeat(4494))])).toBeCloseTo(0.75);
+    expect(handoffFraction(Array.from({ length: 80 }, () => you('a')))).toBe(0.8);
+    expect(handoffFraction([you('x'.repeat(20000))])).toBe(1);
+    const many = Array.from({ length: 100 }, (_, index) => you(`fragment ${index}`));
+    expect(handoffFraction(many)).toBe(1);
+  });
+
+  it('keeps Talk’s own 12,000-unit cut on the context it sends', () => {
+    expect(handoffContext([you('x'.repeat(20000))])).toHaveLength(handoffLimits.talkChars);
+  });
 });

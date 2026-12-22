@@ -5,7 +5,7 @@ import type { TranscriptSink } from './transcript';
 
 type LiveMessage = Extract<ServerMessage, { type: 'live-answer' | 'live-result' | 'live-notice' | 'live-activity' }>;
 type CallMedia = { stream: MediaStream; context: AudioContext };
-type Fragment = { speaker: 'user' | 'assistant'; text: string };
+export type Fragment = { speaker: 'user' | 'assistant'; text: string };
 export type VoiceDiagnostic = 'connection' | 'input' | 'request' | 'output';
 
 // The subscription WebRTC session speaks Hermes' GPT-Live frameless_bidi dialect.
@@ -38,6 +38,23 @@ export function taskIntent(text: string): 'cancel' | 'steer' | 'end' | 'request'
 }
 
 export type ReplyCue = 'none' | 'generated' | 'no-audio';
+
+// What Hermes receives as a delegated turn's voice context: Talk keeps the newest fragments and
+// Hermes keeps the newest characters of the labelled text (gateway/session_surface.py,
+// _VOICE_CONTEXT_LIMIT, Hermes a6a705983d7). The cap is a temporary workaround; change it here.
+export const handoffLimits = { fragments: 100, hermesChars: 6000, talkChars: 12000 };
+
+const labelled = (fragment: Fragment) => `${fragment.speaker === 'user' ? 'User' : 'Voice'}: ${fragment.text}`;
+
+// How full the handoff window is (0–1): the length of the labelled text handoffContext joins, or
+// the fragment count, whichever is nearer its limit. Counts only; no text leaves here for it.
+export function handoffFraction(fragments: readonly Fragment[]) {
+  const chars = fragments.reduce((sum, fragment) => sum + labelled(fragment).length, Math.max(0, fragments.length - 1));
+  return Math.min(1, Math.max(chars / handoffLimits.hermesChars, fragments.length / handoffLimits.fragments));
+}
+
+// The labelled text sent as a delegated turn's context.
+export const handoffContext = (fragments: readonly Fragment[]) => fragments.map(labelled).join('\n').slice(-handoffLimits.talkChars);
 
 export class LiveVoiceSession {
   private readonly peer = new RTCPeerConnection();
@@ -81,7 +98,8 @@ export class LiveVoiceSession {
     private readonly notify: (text: string) => void,
     private readonly diagnostic: (field: VoiceDiagnostic, value: string) => void = () => {},
     private readonly onReplyCue: (cue: ReplyCue) => void = () => {},
-    private readonly log: TranscriptSink = silentSink) {
+    private readonly log: TranscriptSink = silentSink,
+    private readonly onWindow: (fraction: number) => void = () => {}) {
     this.peer.addEventListener('track', event => {
       if (this.closed) { event.track.stop(); return; }
       try {
@@ -231,7 +249,9 @@ export class LiveVoiceSession {
   }
   private append(speaker: Fragment['speaker'], text: string) {
     this.fragments.push({ speaker, text });
-    if (this.fragments.length > 100) this.fragments.shift();
+    if (this.fragments.length > handoffLimits.fragments) this.fragments.shift();
+    // A display failure must never reach the voice path.
+    try { this.onWindow(handoffFraction(this.fragments)); } catch { /* The meter goes without. */ }
   }
   private schedule() {
     clearTimeout(this.settle);
@@ -269,7 +289,7 @@ export class LiveVoiceSession {
     }
     this.unclaimed = undefined;
     this.activeId = requestId;
-    const context = this.fragments.map(fragment => `${fragment.speaker === 'user' ? 'User' : 'Voice'}: ${fragment.text}`).join('\n').slice(-12000);
+    const context = handoffContext(this.fragments);
     this.phase('thinking');
     this.report('request_sent');
     this.diagnostic('request', 'Sending request to Hermes.');

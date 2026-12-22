@@ -1,5 +1,6 @@
-// The text of the current call, for display only. It lives in memory, is erased when
-// the call ends and never feeds delegation context, presence, diagnostics or storage.
+// The text of the current call, for display only. It never feeds delegation context, presence or
+// diagnostics. After End it stays on screen, and the latest call alone may be kept in this
+// browser (last-call.ts) until the next call replaces it, the owner clears it or it expires.
 import { createStore } from 'zustand/vanilla';
 import { activityLabelMax, activityStepLimit } from '@kitbox/shared';
 import type { HistoryMessage } from '@kitbox/shared';
@@ -22,7 +23,12 @@ export interface Row {
   work?: Work;
 }
 // earlier: recent text of a continued Hermes chat, read on demand and shown before this call's rows.
-export interface Transcript { rows: Row[]; trimmed: boolean; nextKey: number; earlier: HistoryMessage[] }
+// window: how full the handoff to Kit is (0–1), only for a live call.
+// ended: set once the call is over; complete is false for a call saved before it reached End.
+export interface Transcript {
+  rows: Row[]; trimmed: boolean; nextKey: number; earlier: HistoryMessage[];
+  window?: number; ended?: { at: number; complete: boolean };
+}
 
 export const limits = { rows: 200, rowUnits: 16_000, totalUnits: 128_000 };
 export const segmentGapMs = 4000;
@@ -38,6 +44,7 @@ export type TranscriptEvent =
   | { type: 'interrupt' }
   | { type: 'resolve' }
   | { type: 'history'; messages: readonly HistoryMessage[] }
+  | { type: 'window'; fraction: number }
   | { type: 'work-start'; requestId: string; at: number }
   | { type: 'work-step'; requestId: string; kind: WorkStep['kind']; label: string; phase: 'start' | 'end' }
   | { type: 'work-settle'; requestId: string; outcome: WorkOutcome; at: number };
@@ -131,6 +138,11 @@ export function reduceTranscript(state: Transcript, event: TranscriptEvent): Tra
       const settled: Work = { ...work, outcome: event.outcome, endedAt: event.at, steps: work.steps.map(step => ({ ...step, done: true })) };
       return { ...state, rows: state.rows.with(index, { ...state.rows[index]!, work: settled, at: event.at }) };
     }
+    case 'window': {
+      // Whole percents, so the meter re-renders rarely. It never empties during a call.
+      const fraction = Math.round(Math.min(1, Math.max(0, event.fraction)) * 100) / 100;
+      return fraction === state.window ? state : { ...state, window: fraction };
+    }
     case 'history':
       // Set once per call; a repeat cannot replace or grow it.
       if (state.earlier.length || !event.messages.length) return state;
@@ -146,13 +158,14 @@ export interface TranscriptSink {
   notice(text: string, attention?: boolean): void;
   resolve(): void;
   history(messages: readonly HistoryMessage[]): void;
+  window(fraction: number): void;
   workStart(requestId: string): void;
   workStep(requestId: string, kind: WorkStep['kind'], label: string, phase: 'start' | 'end'): void;
   workSettle(requestId: string, outcome: WorkOutcome): void;
 }
 
 export const silentSink: TranscriptSink = {
-  fragment() {}, settle() {}, interrupt() {}, reply() {}, notice() {}, resolve() {}, history() {},
+  fragment() {}, settle() {}, interrupt() {}, reply() {}, notice() {}, resolve() {}, history() {}, window() {},
   workStart() {}, workStep() {}, workSettle() {},
 };
 
@@ -162,6 +175,12 @@ export class TranscriptLog {
   private generation = 0;
   private batch?: ReturnType<typeof setTimeout>;
   private gap?: ReturnType<typeof setTimeout>;
+  private live = false;
+  // The previous call, kept while a new one has no rows yet, so a call that never got going
+  // does not erase the one before it.
+  private previous?: Transcript;
+  // Called with the call to keep in this browser: at End, and as a checkpoint while it runs.
+  onRetain?: (transcript: Transcript) => void;
 
   constructor(private enabled = true) {}
 
@@ -172,7 +191,10 @@ export class TranscriptLog {
 
   // Each call writes through its own sink. A sink goes dead once the log is cleared.
   open(): TranscriptSink {
+    const previous = this.current.ended ? this.current : this.previous;
     this.clear();
+    this.previous = previous;
+    this.live = true;
     const generation = this.generation;
     const apply = (event: TranscriptEvent) => {
       if (!this.enabled || generation !== this.generation) return;
@@ -194,6 +216,7 @@ export class TranscriptLog {
       notice: (text, attention = false) => apply({ type: 'notice', text, at: Date.now(), attention }),
       resolve: () => apply({ type: 'resolve' }),
       history: messages => apply({ type: 'history', messages }),
+      window: fraction => apply({ type: 'window', fraction }),
       workStart: requestId => apply({ type: 'work-start', requestId, at: Date.now() }),
       workStep: (requestId, kind, label, phase) => apply({ type: 'work-step', requestId, kind, label, phase }),
       workSettle: (requestId, outcome) => apply({ type: 'work-settle', requestId, outcome, at: Date.now() }),
@@ -201,12 +224,47 @@ export class TranscriptLog {
   }
 
   clear() {
+    this.stop();
+    this.previous = undefined;
+    this.current = emptyTranscript;
+    if (this.store.getState() !== emptyTranscript) this.publish();
+  }
+
+  private stop() {
     this.generation++;
+    this.live = false;
     clearTimeout(this.batch);
     clearTimeout(this.gap);
     this.batch = this.gap = undefined;
-    this.current = emptyTranscript;
-    if (this.store.getState() !== emptyTranscript) this.publish();
+  }
+
+  // The call is over: its sink goes dead and its rows stay as they are, marked ended. A call with
+  // no rows leaves the previous call in place instead.
+  freeze() {
+    if (!this.live) return;
+    this.stop();
+    try {
+      const rows = this.current.rows;
+      if (!rows.length) this.current = this.previous ?? emptyTranscript;
+      else this.current = { ...this.current, rows: settle(rows), ended: { at: Date.now(), complete: true } };
+      this.previous = undefined;
+      this.publish();
+      if (rows.length) this.onRetain?.(this.current);
+    } catch { /* A broken view must not block End. */ }
+  }
+
+  // A copy of the running call for storage, in case the tab is discarded before End.
+  checkpoint() {
+    if (!this.live || !this.current.rows.length) return;
+    try { this.onRetain?.({ ...this.current, rows: settle(this.current.rows), ended: { at: Date.now(), complete: false } }); }
+    catch { /* Storage is best effort. */ }
+  }
+
+  // A call kept from an earlier visit. Never replaces a call in progress or one already shown.
+  restore(transcript: Transcript) {
+    if (!this.enabled || this.live || this.current.rows.length || !transcript.ended) return;
+    this.current = transcript;
+    this.publish();
   }
 
   private publish() {

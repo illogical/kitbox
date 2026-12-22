@@ -1,6 +1,6 @@
 # Handoff context meter and last-call retention
 
-**Status:** Planned, 2026-12-21. Owner approved the design; implementation is deferred while another session builds other features. Source findings only (Hermes `364f6582025` checkout and current Talk client); no live checks. Related: [voice delegation context](2026-12-20-voice-delegation-context.md), [conversation continuity](2026-12-20-conversation-continuity-and-background-work.md).
+**Status:** Implemented 2026-12-22 (client only, live on Talk through hot reload; fixtures and automated tests only, not checked on a real call). See the handoff for what was built and the deviations: the constants and the record check live in the client, not `packages/shared`, so the live Fastify was not restarted; the stage's working summary is not kept after End, because of the 20-second completion-cue rule; and the thin meter under the voice line is not built (open question). Planned 2026-12-21. Owner approved the design. Source findings only (Hermes `364f6582025` checkout and current Talk client); no live checks. Related: [voice delegation context](2026-12-20-voice-delegation-context.md), [conversation continuity](2026-12-20-conversation-continuity-and-background-work.md).
 
 ## Context
 

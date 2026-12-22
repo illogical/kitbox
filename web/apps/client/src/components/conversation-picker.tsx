@@ -12,9 +12,12 @@ export async function fetchConversations(cursor: string | undefined, signal: Abo
 
 type Status = 'loading' | 'ready' | 'failed';
 
-export function ConversationPicker({ onSelect, load = fetchConversations }: {
+// lastCall: the latest call kept in this browser, pinned above the Hermes list.
+export function ConversationPicker({ onSelect, load = fetchConversations, lastCall, onOpenLast }: {
   onSelect: (row: ConversationRow) => void;
   load?: typeof fetchConversations;
+  lastCall?: { at: number; complete: boolean };
+  onOpenLast?: () => void;
 }) {
   const [rows, setRows] = useState<ConversationRow[]>([]);
   const [cursor, setCursor] = useState<string>();
@@ -47,6 +50,15 @@ export function ConversationPicker({ onSelect, load = fetchConversations }: {
     <h2 id="conversations-title" className="sr-only">Conversations</h2>
     <p className="log-note">Local Hermes chats, most recent first. Open one to read it; you can then continue it by voice.</p>
     <div className="log-scroll" role="region" aria-label="Conversation list" tabIndex={0} aria-busy={status === 'loading'}>
+      {lastCall && onOpenLast && <ul className="picker" aria-label="Kept in this browser"><li data-last-call="">
+        <button onClick={onOpenLast}>
+          <span className="picker-title">{lastCall.complete ? 'Last call' : 'Interrupted call'}</span>
+          <span className="picker-meta">
+            <time dateTime={new Date(lastCall.at).toISOString()}>{compactActivityTime(lastCall.at)}</time>
+            <span className="picker-tag">This browser</span>
+          </span>
+        </button>
+      </li></ul>}
       {rows.length > 0 && <ul className="picker">{rows.map(row => <li key={row.handle}>
         <button disabled={row.running} onClick={() => onSelect(row)}>
           <span className="picker-title">{row.title}</span>

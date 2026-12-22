@@ -326,6 +326,19 @@ select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 
 .log li[data-source="work"] p { color: var(--mint); }
 .log li[data-source="work"][data-outcome="failed"] p, .log li[data-source="work"][data-outcome="cancelled"] p { color: #ffc09e; }
 .log li[data-source="work"][data-outcome="done"] p { color: var(--muted); }
+.log li[data-source="work"][data-outcome="unknown"] p { color: var(--soft); }
+.log .reader-head .log-clear { margin-left: auto; flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; font-size: .85rem; }
+/* The handoff meter: a thin bar under the call text. Amber above 75%, red above 90%, with words
+   at both, so colour is never the only cue. No percentage is shown. */
+.handoff { flex: none; display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid #1d282e; margin-top: 6px; }
+.handoff-track { height: 4px; border-radius: 2px; background: #1d282e; overflow: hidden; }
+.handoff-fill { display: block; height: 100%; border-radius: inherit; background: var(--mint); transition: inline-size .4s ease, background-color .4s ease; }
+.handoff[data-level="filling"] .handoff-fill { background: var(--gold); }
+.handoff[data-level="full"] .handoff-fill { background: var(--coral); }
+.handoff-label { display: flex; justify-content: space-between; gap: 8px; font-size: .72rem; color: var(--dim); }
+.handoff[data-level="filling"] .handoff-label span + span { color: var(--gold); }
+.handoff[data-level="full"] .handoff-label span + span { color: var(--coral); }
+@media (prefers-reduced-motion: reduce) { .handoff-fill { transition: none; } }
 .log li[data-source="work"] .work-toggle { display: block; border: 0; border-radius: 8px; padding: 0; min-height: 32px; background: none; font-size: .8rem; color: #8b9da5; text-decoration: underline; text-underline-offset: 3px; }
 .log li[data-source="work"] .work-toggle:hover { color: #f2f7f7; }
 .log li[data-source="work"] ol { padding-left: 4px; }

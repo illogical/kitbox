@@ -115,7 +115,8 @@ export class CallController {
           if (this.callId === callId) this.state.setState(state => ({
             diagnostics: state.diagnostics[field] === value ? state.diagnostics : { ...state.diagnostics, [field]: value },
           }));
-        }, replyCue => { if (this.callId === callId) this.state.setState({ replyCue }); }, this.workSink(text, callId));
+        }, replyCue => { if (this.callId === callId) this.state.setState({ replyCue }); }, this.workSink(text, callId),
+        fraction => { if (this.callId === callId) text.window(fraction); });
         await this.live.start(lifetime.signal, resume, this.activity);
       } catch { if (this.callId === callId) this.end('Could not connect GPT-Live. Try again.'); }
       return;
@@ -164,6 +165,8 @@ export class CallController {
       },
       workSettle: (requestId: string, outcome: WorkOutcome) => {
         text.workSettle(requestId, outcome);
+        // Keep a copy in case the tab is discarded before End.
+        this.transcript.checkpoint();
         const settled = update(work => work?.requestId === requestId ? settleWork(work, outcome, Date.now()) : work);
         if (settled) {
           const words = { done: 'Kit finished', failed: 'Kit’s request failed', cancelled: 'Request cancelled' }[outcome];
@@ -183,7 +186,8 @@ export class CallController {
     this.requestId = undefined;
     this.text = undefined;
     this.resuming = false;
-    this.transcript.clear();
+    // The call's text and work steps stay on screen, marked ended, until the next call.
+    if (callId) this.transcript.freeze();
     clearTimeout(this.timeout);
     clearTimeout(this.finishCue);
     const work = this.state.getState().work;

@@ -147,21 +147,107 @@ it('records a live call once without changing what is spoken or delegated', asyn
   expect(JSON.stringify(others)).not.toContain('SYNTHETIC');
 });
 
-it('erases the text when the call ends', async () => {
+it('keeps the text after the call ends, marked ended, until the next call replaces it', async () => {
   vi.useFakeTimers();
   const log = new TranscriptLog();
-  const controller = new CallController(() => true, async () => 'chat', async () => ({ dispose() {} }), () => 'id', log);
+  const retained: Transcript[] = [];
+  log.onRetain = transcript => retained.push(transcript);
+  let id = 0;
+  const controller = new CallController(() => true, async () => 'chat', async () => ({ dispose() {} }), () => `id${++id}`, log);
   await controller.start('grant');
-  controller.receive({ type: 'phase', callId: 'id', phase: 'listening' });
+  controller.receive({ type: 'phase', callId: 'id1', phase: 'listening' });
   controller.delegate();
   await vi.advanceTimersByTimeAsync(100);
   expect(log.store.getState().rows.length).toBe(2);
   controller.disconnect();
+  const ended = log.store.getState();
+  expect(ended.rows.map(row => [row.text, row.state])).toEqual([['Which fixture tests failed?', 'settled'], ['I’ll check with Kit.', 'settled']]);
+  expect(ended.ended).toMatchObject({ complete: true });
+  expect(retained).toEqual([ended]);
+  // A repeated End, or the page hiding after it, leaves the ended call alone.
+  controller.end();
+  expect(log.store.getState()).toBe(ended);
+  // A call that never says anything keeps the previous one.
+  await controller.start('grant');
   expect(log.store.getState().rows).toEqual([]);
+  controller.end();
+  expect(log.store.getState()).toEqual(ended);
+  expect(retained).toHaveLength(1);
+  // A call with text replaces it.
+  await controller.start('grant');
+  controller.receive({ type: 'phase', callId: 'id4', phase: 'listening' });
+  controller.delegate();
+  await vi.advanceTimersByTimeAsync(100);
+  controller.end();
+  expect(retained).toHaveLength(2);
+  expect(log.store.getState().ended!.at).toBeGreaterThanOrEqual(ended.ended!.at);
+});
+
+describe('the ended call', () => {
+  it('stops its sink, keeps work steps and lets a running request read as unknown', async () => {
+    vi.useFakeTimers();
+    const log = new TranscriptLog();
+    const sink = log.open();
+    sink.fragment('you', 'Check the build');
+    sink.workStart('r1');
+    sink.workStep('r1', 'tool', 'terminal', 'start');
+    sink.window(0.42);
+    log.freeze();
+    sink.fragment('you', 'late text');
+    sink.workSettle('r1', 'done');
+    await vi.advanceTimersByTimeAsync(200);
+    const state = log.store.getState();
+    expect(state.rows.map(row => row.source)).toEqual(['you', 'work']);
+    expect(state.rows[1]!.work!.outcome).toBeUndefined();
+    expect(state.rows[1]!.work!.steps).toEqual([{ kind: 'tool', label: 'terminal', done: false }]);
+    expect(state.window).toBe(0.42);
+    expect(state.rows.every(row => row.state !== 'growing')).toBe(true);
+  });
+
+  it('checkpoints a running call as not complete, without changing what is shown', () => {
+    const log = new TranscriptLog();
+    const retained: Transcript[] = [];
+    log.onRetain = transcript => retained.push(transcript);
+    log.checkpoint();
+    const sink = log.open();
+    log.checkpoint();
+    expect(retained).toEqual([]);
+    sink.reply('Done');
+    log.checkpoint();
+    expect(retained[0]).toMatchObject({ ended: { complete: false }, rows: [{ text: 'Done' }] });
+    expect(log.store.getState().ended).toBeUndefined();
+  });
+
+  it('restores a kept call only when nothing else is shown', () => {
+    const kept: Transcript = { ...emptyTranscript, rows: [{ key: 1, source: 'kit', text: 'Kept', state: 'settled', at: 1 }], nextKey: 2, ended: { at: 1, complete: true } };
+    const log = new TranscriptLog();
+    log.restore({ ...kept, ended: undefined });
+    expect(log.store.getState().rows).toEqual([]);
+    const sink = log.open();
+    log.restore(kept);
+    expect(log.store.getState().rows).toEqual([]);
+    sink.reply('Live');
+    log.freeze();
+    log.restore(kept);
+    expect(log.store.getState().rows[0]!.text).toBe('Live');
+    log.clear();
+    log.restore(kept);
+    expect(log.store.getState()).toBe(kept);
+    const off = new TranscriptLog(false);
+    off.restore(kept);
+    expect(off.store.getState().rows).toEqual([]);
+  });
+
+  it('rounds the handoff window to whole percents and clamps it', () => {
+    const state = run({ type: 'window', fraction: 0.004 }, { type: 'window', fraction: 0.756 }, { type: 'window', fraction: 3 });
+    expect(state.window).toBe(1);
+    const same = run({ type: 'window', fraction: 0.761 });
+    expect(reduceTranscript(same, { type: 'window', fraction: 0.759 })).toBe(same);
+  });
 });
 
 describe('earlier text from a continued chat', () => {
-  it('is set once, bounded, kept apart from this call and erased with it', async () => {
+  it('is set once, bounded, kept apart from this call and cleared with it', async () => {
     vi.useFakeTimers();
     const log = new TranscriptLog();
     const earlier = Array.from({ length: 25 }, (_, index) => ({ role: index % 2 ? 'kit' : 'you', text: `SYNTHETIC-EARLIER ${index}` }) as const);
@@ -181,6 +267,8 @@ describe('earlier text from a continued chat', () => {
     expect(state.earlier[0]?.text).toBe('SYNTHETIC-EARLIER 5');
     expect(state.rows.map(row => row.text)).toEqual(['Which fixture tests failed?', 'I’ll check with Kit.']);
     controller.end();
+    expect(log.store.getState().earlier).toHaveLength(20);
+    log.clear();
     expect(log.store.getState()).toMatchObject({ rows: [], earlier: [] });
   });
 

@@ -28,7 +28,10 @@ const outcomes: Record<WorkOutcome, string> = { done: 'done', failed: 'failed', 
 export const stepCount = (count: number) => `${count} ${count === 1 ? 'step' : 'steps'}`;
 
 // The grouped row's heading: live while the request runs, a short outcome line once it settles.
-export function workHeading(work: Work, now: number) {
+// callEnded: the call closed while the request still ran, so how it ended is unknown here.
+export function workHeading(work: Work, now: number, callEnded?: number) {
+  if (!work.outcome && callEnded !== undefined) return [`Still working when the call ended · ${elapsed(callEnded - work.startedAt)}`,
+    work.steps.length ? stepCount(work.steps.length) : '', 'result in Hermes Web'].filter(Boolean).join(' · ');
   if (!work.outcome) return `Kit is working · ${elapsed(now - work.startedAt)}`;
   const parts = [`Worked ${elapsed((work.endedAt ?? now) - work.startedAt)}`];
   if (work.steps.length) parts.push(stepCount(work.steps.length));

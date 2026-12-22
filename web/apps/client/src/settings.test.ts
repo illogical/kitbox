@@ -46,12 +46,18 @@ describe('settings', () => {
     const store = createSettingsStore(storage, events);
     let calls = 0;
     store.subscribe(() => calls++);
-    storage.data.set(settingsKey, '{"statusTheme":"observatory","keepAwake":true}');
+    storage.data.set(settingsKey, '{"statusTheme":"swimlanes","keepAwake":true}');
     events.dispatchEvent(Object.assign(new Event('storage'), { key: 'other' }));
     expect(store.get().statusTheme).toBe('bento');
     events.dispatchEvent(Object.assign(new Event('storage'), { key: settingsKey }));
-    expect(store.get().statusTheme).toBe('observatory');
+    expect(store.get().statusTheme).toBe('swimlanes');
     expect(calls).toBe(1);
+  });
+
+  it('falls back to Bento from the retired Observatory theme, keeping the other settings', () => {
+    const store = createSettingsStore(memory('{"statusTheme":"observatory","keepAwake":false}'), new EventTarget());
+    expect(store.get()).toEqual({ statusTheme: 'bento', keepAwake: false });
+    expect(themeOverride('?theme=observatory')).toBeUndefined();
   });
 
   it('reads a one-load ?theme= override and ignores unknown ones', () => {

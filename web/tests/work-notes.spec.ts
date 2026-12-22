@@ -156,7 +156,10 @@ test('Hermes work takes the area above the button, the voice sits below it, and 
   await expect(activityLog.locator('b')).toHaveCount(0);
   await expect(activityLog).not.toContainText(/save my notes|Fixture reply|Never shown/);
   await end.press('Enter');
-  await expect(text).toHaveCount(0);
+  // The ended call keeps its Work row and steps; the status above the button does not.
+  await expect(page.getByRole('heading', { name: /^Ended call · / })).toBeVisible();
+  await expect(text.locator('li[data-source="work"]')).toHaveAttribute('data-outcome', 'done');
+  await expect(text).toContainText('Search notes <b>x</b>');
   await expect(page.getByTestId('work-headline')).toHaveCount(0);
   await expect(activityLog).toContainText('Voice call ended');
   await expect(activityLog).toContainText('Search notes');
@@ -251,7 +254,7 @@ test('the corner buttons do not cover End or the panel controls, and Escape retu
   const title = (await page.getByRole('heading', { name: 'Conversation', exact: true }).boundingBox())!;
   expect(title.x + title.width).toBeLessThanOrEqual(gear.x);
   // The terminal's controls sit below the corner, and End is clear of both panels.
-  const clearButton = (await page.getByRole('button', { name: 'Clear' }).boundingBox())!;
+  const clearButton = (await page.getByRole('button', { name: 'Clear', exact: true }).boundingBox())!;
   expect(clearButton.y).toBeGreaterThanOrEqual(box.y + box.height);
   const end = (await page.getByRole('button', { name: 'End conversation' }).boundingBox())!;
   const terminal = (await page.locator('.term-slot').boundingBox())!;

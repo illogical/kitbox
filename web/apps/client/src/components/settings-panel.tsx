@@ -8,7 +8,6 @@ import type { WakeState } from '../status/wake-lock';
 // Small schematics of each layout; the highlighted block is where the state sits.
 const schematics: Record<StatusTheme, string[]> = {
   bento: ['2 2 30 18 hot', '34 2 14 18', '50 2 12 18', '2 22 18 20', '22 22 26 9', '22 33 26 9', '50 22 12 20'],
-  observatory: ['2 2 60 16 hot', '2 20 26 16', '30 20 16 16', '48 20 14 16', '2 38 60 4'],
   'flight-log': ['2 2 42 40', '46 2 16 10 hot', '46 14 16 8', '46 24 16 18'],
   swimlanes: ['2 2 24 6 hot', '2 10 60 4', '2 16 60 4', '2 22 60 4', '2 30 36 12', '40 30 22 12'],
   workbench: ['2 2 60 3', '2 7 14 31', '18 7 44 20 hot', '18 29 44 9', '2 40 60 2'],
