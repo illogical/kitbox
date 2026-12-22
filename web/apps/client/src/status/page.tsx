@@ -1,5 +1,6 @@
 // /status: what Kit is doing, in the theme this device chose. It never touches the microphone and
-// never shows conversation text. Live data is presence only (tier 0) until the bridge sends more.
+// never shows conversation text. Live data is presence plus what the owner's socket relays: the
+// label-only steps of Talk's own calls now, the bridge's per-turn detail after S2.
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { X } from 'lucide-react';
@@ -8,6 +9,7 @@ import { AppHeader } from '../components/app-header';
 import { SettingsContent } from '../components/settings-panel';
 import { themeOverride, useSetting } from '../settings';
 import type { PresenceTracker, StatusView } from './model';
+import type { StatusFeeds } from './feeds';
 import { liveView } from './model';
 import { themeViews } from './themes';
 import { useWakeLock } from './wake-lock';
@@ -28,9 +30,10 @@ function useFixture(search: string, simulated: boolean): StatusView | undefined 
   const params = new URLSearchParams(search);
   const scenario = statusScenarioSchema.safeParse(params.get('scenario'));
   const tier = statusFixtureTierSchema.safeParse(params.get('tier') ?? 2);
+  const talk = params.get('talk') === '1' ? '1' : '';
   const at = params.get('at');
   const fixed = at !== null && /^\d{1,4}(\.\d)?$/.test(at) ? Number(at) : undefined;
-  const key = scenario.success && simulated ? `${scenario.data}:${tier.success ? tier.data : 2}:${fixed ?? ''}` : undefined;
+  const key = scenario.success && simulated ? `${scenario.data}:${tier.success ? tier.data : 2}:${fixed ?? ''}:${talk}` : undefined;
   const [view, setView] = useState<{ key: string; view: StatusView }>();
   useEffect(() => {
     if (!key) return;
@@ -40,7 +43,7 @@ function useFixture(search: string, simulated: boolean): StatusView | undefined 
     async function load() {
       const seconds = fixed ?? (performance.now() - started) / 1000;
       try {
-        const response = await fetch(`/api/status/fixture?scenario=${name}&tier=${level}&at=${seconds.toFixed(1)}`, { cache: 'no-store', signal: abort.signal });
+        const response = await fetch(`/api/status/fixture?scenario=${name}&tier=${level}&at=${seconds.toFixed(1)}${talk ? '&talk=1' : ''}`, { cache: 'no-store', signal: abort.signal });
         if (!response.ok) return;
         const parsed = statusViewSchema.safeParse(await response.json());
         if (parsed.success && !abort.signal.aborted) setView({ key: key!, view: parsed.data });
@@ -49,11 +52,11 @@ function useFixture(search: string, simulated: boolean): StatusView | undefined 
     void load();
     const timer = fixed === undefined ? setInterval(load, 1000) : undefined;
     return () => { abort.abort(); clearInterval(timer); };
-  }, [key, fixed]);
+  }, [key, fixed, talk]);
   return key && view?.key === key ? view.view : undefined;
 }
 
-export default function StatusPage({ tracker }: { tracker: PresenceTracker }) {
+export default function StatusPage({ tracker, feeds }: { tracker: PresenceTracker; feeds: StatusFeeds }) {
   const now = useNow();
   const location = useLocation();
   const navigate = useNavigate();
@@ -62,7 +65,7 @@ export default function StatusPage({ tracker }: { tracker: PresenceTracker }) {
   const override = themeOverride(location.search);
   const theme = override ?? saved;
   const fixture = useFixture(location.search, tracker.presence.source === 'fixture');
-  const view = fixture ?? liveView(tracker, now);
+  const view = fixture ?? liveView(tracker, now, feeds);
   const wake = useWakeLock(keepAwake);
   const [panelOpen, setPanelOpen] = useState(false);
   const gear = useRef<HTMLButtonElement>(null);

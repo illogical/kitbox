@@ -22,6 +22,30 @@ describe('fixture server', () => {
     expect(response.headers['permissions-policy']).toBe('microphone=(), camera=()');
     expect(response.json()).toHaveLength(3);
   });
+  it('relays a call’s label-only run to every owner socket, including one that joins later', async () => {
+    app = await createSimulation({ origin, resultDelay: 100 });
+    const caller = await app.injectWS('/events', { headers });
+    const watcher = await app.injectWS('/events', { headers });
+    const calls: ServerMessage[] = [];
+    const watched: ServerMessage[] = [];
+    caller.on('message', raw => calls.push(JSON.parse(raw.toString())));
+    watcher.on('message', raw => watched.push(JSON.parse(raw.toString())));
+    caller.send(JSON.stringify({ type: 'start', callId: 'c', chatId: 'fixture-1', quota: false }));
+    await expect.poll(() => calls.some(m => m.type === 'phase' && m.phase === 'listening')).toBe(true);
+    caller.send(JSON.stringify({ type: 'delegate', callId: 'c', requestId: 'job' }));
+    await expect.poll(() => watched.some(m => m.type === 'talk-status' && m.run?.outcome === 'finished')).toBe(true);
+    const run = watched.filter(m => m.type === 'talk-status').at(-1)!.run!;
+    expect(run.source).toBe('talk');
+    expect(run.steps.length).toBeGreaterThan(0);
+    expect(Object.keys(run).sort()).not.toContain('title');
+    // No call text or request ids ride along.
+    expect(JSON.stringify(run)).not.toMatch(/job|fixture-1/);
+    const joined: ServerMessage[] = [];
+    // The run is sent as the socket opens, so listen from the start.
+    const late = await app.injectWS('/events', { headers }, { onInit: socket => { socket.on('message', raw => joined.push(JSON.parse(raw.toString()))); } });
+    await expect.poll(() => joined.some(m => m.type === 'talk-status' && m.run?.outcome === 'finished')).toBe(true);
+    caller.close(); watcher.close(); late.close();
+  });
   it('keeps only the most recent 100 inactive fixture chats', async () => {
     app = await createSimulation({ origin });
     for (let i = 0; i < 101; i++) {

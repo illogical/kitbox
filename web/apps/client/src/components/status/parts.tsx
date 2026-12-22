@@ -4,7 +4,7 @@ import { Bot, Check, FileText, Globe, PencilLine, Search, SquareTerminal, Wrench
 import { easternTime, hermesTimeZone } from '@kitbox/shared';
 import { PresenceWave } from '../../presence-wave';
 import type { Category, StatusHistoryTurn, StatusRun, StatusSource, StatusStep, StatusView } from '../../status/model';
-import { activeRuns, agent, easternHour, elapsed, headline, headlineText, linkOk, linkText, sourceName, todayTurns } from '../../status/model';
+import { activeRuns, agent, compactDuration, easternHour, elapsed, headline, headlineText, linkOk, linkText, observedFacts, sourceName, todayTurns } from '../../status/model';
 
 type StepStatus = StatusStep['status'];
 const glyphs = { file: FileText, search: Search, web: Globe, run: SquareTerminal, edit: PencilLine, generic: Wrench, agent: Bot };
@@ -51,7 +51,7 @@ export function StepRow({ step, now, dense = false }: { step: StatusStep; now: n
   return (
     <li className="step" data-status={step.status} data-dense={dense || undefined}>
       <StepMark status={step.status} />
-      <Glyph category={step.category} size={dense ? 13 : 15} />
+      <Glyph category={step.kind === 'agent' ? 'agent' : step.category} size={dense ? 13 : 15} />
       <span className="step-label">{step.label}</span>
       <span className="num step-time">{elapsed(step.startedAt, step.endedAt ?? now)}</span>
     </li>
@@ -63,7 +63,7 @@ export function RunHeader({ run, now }: { run: StatusRun; now: number }) {
   return (
     <div className="run-head" data-outcome={run.outcome ?? 'live'}>
       <StepMark status={runMark(run)} />
-      <span className="run-title">{run.title ?? 'A Hermes turn'}</span>
+      <span className="run-title">{run.title ?? (run.source === 'talk' ? 'Talk request' : 'A Hermes turn')}</span>
       <SourceChip source={run.source} />
       <span className="num run-meta">{done}/{run.steps.length} · {elapsed(run.startedAt, run.endedAt ?? now)}</span>
     </div>
@@ -169,5 +169,96 @@ export function SeenRibbon({ view }: { view: StatusView }) {
         <span className="ribbon-now" style={{ left: x(view.now) }} />
       </div>
     </div>
+  );
+}
+
+// ─── What this page itself has observed (tier 0) ─────────────────────────────────────────────────
+// The facts the page can count from presence alone. They describe the time it has been watching, so
+// each says "since" rather than "today", and nothing is claimed for the time before it opened.
+export interface Fact { key: string; label: string; value: string; sub: string }
+export function factItems(view: StatusView): Fact[] {
+  const facts = observedFacts(view);
+  if (!facts) return [];
+  const since = `since ${easternTime(facts.since)}`;
+  return [
+    { key: 'turns', label: 'Turns seen', value: String(facts.turns), sub: since },
+    { key: 'busy', label: 'Busy', value: compactDuration(facts.busyMs), sub: `${facts.stretches} ${facts.stretches === 1 ? 'stretch' : 'stretches'}` },
+    { key: 'longest', label: 'Longest stretch', value: facts.longest ? compactDuration(facts.longest.ms) : '–', sub: facts.longest ? `from ${easternTime(facts.longest.from)}` : 'none yet' },
+    { key: 'last', label: 'Last finish', value: facts.last ? easternTime(facts.last.endedAt) : '–', sub: facts.last ? `took ${compactDuration(facts.last.ms)}` : 'none yet' },
+    { key: 'peak', label: 'Most at once', value: String(facts.peak), sub: facts.peak === 1 ? 'turn' : 'turns' },
+  ];
+}
+
+export function Facts({ view, only }: { view: StatusView; only?: string[] }) {
+  const items = factItems(view).filter(item => !only || only.includes(item.key));
+  if (items.length === 0) return null;
+  return (
+    <dl className="facts">
+      {items.map(item => <div key={item.key} data-fact={item.key}><dt>{item.label}</dt><dd className="num">{item.value}</dd><small>{item.sub}</small></div>)}
+    </dl>
+  );
+}
+
+// How many turns were active, as a step line over the time the page has watched (at least the last
+// half hour, at most six hours). Before the page began watching, the strip is hatched: unobserved
+// time is never drawn as quiet.
+export function ActiveChart({ view }: { view: StatusView }) {
+  const since = view.watchedSince;
+  if (since === undefined) return null;
+  const samples = view.samples ?? [];
+  const end = view.now;
+  const start = Math.max(end - 6 * 3600_000, Math.min(since, end - 30 * 60_000));
+  const span = end - start;
+  const watched = Math.max(start, since);
+  const peak = Math.max(2, ...samples.map(sample => sample.active));
+  const X = (at: number) => Math.max(0, Math.min(1000, (at - start) / span * 1000));
+  const Y = (value: number) => 96 - value / peak * 84;
+  let value = 0;
+  for (const sample of samples) if (sample.at <= watched) value = sample.active;
+  const points: [number, number][] = [[X(watched), Y(value)]];
+  for (const sample of samples) {
+    if (sample.at <= watched || sample.at > end) continue;
+    points.push([X(sample.at), Y(value)], [X(sample.at), Y(sample.active)]);
+    value = sample.active;
+  }
+  points.push([X(end), Y(value)]);
+  const line = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const area = `${points[0]![0].toFixed(1)},96 ${line} ${X(end).toFixed(1)},96`;
+  const ticks: number[] = [];
+  const stepHours = span > 4 * 3600_000 ? 1 : 0.5;
+  for (let at = easternHour(end, 0); at < end; at += stepHours * 3600_000) if (at > start) ticks.push(at);
+  const levels = Array.from({ length: Math.min(peak, 6) }, (_, index) => Math.round((index + 1) * peak / Math.min(peak, 6)));
+  const id = `achart-${view.watchedSince}`;
+  return (
+    <div className="achart" role="img" aria-label={`Active turns since ${easternTime(watched)}: most at once ${Math.max(0, ...samples.map(sample => sample.active))}`}>
+      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs><pattern id={id} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" /></pattern></defs>
+        {watched > start && <rect className="unwatched" x="0" y="0" width={X(watched)} height="96" fill={`url(#${id})`} />}
+        {levels.map(level => <line key={level} className="grid" x1="0" x2="1000" y1={Y(level)} y2={Y(level)} />)}
+        <line className="base" x1="0" x2="1000" y1="96" y2="96" />
+        <polygon className="area" points={area} />
+        <polyline className="line" points={line} />
+      </svg>
+      {levels.map(level => <span key={level} className="achart-y num" style={{ top: `${Y(level)}%` }}>{level}</span>)}
+      {ticks.map(at => <span key={at} className="achart-x num" style={{ left: `${X(at) / 10}%` }}>{easternTime(at).replace(':00', '')}</span>)}
+    </div>
+  );
+}
+
+// The stretches of work this page saw, newest first.
+export function Stretches({ view, limit = 8 }: { view: StatusView; limit?: number }) {
+  const spans = [...(view.seen ?? [])].reverse().slice(0, limit);
+  if (spans.length === 0) return null;
+  return (
+    <ol className="stretches">
+      {spans.map(span => (
+        <li key={span.from} data-live={span.to === undefined || undefined}>
+          <StepMark status={span.to === undefined ? 'running' : 'done'} />
+          <span className="num">{easternTime(span.from)}{span.to !== undefined && ` – ${easternTime(span.to)}`}</span>
+          <span className="num stretch-dur">{compactDuration((span.to ?? view.now) - span.from)}</span>
+          <small>{span.active > 1 ? `${span.active} at once` : 'one turn'}</small>
+        </li>
+      ))}
+    </ol>
   );
 }

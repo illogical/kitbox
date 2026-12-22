@@ -94,7 +94,9 @@ export const fixtureEpoch = (wall = Date.now()) => easternMidnight(wall) + (16 *
 const runEnd = (run: ScriptRun) => run.at + 1 + run.steps.reduce((sum, step) => sum + step.d, 0);
 
 // t is scenario seconds (wrapped to the script's length); tier is 0 (presence), 1 (bridge) or 2 (owner channel).
-export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 | 2, epoch = fixtureEpoch()): StatusView {
+// With `talk`, tier 0 also carries the first scripted run as a call Talk itself made: its steps with real
+// labels and nothing else, which is all the owner's socket relays for it.
+export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 | 2, epoch = fixtureEpoch(), options: { talk?: boolean } = {}): StatusView {
   const script = scripts.find(item => item.id === id)!;
   const t = Math.max(0, seconds) % script.length;
   const wall = (sec: number) => Math.round(epoch + sec * 1000);
@@ -105,6 +107,7 @@ export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 |
   const history: StatusHistoryTurn[] = [...seed];
   let lastEnd: { run: ScriptRun; end: number } | undefined;
   let lastRun: StatusRun | undefined;
+  const talkRuns: StatusRun[] = [];
   for (const run of script.runs) {
     if (t < run.at) continue;
     const end = runEnd(run);
@@ -113,7 +116,8 @@ export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 |
     let cursor = run.at + 1;
     const counts: StatusHistoryTurn['categories'] = {};
     // Real labels exist only for Talk's own calls; every other chat shows the category caption.
-    const realLabel = tier >= 2 && run.source === 'talk';
+    const talkCall = options.talk === true && tier === 0 && run === script.runs[0];
+    const realLabel = (tier >= 2 && run.source === 'talk') || talkCall;
     for (const [index, step] of run.steps.entries()) {
       if (t < cursor) break;
       const stepEnd = cursor + step.d;
@@ -139,6 +143,9 @@ export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 |
       ...(attention ? { attention } : {}),
       ...(tier >= 2 && run.source === 'talk' ? { usage: { contextPct: Math.min(92, 9 + done * 6 + Math.round((t - run.at) * .4)) } } : {}),
     };
+    if (talkCall) {
+      talkRuns.push(live);
+    }
     if (ended) {
       history.push({ startedAt: wall(run.at), endedAt: wall(end), outcome: run.outcome, title: run.title, source: run.source, steps: run.steps.length, categories: counts });
       if (!lastEnd || end > lastEnd.end) { lastEnd = { run, end }; lastRun = live; }
@@ -192,9 +199,33 @@ export function statusFixture(id: StatusScenario, seconds: number, tier: 0 | 1 |
   }
   const openSpan = seen.at(-1);
   if (lost && openSpan && openSpan.to === undefined) openSpan.to = wall(script.feedLost![0]);
+  // Tier 0 also keeps what the page counted since it began watching (8 AM): the day's earlier turns
+  // are the stretches it saw, then the scripted work.
+  const watchedSince = easternMidnight(epoch) + 8 * 3600_000;
+  const earlier = seed.filter(turn => turn.startedAt >= watchedSince && turn.endedAt <= wall(0));
+  const events: [number, number][] = earlier.flatMap(turn => [[turn.startedAt, 1], [turn.endedAt, -1]] as [number, number][]);
+  for (const run of script.runs) if (t >= run.at) {
+    events.push([wall(run.at), 1]);
+    if (t >= runEnd(run)) events.push([wall(runEnd(run)), -1]);
+  }
+  events.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const samples: { at: number; active: number }[] = [{ at: watchedSince, active: 0 }];
+  let level = 0;
+  for (const [moment, delta] of events) {
+    level += delta;
+    if (samples.at(-1)!.active === level) continue;
+    if (samples.at(-1)!.at === moment) samples[samples.length - 1] = { at: moment, active: level };
+    else samples.push({ at: moment, active: level });
+  }
+  const earlierSpans = earlier.map(turn => ({ from: turn.startedAt, to: turn.endedAt, active: 1 }));
+  const seenTurns = earlier.length + script.runs.filter(run => t >= run.at).length;
   const view: StatusView = {
     now, presence, observedAt,
-    ...(tier === 0 ? { seen } : {}),
+    ...(tier === 0 ? { seen: [...earlierSpans, ...seen], watchedSince, seenTurns, samples } : {}),
+    ...(tier === 0 && options.talk ? {
+      runs: talkRuns.filter(run => run.endedAt === undefined || now - run.endedAt < 20_000),
+      ...(talkRuns.find(run => run.endedAt !== undefined) ? { lastRun: talkRuns.find(run => run.endedAt !== undefined)! } : {}),
+    } : {}),
     ...(workingSince !== undefined && !lost ? { workingSince } : {}),
     ...(activeSeenAt !== undefined ? { activeSeenAt } : {}),
     ...(cue && !lost ? { cue } : {}),

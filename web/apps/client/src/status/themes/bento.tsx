@@ -3,8 +3,8 @@
 import { easternTime } from '@kitbox/shared';
 import type { StatusView } from '../model';
 import { activeRuns, categoryTotals, currentStep, elapsed, hasHistory, hasOwner, hasSteps, headline, helpersOf, nowLine, pace, tally, todayTurns } from '../model';
-import { AgentMark, Clock, Glyph, LinkLine, Ribbon, SourceChip, StateWord, StepMark, StepRow, WaveBand, longDate, planTone, resetPhrase } from '../../components/status/parts';
-import { detail } from './detail';
+import { ActiveChart, AgentMark, Clock, Facts, Glyph, LinkLine, Ribbon, SourceChip, StateWord, StepMark, StepRow, WaveBand, longDate, planTone, resetPhrase } from '../../components/status/parts';
+import { detail, factsShown, stepsShown } from './detail';
 import './bento.css';
 
 export default function Bento({ view }: { view: StatusView }) {
@@ -14,7 +14,11 @@ export default function Bento({ view }: { view: StatusView }) {
   const today = tally(view);
   const usage = runs.find(run => run.usage)?.usage;
   const all = view.runs ?? [];
-  const steps = all.flatMap(run => run.steps).slice(-10);
+  // Without a running request, the last one stays as dim history.
+  const resting = all.length === 0 && view.lastRun !== undefined;
+  const steps = (resting ? view.lastRun!.steps : all.flatMap(run => run.steps)).slice(-10);
+  const showSteps = stepsShown(view);
+  const level = detail(view);
   const helpers = helpersOf(all);
   const cats = categoryTotals(view);
   const total = Math.max(1, cats.reduce((sum, [, n]) => sum + n, 0));
@@ -22,7 +26,8 @@ export default function Bento({ view }: { view: StatusView }) {
   const plan = view.owner?.plan;
   const model = [runs[0]?.model, usage && `context ${usage.contextPct}%`].filter(Boolean).join(' · ');
   return (
-    <div className="theme bento" data-h={h} data-detail={detail(view)} data-plan={plan?.windows.length ? '' : undefined}>
+    <div className="theme bento" data-h={h} data-detail={level} data-plan={plan?.windows.length ? '' : undefined}
+      data-facts={level === 0 && factsShown(view) ? '' : undefined} data-steps={level === 0 && showSteps ? '' : undefined}>
       <section className="tile t-state" aria-label="State">
         <WaveBand view={view} />
         <AgentMark />
@@ -44,9 +49,17 @@ export default function Bento({ view }: { view: StatusView }) {
             <p>{view.presence.active === 1 ? 'turn running' : 'turns running'}{view.workingSince !== undefined && h === 'working' ? ` · ${elapsed(view.workingSince, view.now)}` : ''}</p></>}
       </section>
 
-      {hasSteps(view) && <section className="tile t-steps" aria-label="Steps">
-        <h3 className="eyebrow">Steps <span className="num">{all.reduce((sum, run) => sum + run.steps.length, 0)}</span></h3>
-        <ol>
+      {level === 0 && factsShown(view) && <>
+        <section className="tile t-facts" aria-label="Seen on this page"><Facts view={view} /></section>
+        <section className="tile t-chart" aria-label="Active turns">
+          <h3 className="eyebrow">Active turns <span className="num">since {easternTime(view.watchedSince!)}</span></h3>
+          <div className="t-chart-body"><ActiveChart view={view} /></div>
+        </section>
+      </>}
+
+      {showSteps && <section className="tile t-steps" aria-label="Steps">
+        <h3 className="eyebrow">{resting ? `Last request · ended ${easternTime(view.lastRun!.endedAt ?? view.now)}` : 'Steps'} <span className="num">{resting ? view.lastRun!.steps.length : all.reduce((sum, run) => sum + run.steps.length, 0)}</span></h3>
+        <ol data-resting={resting || undefined}>
           {steps.length === 0 && <li className="empty">Steps appear here as Kit uses tools.</li>}
           {steps.map(step => <StepRow key={step.id} step={step} now={view.now} dense />)}
         </ol>
@@ -91,7 +104,7 @@ export default function Bento({ view }: { view: StatusView }) {
         </section>
       ))}
 
-      {hasSteps(view) && <section className="tile t-metric m3" aria-label="Pace">
+      {level > 0 && hasSteps(view) && <section className="tile t-metric m3" aria-label="Pace">
         <h3 className="eyebrow">Pace</h3>
         <p className="big num">{pace(view)}<small> tools / 10 min</small></p>
         {model && <p className="num">{model}</p>}

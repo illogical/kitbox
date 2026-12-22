@@ -10,8 +10,8 @@ import {
   activeRuns, agent, categoryTotals, currentStep, easternHour, elapsed, hasHistory, hasOwner, hasSteps, headline, headlineText,
   helpersOf, linkOk, linkText, nowLine, sourceName, tally, todayTurns,
 } from '../model';
-import { Glyph, StateWord, StepMark, resetPhrase, runMark, seenSpans } from '../../components/status/parts';
-import { detail } from './detail';
+import { ActiveChart, Facts, Glyph, StateWord, StepMark, factItems, resetPhrase, runMark, seenSpans } from '../../components/status/parts';
+import { detail, factsShown, stepsShown } from './detail';
 import './workbench.css';
 
 const sourceLetter: Record<StatusSource, string> = { web: 'W', discord: 'D', cron: 'C', talk: 'T', desktop: 'K' };
@@ -23,9 +23,12 @@ export default function Workbench({ view }: { view: StatusView }) {
   const all = view.runs ?? [];
   const line = nowLine(view);
   const today = tally(view);
-  const steps = hasSteps(view);
+  const level = detail(view);
+  const steps = stepsShown(view);
+  const observed = level === 0 && factsShown(view);
   const lead = runs[0] ?? all.at(-1);
   const resting = all.length === 0;
+  // A request that has ended stays on the document as the last one, dim.
   const shown: StatusRun[] = all.length ? all.slice(-3) : view.lastRun ? [view.lastRun] : [];
   const helpers = helpersOf(all);
   const running = helpers.filter(helper => helper.status === 'running').length;
@@ -42,7 +45,7 @@ export default function Workbench({ view }: { view: StatusView }) {
   const step = lead && currentStep(lead);
 
   return (
-    <div className="theme wb" data-h={h} data-tone={tone} data-detail={detail(view)} data-plan={plan ? true : undefined}>
+    <div className="theme wb" data-h={h} data-tone={tone} data-detail={level} data-plan={plan ? true : undefined} data-facts={observed ? true : undefined}>
       <div className="wb-title">
         <span className="wb-lights" aria-hidden="true"><i /><i /><i /></span>
         <span className="wb-command">
@@ -62,20 +65,13 @@ export default function Workbench({ view }: { view: StatusView }) {
 
       <aside className="wb-side">
         <h2 className="wb-side-title">Explorer: {agent.name}</h2>
-        {!steps && <>
+        {level === 0 && (
           <Section title="Presence">
             <Item mark={<i className="wb-dot" />} label={headlineText(view, h)} meta={h !== 'unknown' && view.presence.active ? `${view.presence.active} active` : ''} />
             <Item mark={<i className="wb-dot" data-ok={linkOk(view.presence) || undefined} />} label={linkText(view.presence)} />
             {view.observedAt !== undefined && <Item mark={<i className="wb-dot" data-dim />} label="Observed" meta={easternTime(view.observedAt, true)} />}
           </Section>
-          <Section title="Seen on this page" count={view.seen?.length ?? 0} grow>
-            {(view.seen ?? []).length === 0 && <p className="wb-empty">No work seen yet.</p>}
-            {[...seenSpans(view, 0)].reverse().slice(0, 14).map(span => (
-              <Item key={span.from} mark={<i className="wb-dot" data-outcome={span.to === undefined ? 'live' : 'finished'} />}
-                label={span.to === undefined ? 'Working' : 'Worked'} meta={`${easternTime(span.from)} · ${elapsed(span.from, span.to ?? view.now)}`} dim={span.to !== undefined} />
-            ))}
-          </Section>
-        </>}
+        )}
         {steps && (
           <Section title="Running" count={h === 'unknown' ? undefined : runs.length}>
             {all.length === 0 && <p className="wb-empty">{h === 'unknown' ? 'Not known while the feed is lost.' : 'Nothing running.'}</p>}
@@ -89,6 +85,15 @@ export default function Workbench({ view }: { view: StatusView }) {
                 </div>
               );
             })}
+          </Section>
+        )}
+        {level === 0 && (
+          <Section title="Seen on this page" count={view.seen?.length ?? 0} grow>
+            {(view.seen ?? []).length === 0 && <p className="wb-empty">No work seen yet.</p>}
+            {[...seenSpans(view, 0)].reverse().slice(0, 30).map(span => (
+              <Item key={span.from} mark={<i className="wb-dot" data-outcome={span.to === undefined ? 'live' : 'finished'} />}
+                label={span.to === undefined ? 'Working' : 'Worked'} meta={`${easternTime(span.from)} · ${elapsed(span.from, span.to ?? view.now)}`} dim={span.to !== undefined} />
+            ))}
           </Section>
         )}
         {helpers.length > 0 && (
@@ -144,7 +149,9 @@ export default function Workbench({ view }: { view: StatusView }) {
             )}
             <div className="wb-line" aria-hidden="true" />
 
-            {!steps ? <PresenceFence view={view} /> : <>
+            {observed && !steps && <ObservedLines view={view} />}
+            {!steps && <PresenceFence view={view} />}
+            {steps && <>
               {shown.map((run, index) => (
                 <div key={run.id} className="wb-run" data-resting={resting || run.endedAt !== undefined || undefined}>
                   <div className="wb-line wb-h2">
@@ -175,12 +182,22 @@ export default function Workbench({ view }: { view: StatusView }) {
               ))}
               {shown.length === 0 && <div className="wb-line"><span className="wb-mark" aria-hidden="true" /><p className="wb-dim">{h === 'unknown' ? 'Steps return with the presence feed.' : 'No turns yet today.'}</p></div>}
             </>}
+            {observed && steps && <ObservedLines view={view} />}
           </article>
           <div className="wb-minimap"><Minimap view={view} /></div>
         </div>
       </section>
 
-      {steps && (
+      {observed && (
+        <section className="wb-panel" data-observed>
+          <div className="wb-view">
+            <h3 className="wb-view-title">Active turns <b className="num">{view.seen?.length ?? 0}</b></h3>
+            <div className="wb-chart"><ActiveChart view={view} /></div>
+          </div>
+        </section>
+      )}
+
+      {level > 0 && steps && (
         <section className="wb-panel">
           <div className="wb-view">
             <h3 className="wb-view-title">Problems <b className="num" data-bad={problems.length > 0 || undefined}>{problems.length}</b></h3>
@@ -244,6 +261,24 @@ function Item({ mark, label, meta, letter, child, dim, attention }: {
       {mark}<span className="wb-label">{label}</span>
       {meta && <span className="wb-meta-t num">{meta}</span>}
       {letter && <b className="wb-letter" data-source={letter} title={sourceName[letter]}>{sourceLetter[letter]}</b>}
+    </div>
+  );
+}
+
+// What this page counted since it began watching, as a table in the document.
+function ObservedLines({ view }: { view: StatusView }) {
+  return (
+    <div className="wb-observed">
+      <div className="wb-line wb-h2"><span className="wb-mark" aria-hidden="true">##</span>
+        <h2>Seen on this page<em className="num"> · since {easternTime(view.watchedSince!)}</em></h2></div>
+      {factItems(view).map(item => (
+        <div key={item.key} className="wb-line wb-fact">
+          <span className="wb-mark" aria-hidden="true">|</span>
+          <span className="wb-fact-label">{item.label}</span>
+          <b className="num wb-fact-value">{item.value}</b>
+          <span className="wb-dim wb-fact-sub">{item.sub}</span>
+        </div>
+      ))}
     </div>
   );
 }

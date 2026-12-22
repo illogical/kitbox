@@ -8,6 +8,8 @@ import { Mic, PanelBottomClose, PanelBottomOpen, PanelRightClose, PanelRightOpen
 import { AppHeader } from './components/app-header';
 import { SettingsContent } from './components/settings-panel';
 import { initialTracker, trackPresence } from './status/model';
+import { dropLive, emptyFeeds, receiveObserved, receiveTalk } from './status/feeds';
+import type { StatusFeeds } from './status/feeds';
 import { PresenceWave } from './presence-wave';
 import { activityLabel, chatSchema, displayState, freshnessMs, isObserved, linkDetail, observedLabel, serverMessageSchema, unavailablePresence } from '@kitbox/shared';
 import type { ClientMessage, ConversationRow, Presence } from '@kitbox/shared';
@@ -46,6 +48,8 @@ function useControl() {
   const [live, setLive] = useState(false);
   const [connected, setConnected] = useState(false);
   const [observedAt, setObservedAt] = useState<number>();
+  // What the owner's socket relays to the Status page: Talk's own calls and, later, the bridge's detail.
+  const [feeds, setFeeds] = useState<StatusFeeds>(emptyFeeds);
   const controller = useMemo(() => new CallController((message: ClientMessage) => {
     if (socket.current?.readyState !== WebSocket.OPEN) return false;
     try {
@@ -108,6 +112,12 @@ function useControl() {
           } else if (parsed.data.type === 'presence') {
             receivePresence(parsed.data.presence);
             setConnected(true);
+          } else if (parsed.data.type === 'talk-status') {
+            const message = parsed.data;
+            setFeeds(previous => receiveTalk(previous, message, Date.now()));
+          } else if (parsed.data.type === 'observed-status') {
+            const message = parsed.data;
+            setFeeds(previous => receiveObserved(previous, message, Date.now()));
           }
           else controller.receive(parsed.data);
         } catch { ws.close(); }
@@ -120,12 +130,13 @@ function useControl() {
         setLive(false);
         clearTimeout(heartbeat);
         clearPresence();
+        setFeeds(dropLive);
         controller.disconnect();
         retry = setTimeout(connect, 1000);
       };
       ws.onerror = () => ws.close();
     }
-    function offline() { clearPresence(); socket.current?.close(); controller.disconnect(); }
+    function offline() { clearPresence(); setFeeds(dropLive); socket.current?.close(); controller.disconnect(); }
     function onHide() {
       if (document.hidden) controller.end();
       else if (Date.now() - lastPresenceAt >= freshnessMs) clearPresence();
@@ -146,7 +157,7 @@ function useControl() {
       document.removeEventListener('visibilitychange', onHide);
     };
   }, [cache, controller]);
-  return { controller, connected, meter, live, observedAt };
+  return { controller, connected, meter, live, observedAt, feeds };
 }
 
 const phases = { idle: '', permission: 'Allow mic', connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted' };
@@ -397,7 +408,7 @@ function App() {
   const [tracker, setTracker] = useState(() => initialTracker(status));
   useEffect(() => { setTracker(previous => trackPresence(previous, status, Date.now())); }, [status, control.observedAt]);
   return <Routes>
-    <Route path="/status" element={<Suspense fallback={null}><StatusPage tracker={tracker} /></Suspense>} />
+    <Route path="/status" element={<Suspense fallback={null}><StatusPage tracker={tracker} feeds={control.feeds} /></Suspense>} />
     <Route path="*" element={<Conversation control={control} status={status} />} />
   </Routes>;
 }

@@ -3,8 +3,8 @@
 import { easternTime } from '@kitbox/shared';
 import type { StatusView } from '../model';
 import { activeRuns, agent, categoryTotals, elapsed, hasHistory, hasOwner, hasSteps, headline, nowLine, sourceName, tally, todayTurns } from '../model';
-import { AgentMark, Clock, Glyph, LinkLine, Meter, PlanMeters, Ribbon, StateWord, StepMark, runMark, seenSpans } from '../../components/status/parts';
-import { detail } from './detail';
+import { ActiveChart, AgentMark, Clock, Facts, Glyph, LinkLine, Meter, PlanMeters, Ribbon, StateWord, StepMark, runMark, seenSpans } from '../../components/status/parts';
+import { detail, factsShown, stepsShown } from './detail';
 import './flight-log.css';
 
 export default function FlightLog({ view }: { view: StatusView }) {
@@ -17,10 +17,16 @@ export default function FlightLog({ view }: { view: StatusView }) {
   const liveIds = new Set(all.map(run => run.startedAt));
   const past = todayTurns(view).filter(turn => !liveIds.has(turn.startedAt)).slice(-12);
   const cats = categoryTotals(view, true);
-  const seen = hasSteps(view) ? [] : seenSpans(view, 0).slice(-12);
+  const level = detail(view);
+  // Without history, the log lists what this page saw. A stretch a listed request already explains is not repeated.
+  const resting = level === 0 && all.length === 0 && view.lastRun ? [view.lastRun] : [];
+  const listed = [...all, ...resting];
+  const explained = (span: { from: number; to?: number | undefined }) => listed.some(run =>
+    span.from <= (run.endedAt ?? view.now) + 6000 && (span.to ?? view.now) >= run.startedAt - 6000);
+  const seen = hasHistory(view) ? [] : seenSpans(view, 0).filter(span => !explained(span)).slice(-30);
   const live = view.presence.feed === 'available' && h !== 'unknown';
   return (
-    <div className="theme flog" data-h={h} data-detail={detail(view)}>
+    <div className="theme flog" data-h={h} data-detail={level}>
       <section className="flog-log" aria-label="Run log">
         <div className="flog-bar">
           <span className="flog-prompt">{agent.name.toLowerCase()}@hermes <em>~/status</em></span>
@@ -33,7 +39,7 @@ export default function FlightLog({ view }: { view: StatusView }) {
                 <span className="flog-time num">{easternTime(span.from, true)}</span>
                 <StepMark status={span.to === undefined ? 'running' : 'done'} />
                 <span className="flog-src">presence</span>
-                <span className="flog-title">{span.to === undefined ? 'working' : 'worked'}{span.active > 1 ? ` · ${span.active} turns` : ''}</span>
+                <span className="flog-title">{span.to === undefined ? 'working' : 'worked'}{span.active > 1 ? ` · peak ${span.active}` : ''}</span>
                 <span className="flog-dur num">{elapsed(span.from, span.to ?? view.now)}</span>
               </div>
             ))}
@@ -46,7 +52,7 @@ export default function FlightLog({ view }: { view: StatusView }) {
                 <span className="flog-dur num">{turn.steps} steps · {elapsed(turn.startedAt, turn.endedAt)}</span>
               </div>
             ))}
-            {all.map(run => (
+            {listed.map(run => (
               <div key={run.id} className="flog-run" data-outcome={run.outcome ?? 'live'}>
                 <div className="flog-head">
                   <span className="flog-time num">{easternTime(run.startedAt, true)}</span>
@@ -60,7 +66,7 @@ export default function FlightLog({ view }: { view: StatusView }) {
                     <li key={step.id} data-status={step.status}>
                       <span className="branch" aria-hidden="true" />
                       <StepMark status={step.status} />
-                      <Glyph category={step.category} size={13} />
+                      <Glyph category={step.kind === 'agent' ? 'agent' : step.category} size={13} />
                       <span className="flog-label">{step.label}</span>
                       <span className="flog-dur num">{elapsed(step.startedAt, step.endedAt ?? view.now)}</span>
                     </li>
@@ -97,11 +103,15 @@ export default function FlightLog({ view }: { view: StatusView }) {
         <p className="flog-now" data-tone={line.tone}>{line.text}</p>
         <dl className="flog-stats">
           <div><dt>Active</dt><dd className="num">{h === 'unknown' ? '–' : view.presence.active}</dd></div>
-          {hasSteps(view) && <div><dt>Steps live</dt><dd className="num">{runs.reduce((sum, run) => sum + run.steps.length, 0)}</dd></div>}
+          {stepsShown(view) && <div><dt>Steps live</dt><dd className="num">{runs.reduce((sum, run) => sum + run.steps.length, 0)}</dd></div>}
           {hasOwner(view) && <div><dt>Helpers</dt><dd className="num">{runs.reduce((sum, run) => sum + (run.helpers ?? []).filter(helper => helper.status === 'running').length, 0)}</dd></div>}
           {hasHistory(view) && <div><dt>Today</dt><dd className="num">{today.turns}</dd></div>}
         </dl>
-        {hasSteps(view) && <div className="flog-cats" aria-label="Tools this turn">
+        {level === 0 && factsShown(view) && <div className="flog-observed">
+          <Facts view={view} />
+          <div className="flog-chart"><ActiveChart view={view} /></div>
+        </div>}
+        {stepsShown(view) && <div className="flog-cats" aria-label="Tools this turn">
           {cats.map(([c, n]) => <span key={c} data-cat={c} data-zero={n === 0 || undefined}><Glyph category={c} size={13} /><b className="num">{n}</b></span>)}
         </div>}
         {(runs[0]?.model || usage || view.owner?.plan) && <div className="flog-meters">

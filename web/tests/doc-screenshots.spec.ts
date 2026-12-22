@@ -33,6 +33,15 @@ test('reference screenshots at the owner’s primary screens', async ({ page, br
         await page.screenshot({ path: `${root}${name}/${theme}-${scenario}.jpg`, type: 'jpeg', quality: 90 });
       }
     }
+    // What live /status shows today: presence only (Tier 0), and the same with a Talk call's steps.
+    for (const theme of themes) {
+      for (const [suffix, extra] of [['live-presence', ''], ['live-talk', '&talk=1']] as const) {
+        await page.goto(`/status?theme=${theme}&scenario=parallel&at=30&tier=0${extra}`);
+        await expect(page.locator('.status-body .theme')).toBeVisible();
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `${root}${name}/${theme}-${suffix}.jpg`, type: 'jpeg', quality: 90 });
+      }
+    }
     await page.goto('/status?theme=bento&scenario=parallel&at=36&tier=2');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.waitForTimeout(300);

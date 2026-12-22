@@ -6,10 +6,14 @@ import { createConversationHandles, resumedHistory } from './conversations.js';
 import type { ConversationHandles } from './conversations.js';
 import { GatewayRefusal, VoiceError } from './hermes.js';
 import type { HermesGateway, HermesVoice, VoiceErrorCode } from './hermes.js';
+import { categoryOf, createTalkRuns } from './talk-run.js';
+import type { TalkRuns } from './talk-run.js';
 
 type Frame = Record<string, unknown>;
 interface Turn {
   requestId: string;
+  // This request in the Status relay (talk-run.ts).
+  run: string;
   admissionId?: string;
   generation?: number;
   early: Frame[];
@@ -62,8 +66,10 @@ function activityLabel(kind: 'tool' | 'agent', payload: Frame) {
   return 'a tool';
 }
 
+// `talk` keeps the label-only shape of each request for the Status page. It is independent of the
+// call's own `activity` opt-in, which only controls what this call's page shows.
 export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, message: ServerMessage) => void,
-  log: (event: VoiceLog) => void, handles: ConversationHandles = createConversationHandles()) {
+  log: (event: VoiceLog) => void, handles: ConversationHandles = createConversationHandles(), talk: TalkRuns = createTalkRuns(() => {})) {
   let active: Call | undefined;
   function record(call: Call, event: VoiceLog['event'], category?: VoiceErrorCode, clientEvent?: LiveReport) {
     if (event !== 'failed' && event !== 'ended' && call.logCount >= 40) return;
@@ -84,6 +90,8 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
     if (active?.socket !== socket) return;
     const call = active;
     record(call, 'ended');
+    // A request still running when the call ends has no outcome we can observe.
+    if (call.turn) talk.abandon(call.turn.run);
     active = undefined;
     call.lifetime.abort();
     const { gateway, attached } = call;
@@ -136,7 +144,9 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       work.last = { kind, label, at: now };
       work.open.set(key, 1);
     } else if (!work.open.delete(key)) return;
-    emit(call, { type: 'live-activity', callId: call.id, requestId: turn.requestId, kind, label, phase });
+    talk.step(turn.run, { key, kind, label, category: kind === 'tool' ? categoryOf(payload.name) : 'generic' }, phase,
+      phase === 'end' && payload.is_error === true);
+    if (call.activity) emit(call, { type: 'live-activity', callId: call.id, requestId: turn.requestId, kind, label, phase });
   }
   function event(call: Call, frame: Frame) {
     if (active !== call || !call.sessionId || frame.session_id !== call.sessionId) return;
@@ -148,7 +158,7 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
     const admissionId = frame.admission_id ?? payload.admission_id;
     if (typeof admissionId !== 'string') return;
     if (!turn.admissionId) {
-      if (call.activity && activityTypes.has(String(frame.type)) && turn.work.early.length < 32) turn.work.early.push(frame);
+      if (activityTypes.has(String(frame.type)) && turn.work.early.length < 32) turn.work.early.push(frame);
       // The authority can publish a completion before the submit receipt arrives.
       if (['message.complete', 'approval.request', 'clarify.request', 'approval.settled', 'clarify.settled', 'message.start'].includes(String(frame.type))) {
         if (turn.early.length >= 32) return fail(call, new VoiceError('hermes_unavailable'));
@@ -167,18 +177,25 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       case 'tool.complete':
       case 'subagent.start':
       case 'subagent.complete':
-        if (call.activity) activity(call, turn, frame, payload);
+        activity(call, turn, frame, payload);
         break;
-      case 'approval.request': notice(call, turn, 'approval'); break;
-      case 'clarify.request': notice(call, turn, 'clarification'); break;
+      case 'approval.request': talk.attention(turn.run, 'approval'); notice(call, turn, 'approval'); break;
+      case 'clarify.request': talk.attention(turn.run, 'clarify'); notice(call, turn, 'clarification'); break;
       case 'approval.settled':
-      case 'clarify.settled': notice(call, turn, 'resolved'); break;
+      case 'clarify.settled': talk.attention(turn.run, undefined); notice(call, turn, 'resolved'); break;
       case 'message.complete': {
         call.turn = undefined;
         call.stage = 'ready';
         record(call, 'settled');
-        if (payload.outcome === 'cancelled' || payload.status === 'interrupted') return notice(call, turn, 'cancelled');
-        if (payload.outcome !== 'completed' && payload.status !== 'complete') return notice(call, turn, 'failed');
+        if (payload.outcome === 'cancelled' || payload.status === 'interrupted') {
+          talk.settle(turn.run, 'interrupted');
+          return notice(call, turn, 'cancelled');
+        }
+        if (payload.outcome !== 'completed' && payload.status !== 'complete') {
+          talk.settle(turn.run, 'failed');
+          return notice(call, turn, 'failed');
+        }
+        talk.settle(turn.run, 'finished');
         const text = typeof payload.text === 'string' ? payload.text : '';
         emit(call, { type: 'live-result', callId: call.id, requestId: turn.requestId, text: text.slice(0, 16000) });
         break;
@@ -332,7 +349,7 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
           text: 'A Hermes request is still in progress. Ask to change or cancel it first.' });
         return;
       }
-      const turn: Turn = { requestId: message.requestId, early: [], controlling: false,
+      const turn: Turn = { requestId: message.requestId, run: talk.begin(), early: [], controlling: false,
         work: { steps: 0, open: new Map(), early: [] } };
       call.turn = turn;
       call.stage = 'submitting';

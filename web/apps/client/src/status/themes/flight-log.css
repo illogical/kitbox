@@ -47,6 +47,12 @@
   & .flog-stats div { padding: 7px 12px; border-radius: 12px; background: #0d161b; border: 1px solid var(--line); }
   & .flog-stats dt { font: .62rem var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--dim); }
   & .flog-stats dd { font-size: 1.4rem; font-weight: 300; }
+  & .flog-observed { display: flex; flex-direction: column; gap: 12px; min-height: 0; flex: 1; }
+  & .flog-observed .facts { grid-template-columns: 1fr 1fr; gap: 8px; }
+  & .flog-observed .facts > div { padding: 8px 12px; border-radius: 12px; }
+  & .flog-observed .facts dd { font-size: 1.4rem; }
+  & .flog-observed .facts > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  & .flog-chart { flex: 1; min-height: 110px; max-height: 220px; padding: 10px 6px 0 4px; border-radius: 12px; background: #0d161b; border: 1px solid var(--line); }
   & .flog-cats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   & .flog-cats > span { display: flex; align-items: center; justify-content: space-between; padding: 6px 9px; border-radius: 9px; background: color-mix(in srgb, var(--cat) 8%, #0d161b);
     border: 1px solid color-mix(in srgb, var(--cat) 22%, transparent); font: .8rem var(--mono); }

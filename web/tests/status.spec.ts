@@ -168,6 +168,59 @@ test('live mode shows presence only, keeps unknown apart from idle and never ask
   expect(fixtures).toEqual([]);
 });
 
+test('a Talk call’s steps reach every theme from the relay, with labels only and no source chips', async ({ page }) => {
+  const presence = { source: 'hermes', feed: 'available', state: 'working', connection: 'all', tracking: 'limited', active: 1 };
+  let timer: ReturnType<typeof setInterval> | undefined;
+  await page.routeWebSocket('**/events', socket => {
+    const post = () => {
+      const now = Date.now();
+      socket.send(JSON.stringify({ type: 'presence', presence }));
+      socket.send(JSON.stringify({ type: 'talk-status', now, run: {
+        id: 't1', source: 'talk', startedAt: now - 9000,
+        steps: [
+          { id: 's1', category: 'file', label: 'Read docs/TASKS.md', status: 'done', startedAt: now - 8000, endedAt: now - 5000 },
+          { id: 's2', category: 'run', label: 'Run the unit tests', status: 'running', startedAt: now - 4000 },
+          { id: 's3', category: 'web', label: 'Fetch the release notes', status: 'running', startedAt: now - 3000 },
+        ],
+      } }));
+    };
+    post();
+    clearInterval(timer);
+    timer = setInterval(post, 1000);
+  });
+  for (const [width, height] of [[1470, 956], [1180, 820]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const theme of themes) {
+      await page.goto(`/status?theme=${theme}&scenario=tour`);
+      const label = `${theme} at ${width}x${height}`;
+      await expect(page.locator('.theme'), label).toHaveAttribute('data-detail', '0');
+      await expect(page.locator('.status-body').getByText('Run the unit tests').filter({ visible: true }).first(), label).toBeVisible();
+      await expect(page.locator('.status-body').getByText('Read docs/TASKS.md').filter({ visible: true }).first(), label).toBeVisible();
+      const box = await layout(page);
+      expect(box.text, label).not.toMatch(/coverage|limited/i);
+      expect(box.bodyHeight, `${label}: no scroll`).toBeLessThanOrEqual(box.bodyClientHeight + 1);
+      await expect(page.locator('.sim-chip'), label).toHaveCount(0);
+    }
+  }
+  clearInterval(timer);
+});
+
+test('presence alone still fills the screen with what the page saw, in every theme', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [width, height] of [[1470, 956], [1180, 820]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const theme of themes) {
+      await openFixture(page, theme, 'parallel', 30, 0);
+      const label = `${theme} at ${width}x${height}`;
+      const text = await page.locator('.status-body').innerText();
+      expect(text, label).toMatch(/turns seen/i);
+      expect(text, label).toMatch(/busy/i);
+      expect(text, label).not.toMatch(/coverage|limited/i);
+      await expect(page.locator('.status-body .achart').first(), label).toBeVisible();
+    }
+  }
+});
+
 test('Settings choose a theme at once, keep it per device and let ?theme= override one load', async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
   await page.goto('/status');

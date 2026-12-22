@@ -47,7 +47,7 @@ if ((bridge || owner) && (!bridge || !owner?.trim() || !httpsOrigin || lanPrevie
 const url = bridge ? bridgeUrl(bridge) : undefined;
 const localMeter = process.env.KITBOX_LOCAL_METER === '1';
 if (localMeter && !url) throw new Error('Local meter requires the owner-only HTTPS preview.');
-const livePresence = url && owner ? { owner, localMeter, read: (signal: AbortSignal) => readPresence(url, signal) } : undefined;
+const livePresence = url && owner ? { owner, localMeter, read: (signal: AbortSignal, onDetail?: Parameters<typeof readPresence>[3]) => readPresence(url, signal, fetch, onDetail) } : undefined;
 let liveVoice;
 if (live) {
   if (!livePresence || !httpsOrigin || !served || lanPreview) throw new Error('Live voice requires the owner-only HTTPS service.');

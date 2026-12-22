@@ -3,12 +3,15 @@
 // Richer tiers are optional fields; a module whose field is absent is hidden, never explained.
 import { activityLabel, displayState, easternTime, freshnessMs, hermesTimeZone, isObserved, linkDetail } from '@kitbox/shared';
 import type { Presence, StatusCategory, StatusHistoryTurn, StatusRun, StatusSource, StatusStep, StatusView } from '@kitbox/shared';
+import { applyFeeds, emptyFeeds } from './feeds';
+import type { StatusFeeds } from './feeds';
 
 export type { StatusView, StatusRun, StatusStep, StatusHistoryTurn, StatusCategory, StatusSource };
 export type Category = StatusCategory | 'agent';
 
 export const agent = { name: 'Kit', monogram: 'K' };
-export const finishCueMs = 20_000;
+export { finishCueMs } from './feeds';
+import { finishCueMs } from './feeds';
 export const categories: StatusCategory[] = ['file', 'search', 'web', 'run', 'edit', 'generic'];
 export const categoryCaption: Record<Category, string> = {
   file: 'Reading a file', search: 'Searching files', web: 'Using the web', run: 'Running a tool',
@@ -55,7 +58,8 @@ export function headline(view: StatusView): Headline {
   if (state === 'initializing') return 'connecting';
   if (isStale(view)) return 'unknown';
   if (activeRuns(view).some(run => run.attention)) return 'attention';
-  if (state === 'working') return 'working';
+  // A request Talk itself is running is first-hand: it counts as work a poll before presence says so.
+  if (state === 'working' || activeRuns(view).length > 0) return 'working';
   if (state === 'finished') return cueShown(view) ? 'finished' : 'standing_by';
   if (state === 'notice' || state === 'failed' || state === 'interrupted') return 'notice';
   return 'standing_by';
@@ -92,9 +96,11 @@ export function nowLine(view: StatusView): { text: string; tone: Tone } {
     return { text: `${notice.outcome === 'failed' ? 'Failed' : 'Interrupted'} at ${easternTime(notice.at)}${notice.title ? ` · ${notice.title}` : ''}`, tone: 'problem' };
   }
   if (h === 'working') {
-    if (!hasSteps(view)) return { text: view.presence.active > 1 ? `${view.presence.active} turns active` : 'One turn active', tone: 'live' };
     const step = runs.flatMap(run => run.steps).filter(item => item.status === 'running').at(-1);
-    return { text: step ? step.label : 'Waiting for the first step…', tone: 'live' };
+    if (step) return { text: step.label, tone: 'live' };
+    // Steps are known only for the requests listed; other work is just counted.
+    if (runs.length > 0 && runs.length >= view.presence.active) return { text: 'Waiting for the first step…', tone: 'live' };
+    return { text: view.presence.active > 1 ? `${view.presence.active} turns active` : 'One turn active', tone: 'live' };
   }
   const last = todayTurns(view).at(-1);
   if (last) return { text: `Last turn ended ${easternTime(last.endedAt)}`, tone: 'calm' };
@@ -137,7 +143,7 @@ export function tally(view: StatusView) {
 export function categoryTotals(view: StatusView, liveOnly = false): [StatusCategory, number][] {
   const totals: Partial<Record<StatusCategory, number>> = {};
   if (!liveOnly) for (const turn of todayTurns(view)) for (const [c, n] of Object.entries(turn.categories) as [StatusCategory, number][]) totals[c] = (totals[c] ?? 0) + n;
-  for (const run of activeRuns(view)) for (const step of run.steps) totals[step.category] = (totals[step.category] ?? 0) + 1;
+  for (const run of activeRuns(view)) for (const step of run.steps) if (step.kind !== 'agent') totals[step.category] = (totals[step.category] ?? 0) + 1;
   return categories.map(c => [c, totals[c] ?? 0]);
 }
 // Tools started in the last ten minutes.
@@ -151,17 +157,36 @@ export interface PresenceTracker {
   activeSeenAt?: number;
   finishedSince?: number;
   seen: { from: number; to?: number; active: number }[];
+  // When the page first had an observed snapshot, and what it counted since.
+  watchedSince?: number;
+  seenTurns: number;
+  // The active count at the last observed snapshot; unknown after an unobserved one.
+  lastActive?: number;
+  samples: { at: number; active: number }[];
 }
-export const initialTracker = (presence: Presence): PresenceTracker => ({ presence, seen: [] });
-const seenLimit = 50;
+export const initialTracker = (presence: Presence): PresenceTracker => ({ presence, seen: [], seenTurns: 0, samples: [] });
+export const seenLimit = 200;
+const sampleLimit = 400;
 
 // Fold one presence snapshot, received at `at`, into what the page has seen.
 export function trackPresence(previous: PresenceTracker, presence: Presence, at: number): PresenceTracker {
   const state = displayState(presence);
   const observed = isObserved(presence);
   const next: PresenceTracker = { ...previous, presence, seen: previous.seen };
-  if (observed) next.observedAt = at;
+  if (observed) {
+    next.observedAt = at;
+    next.watchedSince ??= at;
+  }
   const open = previous.seen.at(-1)?.to === undefined ? previous.seen.at(-1) : undefined;
+  // Turn starts the page saw: each rise of the active count. A feed gap forgets the baseline, so a
+  // return at the same count is not a new turn.
+  if (observed) {
+    const active = state === 'working' ? presence.active : 0;
+    const base = previous.lastActive ?? (open ? open.active : 0);
+    next.seenTurns = previous.seenTurns + Math.max(0, active - base);
+    next.lastActive = active;
+    if (previous.samples.at(-1)?.active !== active) next.samples = [...previous.samples, { at, active }].slice(-sampleLimit);
+  } else delete next.lastActive;
   if (state === 'working') {
     next.workingSince = previous.workingSince ?? at;
     next.activeSeenAt = at;
@@ -179,13 +204,48 @@ export function trackPresence(previous: PresenceTracker, presence: Presence, at:
   return next;
 }
 
-// The live view: tier 0 only until the bridge sends more (S2).
-export function liveView(tracker: PresenceTracker, now: number): StatusView {
-  return {
+// Totals from the spans the page has seen, for the layouts that have no history. They describe this
+// page's own watching, never "today": the page cannot know what happened before it opened.
+export interface ObservedFacts {
+  since: number; turns: number; busyMs: number; stretches: number; peak: number;
+  longest?: { ms: number; from: number };
+  last?: { endedAt: number; ms: number };
+}
+export function observedFacts(view: StatusView): ObservedFacts | undefined {
+  if (view.watchedSince === undefined) return undefined;
+  const spans = view.seen ?? [];
+  let busyMs = 0;
+  let longest: ObservedFacts['longest'];
+  let last: ObservedFacts['last'];
+  for (const span of spans) {
+    const ms = Math.max(0, (span.to ?? view.now) - span.from);
+    busyMs += ms;
+    if (!longest || ms > longest.ms) longest = { ms, from: span.from };
+    if (span.to !== undefined && (!last || span.to >= last.endedAt)) last = { endedAt: span.to, ms };
+  }
+  return { since: view.watchedSince, turns: view.seenTurns ?? 0, busyMs, stretches: spans.length,
+    peak: Math.max(0, ...spans.map(span => span.active)), ...(longest ? { longest } : {}), ...(last ? { last } : {}) };
+}
+
+// "38s", "4m 12s", "1h 05m": compact lengths for facts.
+export function compactDuration(ms: number) {
+  const total = Math.max(0, Math.round(ms / 1000));
+  if (total < 60) return `${total}s`;
+  const m = Math.floor(total / 60);
+  if (m < 60) return `${m}m ${String(total % 60).padStart(2, '0')}s`;
+  return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+}
+
+// The live view. It starts from presence alone (tier 0) and adds what each feed has relayed.
+export function liveView(tracker: PresenceTracker, now: number, feeds: StatusFeeds = emptyFeeds): StatusView {
+  const observed = displayState(tracker.presence);
+  const base: StatusView = {
     now, presence: tracker.presence, seen: tracker.seen,
+    ...(tracker.watchedSince !== undefined ? { watchedSince: tracker.watchedSince, seenTurns: tracker.seenTurns, samples: tracker.samples } : {}),
     ...(tracker.observedAt !== undefined ? { observedAt: tracker.observedAt } : {}),
-    ...(tracker.workingSince !== undefined && displayState(tracker.presence) === 'working' ? { workingSince: tracker.workingSince } : {}),
+    ...(tracker.workingSince !== undefined && observed === 'working' ? { workingSince: tracker.workingSince } : {}),
     ...(tracker.activeSeenAt !== undefined ? { activeSeenAt: tracker.activeSeenAt } : {}),
-    ...(tracker.finishedSince !== undefined && displayState(tracker.presence) === 'finished' ? { cue: { endedAt: tracker.finishedSince } } : {}),
+    ...(tracker.finishedSince !== undefined && observed === 'finished' ? { cue: { endedAt: tracker.finishedSince } } : {}),
   };
+  return applyFeeds(base, feeds, tracker.finishedSince);
 }

@@ -3,8 +3,8 @@
 import { easternTime } from '@kitbox/shared';
 import type { StatusView } from '../model';
 import { activeRuns, categoryTotals, currentStep, elapsed, hasHistory, hasOwner, hasSteps, headline, helpersOf, nowLine, tally } from '../model';
-import { AgentMark, Clock, Glyph, LinkLine, Meter, PlanMeters, Ribbon, RunHeader, SeenRibbon, SourceChip, StateWord, StepMark, StepRow, WaveBand } from '../../components/status/parts';
-import { detail } from './detail';
+import { ActiveChart, AgentMark, Clock, Facts, Glyph, LinkLine, Meter, PlanMeters, Ribbon, RunHeader, SeenRibbon, SourceChip, StateWord, StepMark, StepRow, Stretches, WaveBand } from '../../components/status/parts';
+import { detail, factsShown, stepsShown } from './detail';
 import './observatory.css';
 
 export default function Observatory({ view }: { view: StatusView }) {
@@ -24,6 +24,20 @@ export default function Observatory({ view }: { view: StatusView }) {
   const attention = runs.some(run => run.attention);
   const level = detail(view);
   const model = lead?.model;
+  const showSteps = stepsShown(view);
+  const stepsPanel = showSteps && <section className="panel obs-steps" aria-label="Steps">
+    <h3 className="eyebrow">{resting ? `Last turn · ended ${easternTime(shown[0]!.endedAt!)}` : 'Steps'}</h3>
+    <div className="scroll">
+      {shown.length === 0 && <p className="empty">No steps yet. They appear here as Kit uses tools.</p>}
+      {shown.map(run => (
+        <section key={run.id} className="run" data-ended={run.endedAt !== undefined || undefined} data-resting={resting || undefined}>
+          <RunHeader run={run} now={view.now} />
+          <ol>{run.steps.slice(-8).map(step => <StepRow key={step.id} step={step} now={view.now} />)}</ol>
+          {run.steps.length > 8 && <p className="more">+ {run.steps.length - 8} earlier</p>}
+        </section>
+      ))}
+    </div>
+  </section>;
   return (
     <div className="theme obs" data-h={h} data-detail={level}>
       <div className="obs-top">
@@ -44,27 +58,29 @@ export default function Observatory({ view }: { view: StatusView }) {
         </div>
       </section>
 
-      {level === 0 ? <section className="panel obs-seen" aria-label="Seen on this page">
-        <div className="obs-seen-head">
-          <h3 className="eyebrow">Seen on this page</h3>
-          <span className="num">{h === 'unknown' ? '–' : view.presence.active} active</span>
-          <span className="tokens num">Observed {view.observedAt !== undefined ? easternTime(view.observedAt, true) : '–'}</span>
-        </div>
-        <SeenRibbon view={view} />
-      </section> : <section className="obs-cols">
-        {hasSteps(view) && <section className="panel obs-steps" aria-label="Steps">
-          <h3 className="eyebrow">{resting ? `Last turn · ended ${easternTime(shown[0]!.endedAt!)}` : 'Steps'}</h3>
-          <div className="scroll">
-            {shown.length === 0 && <p className="empty">No steps yet. They appear here as Kit uses tools.</p>}
-            {shown.map(run => (
-              <section key={run.id} className="run" data-ended={run.endedAt !== undefined || undefined} data-resting={resting || undefined}>
-                <RunHeader run={run} now={view.now} />
-                <ol>{run.steps.slice(-8).map(step => <StepRow key={step.id} step={step} now={view.now} />)}</ol>
-                {run.steps.length > 8 && <p className="more">+ {run.steps.length - 8} earlier</p>}
-              </section>
-            ))}
-          </div>
+      {level === 0 ? (factsShown(view) ? <section className="obs-observed" data-steps={showSteps || undefined}>
+        {stepsPanel}
+        <div className="obs-facts"><Facts view={view} /></div>
+        <section className="panel obs-chart" aria-label="Active turns">
+          <h3 className="eyebrow">Active turns <span className="num">since {easternTime(view.watchedSince!)}</span></h3>
+          <div className="obs-chart-body"><ActiveChart view={view} /></div>
+        </section>
+        {!showSteps && <section className="panel obs-stretches" aria-label="Seen on this page">
+          <h3 className="eyebrow">Seen on this page <span className="num">{view.seen?.length ?? 0}</span></h3>
+          <Stretches view={view} limit={10} />
         </section>}
+      </section> : <>
+        {stepsPanel && <section className="obs-observed" data-steps>{stepsPanel}</section>}
+        {!showSteps && <section className="panel obs-seen" aria-label="Seen on this page">
+          <div className="obs-seen-head">
+            <h3 className="eyebrow">Seen on this page</h3>
+            <span className="num">{h === 'unknown' ? '–' : view.presence.active} active</span>
+            <span className="tokens num">Observed {view.observedAt !== undefined ? easternTime(view.observedAt, true) : '–'}</span>
+          </div>
+          <SeenRibbon view={view} />
+        </section>}
+      </>) : <section className="obs-cols">
+        {hasSteps(view) && stepsPanel}
 
         {(hasOwner(view) || attention) && <div className="obs-mid">
           {attention && (

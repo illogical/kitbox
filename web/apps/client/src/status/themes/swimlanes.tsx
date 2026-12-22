@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { easternTime } from '@kitbox/shared';
 import type { StatusHistoryTurn, StatusRun, StatusView } from '../model';
 import { activeRuns, agent, easternHour, elapsed, hasHistory, hasSteps, headline, nowLine, sourceName, tally, todayTurns } from '../model';
-import { AgentMark, Clock, Glyph, LinkLine, Meter, PlanMeters, SourceChip, StateWord, StepMark, StepRow, runMark, seenSpans } from '../../components/status/parts';
-import { detail } from './detail';
+import { ActiveChart, AgentMark, Clock, Facts, Glyph, LinkLine, Meter, PlanMeters, SourceChip, StateWord, StepMark, StepRow, runMark, seenSpans } from '../../components/status/parts';
+import { compactDuration } from '../model';
+import { detail, factsShown, stepsShown } from './detail';
 import './swimlanes.css';
 
 type Window = 'auto' | '10m' | '1h' | 'today';
@@ -17,23 +18,29 @@ export default function Swimlanes({ view }: { view: StatusView }) {
   const h = headline(view);
   const runs = activeRuns(view);
   const all = view.runs ?? [];
+  const level = detail(view);
+  const observed = level === 0 && factsShown(view);
   const line = nowLine(view);
   const today = tally(view);
   // Auto fits the live runs (2 to 60 minutes) and falls back to today, or the last hour, when idle.
-  const earliest = Math.min(...all.map(run => run.startedAt), ...(hasSteps(view) ? [] : (view.seen ?? []).filter(span => span.to === undefined).map(span => span.from)), view.now);
+  const earliest = Math.min(...all.map(run => run.startedAt), ...(hasHistory(view) ? [] : (view.seen ?? []).filter(span => span.to === undefined).map(span => span.from)), view.now);
   const fitMin = fitSteps.find(m => m * 60_000 >= (view.now - earliest) * 1.3 + 20_000) ?? 60;
   const busy = all.length > 0 || earliest < view.now;
-  const effective = win === 'auto' ? (busy ? 'fit' : hasHistory(view) ? 'today' : '1h') : win;
+  const dayView = hasHistory(view) || observed;
+  const effective = win === 'auto' ? (busy ? 'fit' : dayView ? 'today' : '1h') : win;
   const spanMs = effective === 'fit' ? fitMin * 60_000 : effective === '10m' ? 10 * 60_000 : 3600_000;
   const end = view.now + (effective === 'today' ? 15 * 60_000 : spanMs * .08);
   const history = todayTurns(view);
-  const start = effective === 'today' ? Math.min(easternHour(view.now, 7), history[0]?.startedAt ?? Infinity, view.now - 2 * 3600_000) : end - spanMs;
+  const start = effective === 'today' ? Math.min(easternHour(view.now, 7), history[0]?.startedAt ?? Infinity, view.watchedSince ?? Infinity, view.now - 2 * 3600_000) : end - spanMs;
   const span = end - start;
   const x = (at: number) => `${Math.max(0, Math.min(1, (at - start) / span)) * 100}%`;
   const w = (a: number, b: number) => `max(2px, ${Math.max(0, (Math.min(b, end) - Math.max(a, start)) / span) * 100}%)`;
   const liveIds = new Set(all.map(run => run.startedAt));
   const past = history.filter(turn => turn.endedAt > start && !liveIds.has(turn.startedAt));
-  const seen = hasSteps(view) ? [] : seenSpans(view, start);
+  // Without history the page's own stretches are the lanes. A stretch an open request already shows is not repeated.
+  const covered = (span: { from: number; to?: number | undefined }) => all.some(run => span.from <= (run.endedAt ?? view.now) + 6000 && (span.to ?? view.now) >= run.startedAt - 6000);
+  const seen = hasHistory(view) ? [] : seenSpans(view, start).filter(span => !covered(span));
+  const seenLanes = effective === 'today' ? (seen.length ? [seen] : []) : [...seen].reverse().map(span => [span]);
   const selected = all.find(run => run.id === picked) ?? runs[0] ?? all.at(-1);
   const usage = selected?.usage;
   const ticks: number[] = [];
@@ -47,7 +54,7 @@ export default function Swimlanes({ view }: { view: StatusView }) {
   }
   const nothing = all.length === 0 && past.length === 0 && seen.length === 0;
   return (
-    <div className="theme lanes" data-h={h} data-detail={detail(view)}>
+    <div className="theme lanes" data-h={h} data-detail={level} data-observed={observed || undefined} data-steps={level === 0 && stepsShown(view) ? '' : undefined}>
       <div className="lanes-top">
         <AgentMark />
         <h2><StateWord view={view} /></h2>
@@ -62,19 +69,27 @@ export default function Swimlanes({ view }: { view: StatusView }) {
             {ticks.map(at => <span key={at} className="lanes-tick" style={{ left: x(at) }}><em className="num">{easternTime(at, tickStep < 60_000)}</em></span>)}
           </div>
           <div className="lanes-win" role="radiogroup" aria-label="Time window">
-            {(['auto', '10m', '1h', ...(hasHistory(view) ? ['today'] : [])] as Window[]).map(value => (
+            {(['auto', '10m', '1h', ...(dayView ? ['today'] : [])] as Window[]).map(value => (
               <button key={value} role="radio" aria-checked={win === value} onClick={() => setWin(value)}>{value}</button>
             ))}
           </div>
         </div>
         <div className="lanes-lanes">
-          {seen.length > 0 && <div className="lanes-lane past seen">
-            <span className="lanes-label"><StepMark status={seen.at(-1)!.to === undefined ? 'running' : 'done'} /><span className="lanes-title">{agent.name} · presence</span></span>
-            <div className="lanes-track">
-              {seen.map(item => <span key={item.from} className="lanes-block" data-status={item.to === undefined ? 'running' : 'done'}
-                style={{ left: x(item.from), width: w(item.from, item.to ?? view.now) }} />)}
+          {seenLanes.map(spans => (
+            <div key={spans[0]!.from} className="lanes-lane past seen">
+              <span className="lanes-label">
+                <StepMark status={spans.at(-1)!.to === undefined ? 'running' : 'done'} />
+                {effective === 'today'
+                  ? <><span className="lanes-title">{agent.name} · seen on this page</span><span className="num">{spans.length}</span></>
+                  : <><span className="lanes-title">{easternTime(spans[0]!.from)}{spans[0]!.active > 1 ? ` · peak ${spans[0]!.active}` : ''}</span>
+                    <span className="num">{compactDuration((spans[0]!.to ?? view.now) - spans[0]!.from)}</span></>}
+              </span>
+              <div className="lanes-track">
+                {spans.map(item => <span key={item.from} className="lanes-block" data-status={item.to === undefined ? 'running' : 'done'}
+                  style={{ left: x(item.from), width: w(item.from, item.to ?? view.now) }} />)}
+              </div>
             </div>
-          </div>}
+          ))}
           {all.map(run => <Lane key={run.id} run={run} view={view} x={x} w={w} selected={selected?.id === run.id} onPick={() => setPicked(run.id)} />)}
           {[...pastLanes.entries()].reverse().map(([key, turns]) => (
             <div key={key} className="lanes-lane past">
@@ -95,10 +110,11 @@ export default function Swimlanes({ view }: { view: StatusView }) {
       </section>
 
       <section className="lanes-detail">
-        {hasSteps(view) && <section className="lanes-steps" aria-label="Steps">
+        {stepsShown(view) && <section className="lanes-steps" aria-label="Steps">
           <h3 className="eyebrow">{selected ? <>{selected.title ?? 'Current turn'} <SourceChip source={selected.source} /></> : 'Steps'}</h3>
           <ol>
-            {!selected && <li className="empty">Steps appear here as Kit uses tools.</li>}
+            {!selected && !view.lastRun && <li className="empty">Steps appear here as Kit uses tools.</li>}
+            {!selected && view.lastRun?.steps.slice(-7).map(step => <StepRow key={step.id} step={step} now={view.now} dense />)}
             {selected?.steps.slice(-7).map(step => <StepRow key={step.id} step={step} now={view.now} dense />)}
             {selected?.helpers?.map(helper => (
               <li key={helper.id} className="step" data-status={helper.status} data-dense>
@@ -109,7 +125,11 @@ export default function Swimlanes({ view }: { view: StatusView }) {
           </ol>
         </section>}
         <div className="lanes-tele" aria-label="Telemetry">
-          <dl className="lanes-stats">
+          {observed && <>
+            <Facts view={view} />
+            <div className="lanes-chart"><ActiveChart view={view} /></div>
+          </>}
+          <dl className="lanes-stats" hidden={observed || undefined}>
             <div><dt>Active</dt><dd className="num">{h === 'unknown' ? '–' : view.presence.active}</dd></div>
             {hasHistory(view) && <>
               <div><dt>Turns today</dt><dd className="num">{today.turns}</dd></div>

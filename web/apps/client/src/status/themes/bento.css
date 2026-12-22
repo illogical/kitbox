@@ -9,6 +9,28 @@
   grid-template-areas:
     "state state state state state state state state clock clock clock clock"
     "state state state state state state state state focus focus focus focus";
+  /* Detail 0 with what the page counted itself: facts, then a chart of the active count. */
+  &[data-detail="0"][data-facts] {
+    grid-template-rows: minmax(0, 1.1fr) minmax(0, .8fr) auto minmax(0, 1.15fr);
+    grid-template-areas:
+      "state state state state state state state state clock clock clock clock"
+      "state state state state state state state state focus focus focus focus"
+      "facts facts facts facts facts facts facts facts facts facts facts facts"
+      "chart chart chart chart chart chart chart chart chart chart chart chart";
+  }
+  &[data-detail="0"][data-facts][data-steps] {
+    grid-template-areas:
+      "state state state state state state state state clock clock clock clock"
+      "state state state state state state state state focus focus focus focus"
+      "facts facts facts facts facts facts facts facts facts facts facts facts"
+      "chart chart chart chart chart chart chart steps steps steps steps steps";
+  }
+  &[data-detail="0"][data-steps]:not([data-facts]) {
+    grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-areas:
+      "state state state state state state state state clock clock clock clock"
+      "steps steps steps steps steps steps steps steps focus focus focus focus";
+  }
   &[data-detail="1"] {
     grid-template-rows: minmax(0, 1.2fr) minmax(0, 1.9fr) auto;
     grid-template-areas:
@@ -54,6 +76,12 @@
   & .t-steps { grid-area: steps; } & .t-steps ol { overflow: auto; flex: 1; min-height: 0; scrollbar-width: none; }
   & .t-chats { grid-area: chats; } & .t-helpers { grid-area: help; } & .m1 { grid-area: m1; } & .m2 { grid-area: m2; } & .m3 { grid-area: m3; }
   & .t-cats { grid-area: cats; } & .t-today { grid-area: today; }
+  & .t-facts { grid-area: facts; padding: 0; background: none; border: 0; overflow: visible; }
+  & .t-facts .facts > div { background: var(--panel); border-radius: 18px; padding: 14px 16px; }
+  & .t-chart { grid-area: chart; gap: 6px; }
+  & .t-chart .eyebrow { justify-content: space-between; }
+  & .t-chart-body { flex: 1; min-height: 0; }
+  & .t-steps ol[data-resting] { opacity: .6; }
   & .t-chats ul, & .t-helpers ul { overflow: auto; min-height: 0; scrollbar-width: none; }
   & .t-chats li, & .t-helpers li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
   & .t-helpers li { grid-template-columns: auto minmax(0, 1fr) auto; }
@@ -84,6 +112,18 @@
     grid-template-rows: minmax(210px, 1.4fr) minmax(150px, 1fr);
     grid-template-areas: "state state state state state state" "clock clock clock focus focus focus";
     &[data-detail="1"], &[data-detail="2"] { height: auto; min-height: 100%; }
+    &[data-detail="0"][data-facts] {
+      height: auto; min-height: 100%;
+      grid-template-rows: 200px 120px auto 220px;
+      grid-template-areas: "state state state state state state" "clock clock clock focus focus focus" "facts facts facts facts facts facts" "chart chart chart chart chart chart";
+    }
+    &[data-detail="0"][data-facts][data-steps] {
+      grid-template-rows: 200px 120px auto 200px 240px;
+      grid-template-areas: "state state state state state state" "clock clock clock focus focus focus" "facts facts facts facts facts facts" "chart chart chart chart chart chart" "steps steps steps steps steps steps";
+    }
+    &[data-detail="0"][data-steps]:not([data-facts]) {
+      grid-template-rows: 200px 120px 240px; grid-template-areas: "state state state state state state" "clock clock clock focus focus focus" "steps steps steps steps steps steps";
+    }
     &[data-detail="1"] {
       grid-template-rows: 210px 150px 150px 130px auto;
       grid-template-areas: "state state state state clock clock" "focus focus steps steps steps steps" "m3 m3 steps steps steps steps"
@@ -107,6 +147,12 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: minmax(190px, 1fr) minmax(140px, auto);
     grid-template-areas: "state state" "focus clock";
+    &[data-detail="0"][data-facts] { height: auto; min-height: 100%; grid-template-rows: 190px 140px auto 200px;
+      grid-template-areas: "state state" "focus clock" "facts facts" "chart chart"; }
+    &[data-detail="0"][data-facts][data-steps] { grid-template-rows: 190px 140px auto 200px minmax(200px, auto);
+      grid-template-areas: "state state" "focus clock" "facts facts" "chart chart" "steps steps"; }
+    &[data-detail="0"][data-steps]:not([data-facts]) { height: auto; min-height: 100%; grid-template-rows: 190px 140px minmax(200px, auto);
+      grid-template-areas: "state state" "focus clock" "steps steps"; }
     &[data-detail="1"] { grid-template-rows: 190px 140px minmax(220px, auto) 140px auto; grid-template-areas: "state state" "focus clock" "steps steps" "m3 cats" "today today"; }
     &[data-detail="2"] { grid-template-rows: 190px 140px minmax(220px, auto) auto auto 140px auto;
       grid-template-areas: "state state" "focus clock" "steps steps" "chats chats" "help help" "m3 cats" "today today"; }

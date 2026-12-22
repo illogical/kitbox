@@ -1,6 +1,6 @@
 import { isIPv4 } from 'node:net';
 import { bridgePresenceSchema, unavailablePresence } from '@kitbox/shared';
-import type { Presence } from '@kitbox/shared';
+import type { BridgeDetail, Presence } from '@kitbox/shared';
 
 export const unavailableBridge: Presence = { ...unavailablePresence, source: 'hermes' };
 
@@ -44,9 +44,21 @@ export function projectPresence(value: unknown): Presence {
   };
 }
 
-const maxBytes = 16 * 1024;
+// The per-turn detail rides along with the same bridge read. It is only trusted when the presence it
+// came with is itself usable and says work or finish is observed, so it can never contradict it.
+export function projectDetail(value: unknown): BridgeDetail | undefined {
+  const parsed = bridgePresenceSchema.safeParse(value);
+  if (!parsed.success || parsed.data.observerConnection === 'none' || parsed.data.tracking === 'initializing') return undefined;
+  return parsed.data.detail;
+}
 
-export async function readPresence(url: URL, signal: AbortSignal, request = fetch): Promise<Presence> {
+const maxBytes = 64 * 1024;
+
+// `onDetail` hears the detail of every successful read, and undefined for any read that failed or
+// carried none, so a consumer never keeps showing what it can no longer confirm.
+export async function readPresence(url: URL, signal: AbortSignal, request = fetch,
+  onDetail?: (detail: BridgeDetail | undefined) => void): Promise<Presence> {
+  const deliver = (detail: BridgeDetail | undefined) => { try { onDetail?.(detail); } catch { /* A consumer never breaks presence. */ } };
   try {
     const response = await request(url, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(1000)]),
@@ -54,6 +66,7 @@ export async function readPresence(url: URL, signal: AbortSignal, request = fetc
     });
     if (!response.ok || !response.body) {
       await response.body?.cancel();
+      deliver(undefined);
       return unavailableBridge;
     }
     const reader = response.body.getReader();
@@ -65,14 +78,18 @@ export async function readPresence(url: URL, signal: AbortSignal, request = fetc
         const { value, done } = await reader.read();
         if (done) break;
         bytes += value.byteLength;
-        if (bytes > maxBytes) return unavailableBridge;
+        if (bytes > maxBytes) { deliver(undefined); return unavailableBridge; }
         json += decoder.decode(value, { stream: true });
       }
-      return projectPresence(JSON.parse(json + decoder.decode()));
+      const body: unknown = JSON.parse(json + decoder.decode());
+      const presence = projectPresence(body);
+      deliver(presence === unavailableBridge ? undefined : projectDetail(body));
+      return presence;
     } finally {
       await reader.cancel();
     }
   } catch {
+    deliver(undefined);
     return unavailableBridge;
   }
 }

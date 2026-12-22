@@ -8,7 +8,8 @@ Every image uses synthetic data, so none contains live presence, chat titles or 
 
 | Folder | What | Source |
 |---|---|---|
-| `status/macbook-air-13-1470x956/`, `status/ipad-air-11-1180x820/` | The five themes (Bento, Observatory, Flight log, Swimlanes, Workbench) × five scenarios (tour, parallel, attention, failure, quiet), plus Settings open | `/status` simulation fixtures at tier 2, the richest data the fixtures carry; live `/status` shows Tier 0 until S2 |
+| `status/macbook-air-13-1470x956/`, `status/ipad-air-11-1180x820/` | The five themes (Bento, Observatory, Flight log, Swimlanes, Workbench) × five scenarios (tour, parallel, attention, failure, quiet), plus Settings open | `/status` simulation fixtures at tier 2, the richest data the fixtures carry |
+| same folders, `<theme>-live-presence.jpg` and `<theme>-live-talk.jpg` | What live `/status` can show without the S2 bridge fields: presence alone (Tier 0 facts, chart and seen stretches), and the same plus a Talk call's steps | Tier 0 fixture with `&talk=1` for the second; the data is synthetic and the real feed is unverified live |
 
 Captured 2026-12-21 at 1× scale in Chromium with reduced motion, as JPEG at quality 90.
 

@@ -204,15 +204,27 @@
 .status-page .wb .wb-meta em { white-space: nowrap; }
 .status-page .wb .wb-map-seg[data-outcome="finished"] { opacity: .55; }
 
+/* What the page counted itself: a table in the document and one chart view in the panel. */
+.status-page .wb-fact { display: grid; grid-template-columns: auto minmax(150px, 220px) minmax(90px, 150px) minmax(0, 1fr); align-items: baseline; gap: 14px; }
+.status-page .wb-fact-label { color: var(--o-soft); } .status-page .wb-fact-value { font-weight: 600; color: var(--o-aqua); }
+.status-page .wb-fact-sub { font-size: .8rem; font-style: normal; }
+.status-page .wb-chart { height: calc(100% - 42px); min-height: 80px; }
+.status-page .wb-panel[data-observed] { grid-template-columns: minmax(0, 1fr); }
+.status-page .wb-panel[data-observed] .wb-view { display: flex; flex-direction: column; overflow: hidden; }
+
 /* Presence only: no bottom panel. Without plan windows, the panel has two views. Repeated per size,
    after the size rules, so each breakpoint keeps its own columns. */
 .status-page .wb[data-detail="0"] { grid-template-rows: 36px minmax(0, 1fr) 28px; grid-template-areas: "title title title" "act side main" "status status status"; }
+.status-page .wb[data-detail="0"][data-facts] { grid-template-rows: 36px minmax(0, 1fr) minmax(150px, 24%) 28px; grid-template-areas: "title title title" "act side main" "act side panel" "status status status"; }
 .status-page .wb:not([data-plan]) .wb-panel { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 @container status (max-width: 999px) {
   .status-page .wb[data-detail="0"] { grid-template-rows: 36px minmax(0, 1fr) 28px; grid-template-areas: "title title" "side main" "status status"; }
+  .status-page .wb[data-detail="0"][data-facts] { grid-template-rows: 36px minmax(0, 1fr) minmax(150px, 26%) 28px; grid-template-areas: "title title" "side main" "side panel" "status status"; }
   .status-page .wb:not([data-plan]) .wb-panel > :first-child { grid-column: auto; border-bottom: 0; }
 }
 @container status (max-width: 640px) {
   .status-page .wb[data-detail="0"] { grid-template-rows: 36px auto auto 28px; grid-template-areas: "title" "main" "side" "status"; }
+  .status-page .wb[data-detail="0"][data-facts] { grid-template-rows: 36px auto 220px auto 28px; grid-template-areas: "title" "main" "panel" "side" "status"; }
+  .status-page .wb-fact { grid-template-columns: auto minmax(0, 1fr) auto; } .status-page .wb-fact-sub { display: none; }
   .status-page .wb:not([data-plan]) .wb-panel { grid-template-columns: minmax(0, 1fr); }
 }

@@ -4,6 +4,8 @@ import type { ServerMessage } from '@kitbox/shared';
 import { createConversationHandles, handleLifetimeMs } from './conversations.js';
 import { GatewayRefusal } from './hermes.js';
 import { createLiveCalls } from './live.js';
+import { createTalkRuns } from './talk-run.js';
+import type { TalkRuns } from './talk-run.js';
 import type { HermesGateway, HermesVoice } from './hermes.js';
 
 const priorMessages = [
@@ -16,7 +18,7 @@ const priorMessages = [
 const idleSnapshot = { session_id: 'prior-hermes-chat', subscription_id: 'fixture-subscription', running: false, pending: [], prompts: [],
   execution_generation: 4, messages: priorMessages, info: { client: null } };
 
-function fixture(snapshot: Record<string, unknown> | Error = idleSnapshot, now = () => Date.now()) {
+function fixture(snapshot: Record<string, unknown> | Error = idleSnapshot, now = () => Date.now(), talk?: TalkRuns) {
   const profileHome = '/fixture/kit';
   const messages: { socket: WebSocket; message: ServerMessage }[] = [];
   const first = {} as WebSocket;
@@ -38,7 +40,7 @@ function fixture(snapshot: Record<string, unknown> | Error = idleSnapshot, now =
     negotiate: vi.fn(async () => ({ sdp: 'v=0\r\nfixture-answer\r\n', greeting: 'Hello' })),
   };
   const handles = createConversationHandles(now);
-  const live = createLiveCalls(hermes, (socket, message) => messages.push({ socket, message }), log, handles);
+  const live = createLiveCalls(hermes, (socket, message) => messages.push({ socket, message }), log, handles, talk);
   const start = (activity = false) => live.command(first, { type: 'live-start', callId: 'first', sdp: 'v=0\r\nfixture-offer\r\n', progress: true,
     ...(activity ? { activity: true as const } : {}) });
   const emit = (frame: Record<string, unknown>) => event(frame);
@@ -379,5 +381,92 @@ describe('work notes', () => {
     f.finish();
     f.emit(tool('tool.start', 'late'));
     expect(activity(f)).toEqual([]);
+  });
+});
+
+describe('the Status relay for Talk’s own calls', () => {
+  const base = { session_id: 'new-hermes-chat', admission_id: 'admission', execution_generation: 2 };
+  const hostile = ['SYNTHETIC-ARGS', 'SYNTHETIC-PREVIEW', 'SYNTHETIC-CONTEXT', 'SYNTHETIC-RESULT', 'SYNTHETIC-SUMMARY', 'SYNTHETIC-REASONING', 'SYNTHETIC-GOAL', 'SYNTHETIC-ANSWER', 'SYNTHETIC-TOOL-ID'];
+  const tool = (type: string, id: string, payload: Record<string, unknown> = {}) => ({
+    type, ...base, payload: { tool_id: id, name: 'read_file', args: { secret: 'SYNTHETIC-ARGS' }, preview: 'SYNTHETIC-PREVIEW',
+      context: 'SYNTHETIC-CONTEXT', result: 'SYNTHETIC-RESULT', summary: 'SYNTHETIC-SUMMARY', reasoning: 'SYNTHETIC-REASONING', ...payload },
+  });
+  async function relayed(activity = false) {
+    let clock = 1_000_000;
+    const published: unknown[] = [];
+    const talk = createTalkRuns(message => published.push(message), () => clock);
+    const f = fixture(idleSnapshot, () => Date.now(), talk);
+    await f.ready(activity);
+    f.delegate();
+    f.receipt();
+    await expect.poll(() => f.messages.some(item => item.message.type === 'live-progress' && item.message.stage === 'request_accepted')).toBe(true);
+    return { f, talk, published, tick: (ms: number) => { clock += ms; } };
+  }
+
+  it('relays labels, categories, times and the outcome, even when the call did not ask for work notes', async () => {
+    const { f, talk, published, tick } = await relayed(false);
+    f.emit(tool('tool.start', 'SYNTHETIC-TOOL-ID-1', { labels: [{ text: 'Read docs/TASKS.md' }] }));
+    tick(3000);
+    f.emit(tool('tool.complete', 'SYNTHETIC-TOOL-ID-1'));
+    f.emit(tool('tool.start', 'SYNTHETIC-TOOL-ID-2', { name: 'terminal', labels: [{ text: 'Run pnpm test' }] }));
+    tick(4000);
+    f.emit({ type: 'subagent.start', ...base, payload: { goal: 'SYNTHETIC-GOAL', subagent_id: 'h1' } });
+    tick(2000);
+    expect(talk.message()).toMatchObject({ type: 'talk-status', now: 1_009_000, run: { id: 't1', startedAt: 1_000_000, source: 'talk', steps: [
+      { id: 's1', category: 'file', kind: 'tool', label: 'Read docs/TASKS.md', startedAt: 1_000_000, endedAt: 1_003_000, status: 'done' },
+      { id: 's2', category: 'run', kind: 'tool', label: 'Run pnpm test', startedAt: 1_003_000, status: 'running' },
+      { id: 's3', category: 'generic', kind: 'agent', label: 'Helper agent', startedAt: 1_007_000, status: 'running' },
+    ] } });
+    f.finish();
+    const message = talk.message();
+    expect(message.run).toMatchObject({ endedAt: 1_009_000, outcome: 'finished' });
+    expect(message.run?.steps.map(step => step.status)).toEqual(['done', 'done', 'done']);
+    // The call itself was never told about the steps, but the owner's sockets were.
+    expect(f.messages.some(item => item.message.type === 'live-activity')).toBe(false);
+    const text = JSON.stringify([published, f.messages.map(item => item.message), f.log.mock.calls]);
+    for (const marker of hostile) expect(text).not.toContain(marker);
+  });
+
+  it('maps cancelled and failed requests to interrupted and failed, and an errored tool to a failed step', async () => {
+    const cancelled = await relayed();
+    cancelled.f.emit(tool('tool.start', 't1'));
+    cancelled.f.emit(tool('tool.complete', 't1', { is_error: true }));
+    cancelled.f.emit(tool('tool.start', 't2', { name: 'terminal' }));
+    cancelled.f.emit({ type: 'message.complete', ...base, payload: { outcome: 'cancelled' } });
+    const run = cancelled.talk.message().run!;
+    expect(run.outcome).toBe('interrupted');
+    expect(run.steps.map(step => step.status)).toEqual(['failed', 'failed']);
+    const failed = await relayed();
+    failed.f.emit({ type: 'message.complete', ...base, payload: { outcome: 'error' } });
+    expect(failed.talk.message().run?.outcome).toBe('failed');
+  });
+
+  it('tracks an open approval or question, and clears it when settled', async () => {
+    const { f, talk, tick } = await relayed();
+    f.emit({ type: 'approval.request', ...base, payload: { text: 'SYNTHETIC-ANSWER' } });
+    tick(1500);
+    expect(talk.message().run?.attention).toEqual({ kind: 'approval', since: 1_000_000 });
+    f.emit({ type: 'approval.settled', ...base, payload: {} });
+    expect(talk.message().run?.attention).toBeUndefined();
+    f.emit({ type: 'clarify.request', ...base, payload: {} });
+    expect(talk.message().run?.attention).toMatchObject({ kind: 'clarify' });
+  });
+
+  it('claims no outcome when the call ends while the request is still running', async () => {
+    const { f, talk, published } = await relayed();
+    f.emit(tool('tool.start', 't1'));
+    expect(talk.message().run?.endedAt).toBeUndefined();
+    f.live.release(f.first);
+    expect(talk.message().run).toBeUndefined();
+    expect(published.at(-1)).toMatchObject({ type: 'talk-status' });
+    expect(JSON.stringify(published.at(-1))).not.toContain('"run"');
+  });
+
+  it('keeps the settled request after the call ends, until the next one begins', async () => {
+    const { f, talk } = await relayed();
+    f.emit(tool('tool.start', 't1'));
+    f.finish();
+    f.live.release(f.first);
+    expect(talk.message().run).toMatchObject({ id: 't1', outcome: 'finished' });
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Presence, StatusView } from '@kitbox/shared';
 import { unavailablePresence } from '@kitbox/shared';
-import { categoryTotals, cueShown, headline, headlineText, initialTracker, liveView, nowLine, tally, todayTurns, trackPresence } from './model';
+import { categoryTotals, compactDuration, cueShown, headline, headlineText, initialTracker, liveView, nowLine, observedFacts, tally, todayTurns, trackPresence } from './model';
 
 const at = Date.UTC(2026, 11, 21, 21, 12); // 4:12 PM Eastern
 const presence = (state: Presence['state'], extra: Partial<Presence> = {}): Presence =>
@@ -90,12 +90,12 @@ describe('unknown is never idle', () => {
 
   it('bounds the observed spans', () => {
     let tracker = initialTracker(unavailablePresence);
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 230; i++) {
       tracker = trackPresence(tracker, presence('working'), at + i * 2000);
       tracker = trackPresence(tracker, presence('quiet'), at + i * 2000 + 1000);
     }
-    expect(tracker.seen).toHaveLength(50);
-    expect(tracker.seen.at(-1)).toEqual({ from: at + 79 * 2000, to: at + 79 * 2000 + 1000, active: 1 });
+    expect(tracker.seen).toHaveLength(200);
+    expect(tracker.seen.at(-1)).toEqual({ from: at + 229 * 2000, to: at + 229 * 2000 + 1000, active: 1 });
   });
 });
 
@@ -134,5 +134,50 @@ describe('tier 0 lines', () => {
     ];
     expect(lines).toEqual(['2 turns active', 'No work seen on this page yet', 'The last turn did not finish', 'A turn just finished']);
     for (const line of lines) expect(line).not.toMatch(/coverage|limited|needs|bridge|rpc/i);
+  });
+});
+
+describe('what the page counted itself', () => {
+  const watch = () => {
+    let tracker = initialTracker(unavailablePresence);
+    const step = (state: Presence['state'], active: number, ms: number) => { tracker = trackPresence(tracker, presence(state, { active }), at + ms); };
+    return { step, get tracker() { return tracker; } };
+  };
+
+  it('counts rises of the active count, busy time and the longest stretch', () => {
+    const w = watch();
+    w.step('quiet', 0, 0);
+    w.step('working', 1, 1000);
+    w.step('working', 2, 5000); // a second turn joins: one more turn, same stretch
+    w.step('quiet', 0, 11_000);
+    w.step('working', 1, 20_000);
+    w.step('quiet', 0, 23_000);
+    const facts = observedFacts(liveView(w.tracker, at + 30_000))!;
+    expect(facts.turns).toBe(3);
+    expect(facts.stretches).toBe(2);
+    expect(facts.peak).toBe(2);
+    expect(facts.busyMs).toBe(10_000 + 3000);
+    expect(facts.longest?.ms).toBe(10_000);
+    expect(facts.last?.ms).toBe(3000);
+    expect(facts.since).toBe(liveView(w.tracker, at).watchedSince);
+  });
+
+  it('claims nothing across an unobserved gap: unknown is not idle and not a new turn', () => {
+    const w = watch();
+    w.step('quiet', 0, 0);
+    w.step('working', 1, 1000);
+    w.step('unknown', 0, 2000);
+    w.step('working', 1, 3000);
+    expect(observedFacts(liveView(w.tracker, at + 4000))!.turns).toBe(2);
+  });
+
+  it('has nothing before the page has watched', () => {
+    expect(observedFacts(view())).toBeUndefined();
+  });
+
+  it('shortens durations', () => {
+    expect(compactDuration(38_400)).toBe('38s');
+    expect(compactDuration(252_000)).toBe('4m 12s');
+    expect(compactDuration(3_900_000)).toBe('1h 05m');
   });
 });
