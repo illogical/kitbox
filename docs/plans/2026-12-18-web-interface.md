@@ -27,6 +27,7 @@ CSS viewport sizes in portrait. Test each in both orientations and confirm real 
 | iPad mini | 744 × 1133 | Split view |
 | 11-inch iPad | 834 × 1194 (Pro) or 820 × 1180 (Air) | Split view |
 | 13-inch iPad | 1032 × 1376 (Pro) or 1024 × 1366 (Air) | Split view |
+| Xreal Aura | confirm on device | Android XR window, normally landscape: 1024 × 720 default, 385 × 595 minimum. See [the Aura plan](2026-12-27-aura-and-think-aloud.md) |
 | Desktop windows | 1280 and wider, plus narrow side-by-side windows | Mac Vivaldi first |
 
 Also cover 320 px, 899/900 px, 200% zoom and large text.

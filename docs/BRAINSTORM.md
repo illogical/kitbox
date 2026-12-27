@@ -12,6 +12,16 @@ Matt would like to revisit Gemini Live / the new Gemini Live Duplex 1 as a possi
 
 First establish value with a still image or short deliberate session. Before implementation, recheck upstream support, transport, delegation, provider entitlement/data terms and whether the desired reasoning-model separation is actually supported. Require independent camera permission, visible capture state, no recording by default, stop/teardown on end or link loss, explicit billing/fallback choices and a test of interruption/cancellation. Google's current Duplex guide describes 1 FPS vision and says not to use it for always-on applications. Preserve the current working call path and keep phone-over-cellular qualification separate. Sources: [Google announcement](https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-live-duplex-1/), [Duplex guide](https://aistudio.google.com/docs/live-api/duplex), [Hermes voice](https://hermesagent.com/docs/user-guide/features/voice-mode).
 
+## Aura and Android XR ideas · 2026-12-27
+
+Parked beside the [Aura and Think aloud direction](plans/2026-12-27-aura-and-think-aloud.md):
+
+- Paste names, links or code during a voice call.
+- Reminders and short briefings that Kit sends as cards.
+- A one-tap way to start talking to Kit, if Android XR turns out to support widgets.
+- A shared spatial workspace with the owner's separate idea for a native XR file browser.
+- An explicitly shared camera view, under the same conditions as the camera idea above.
+
 ## Personality
 Kit is the assistant nickname. KitBox is the device. The angled white enclosure and black bezel in the product photo suggest a miniature desktop stereo. Treat the pictured UI as advertising, not evidence of firmware features. Think of the friendly voice in a late-night drive, a 90s hi-fi display and the satisfaction of assembling a kit. A warm amber scan across a segmented display could mark a **confirmed** task start. Test it against a quiet clock face at room distance. Reserve actual spectrum bars for measured input, never pretend to listen. The nickname is not a configured wake word.
 

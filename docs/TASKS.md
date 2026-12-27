@@ -142,6 +142,18 @@ Phases are defined in the plan. Hermes was inspected on 2026-12-20 without modif
 - [ ] Test built-in, wired and Bluetooth routes, including interruptions and route loss.
 - [ ] Complete a phone call over Tailscale, interrupt Kit, verify delegated work in the new chat and corresponding USB presence, then end cleanly.
 
+## 6 · [Aura and Think aloud](plans/2026-12-27-aura-and-think-aloud.md)
+
+Direction agreed 2026-12-27: stay on the web app, then build a native Android XR prototype after real use on the Aura. Nothing is implemented.
+
+- [ ] **Step 0 · Aura checklist** (owner, on the device): Tailscale and Talk, a voice call, calls while hidden, dictation of 12 project names, installing, window and text size.
+- [ ] **Step 1 · Installable** Add the web manifest and icons; fit 1024×720 and 385×595 windows with larger targets.
+- [ ] **Step 2 · [Text chat without a call](plans/2026-12-27-text-chat.md)** Next build. T0 needs approval for a live probe. Saving server or shared files restarts Talk's server, so have no call open.
+- [ ] **Step 3 · Dictation** Editable project-name corrections in the text box. Add a microphone button only if system dictation falls short in step 0.
+- [ ] **Step 4 · Think aloud** Full transcript with related-notes cards, from AgentVault only at first. Needs a better related-notes lookup in AgentVault and an AGENTS.md rule for read-only vault access.
+- [ ] **Step 5 · Capture and nudges** New facts wait in one Notion note for the owner's review. Kit needs a Notion connection before it can add them.
+- [ ] **Step 6 · Native Android XR prototype** After steps 1–4 have been used on the Aura.
+
 ## Parallel · [Wi-Fi diagnostics](plans/2026-12-18-wifi-diagnostics.md)
 
 - [x] Implement USB pairing, durable credentials and TLS-PSK. Flash and independently verify the app. Observe pairing, join and TLS with USB active. See [portability evidence](plans/2026-12-15-wifi-portability.md).
