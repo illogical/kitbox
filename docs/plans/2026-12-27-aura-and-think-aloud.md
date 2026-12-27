@@ -24,8 +24,8 @@ Business uses such as meeting preparation are not a goal. Neither is listening t
 | --- | --- | --- |
 | 0 | [Aura checklist](#step-0--aura-checklist) | The owner, on the device |
 | 1 | Make KitBox installable and fit Aura window sizes | Nothing; step 0 confirms the result |
-| 2 | [Text chat without a call](2026-12-27-text-chat.md) | Nothing |
-| 3 | [Dictation and project-name corrections](#step-3--dictation) | 0 and 2 |
+| 2 | [Chat page](2026-12-27-text-chat.md), without a call | Nothing |
+| 3 | [Dictation and project-name corrections](#step-3--dictation), including [long dictation](2026-12-27-long-dictation.md) | 0 and 2 |
 | 4 | [Think aloud](#step-4--think-aloud) with related-notes cards | 2 and 3 |
 | 5 | [Capture](#step-5--capture-and-memory) of ideas and facts; Kit's own nudges | 2 and 4 |
 | 6 | [Native Android XR prototype](#step-6--native-prototype) | Real use of 1–4 on the Aura |
@@ -66,6 +66,8 @@ For each check, record the result, the app version and the window size. Keep tra
 5. [ ] The same names in Superwhisper, if it installs, and with the microphone button in Hermes Web.
 6. [ ] Whether Chrome offers to install Talk today, and again after step 1. Whether a pinned window returns after a restart.
 7. [ ] Comfortable window size and text size, and whether controls are easy to hit.
+8. [ ] Whether the screen stays on with **Keep screen awake** set on the Status page, and for how long without it.
+9. [ ] Whether the microphone keeps working when you switch windows or the display sleeps. A voice call is enough to test this.
 
 **Test names:** KitBox, Hermes, AgentVault, VaultKeeper, VaultView, MemoryAPI, LMApi, LMEval, OpenViking, Omarchy, Resn8, Plaud. Known mistakes so far: AgentVault heard as "agent fault", Plaud as "Plod", Resn8 as "Resonate".
 
@@ -86,7 +88,9 @@ For each check, record the result, the app version and the window size. Keep tra
 **Then choose the dictation tool from step 0:**
 
 - If a system tool gets the test names right once corrections are applied, use it and add no microphone button.
-- Otherwise add a microphone button that records, transcribes through Hermes and puts editable text in the box. It never sends by itself.
+- Otherwise add a microphone button that records, transcribes and puts editable text in the box. It never sends by itself.
+
+The [long dictation plan](2026-12-27-long-dictation.md) covers that button: rambles of 5–10 minutes, lost connections, progress and which computer transcribes. Unlike Think aloud, it keeps audio for 7 days and then deletes it (owner decision, 2026-12-27).
 
 | Option | What is known |
 | --- | --- |
@@ -103,7 +107,7 @@ A mode for long, one-sided thinking. A voice call is the wrong fit: Kit replies 
 ### How it works
 
 1. **Start** is always a deliberate tap. A recording indicator stays visible until **End**. Nothing records in the background.
-2. Speech becomes text in passages, split at pauses. Audio is discarded after transcription by default.
+2. Speech becomes text in passages, split at pauses. Audio is discarded after transcription by default. This applies to Think aloud only; [dictation](2026-12-27-long-dictation.md) keeps it for 7 days.
 3. Each finished passage is searched against the owner's notes. A strong match appears as a card with its title, a short reason and its date.
 4. **End** offers **Refine with Kit**, which opens a text chat holding the whole transcript.
 

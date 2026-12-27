@@ -296,7 +296,7 @@ test('Keep screen awake holds a lock on Status only, shows its state and release
   if (shots) await page.screenshot({ path: `${shots}/${test.info().project.name}-talk-header-1280x720.png` });
 });
 
-test('Talk | Status switch keeps the socket, and is blocked in this tab during a call', async ({ page, context }) => {
+test('the page switch keeps the socket, and is blocked in this tab during a call', async ({ page, context }) => {
   let sockets = 0;
   page.on('websocket', socket => { if (socket.url().endsWith('/events')) sockets++; });
   await page.goto('/');

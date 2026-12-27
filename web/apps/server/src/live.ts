@@ -6,6 +6,7 @@ import { createConversationHandles, resumedHistory } from './conversations.js';
 import type { ConversationHandles } from './conversations.js';
 import { GatewayRefusal, VoiceError } from './hermes.js';
 import type { HermesGateway, HermesVoice, VoiceErrorCode } from './hermes.js';
+import { admissionOf, confirmAdmission, outcomeOf } from './turns.js';
 
 type Frame = Record<string, unknown>;
 interface Turn {
@@ -145,8 +146,8 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
     if (!turn) return;
     const payload = frame.payload as Frame | undefined;
     if (!payload || typeof payload !== 'object') return;
-    const admissionId = frame.admission_id ?? payload.admission_id;
-    if (typeof admissionId !== 'string') return;
+    const admissionId = admissionOf(frame, payload);
+    if (admissionId === undefined) return;
     if (!turn.admissionId) {
       if (call.activity && activityTypes.has(String(frame.type)) && turn.work.early.length < 32) turn.work.early.push(frame);
       // The authority can publish a completion before the submit receipt arrives.
@@ -177,8 +178,8 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
         call.turn = undefined;
         call.stage = 'ready';
         record(call, 'settled');
-        if (payload.outcome === 'cancelled' || payload.status === 'interrupted') return notice(call, turn, 'cancelled');
-        if (payload.outcome !== 'completed' && payload.status !== 'complete') return notice(call, turn, 'failed');
+        const outcome = outcomeOf(payload);
+        if (outcome !== 'done') return notice(call, turn, outcome === 'stopped' ? 'cancelled' : 'failed');
         const text = typeof payload.text === 'string' ? payload.text : '';
         emit(call, { type: 'live-result', callId: call.id, requestId: turn.requestId, text: text.slice(0, 16000) });
         break;
@@ -249,12 +250,7 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
         surface: 'voice-live', voice_context: context,
       });
       if (active !== call || call.turn !== turn) return;
-      const ref = receipt.ref as Frame | undefined;
-      if (ref?.session_id !== call.sessionId || ref?.profile_id !== hermes.profileHome ||
-          typeof receipt.admission_id !== 'string' || !['started', 'queued', 'terminal'].includes(String(receipt.status))) {
-        throw new Error('Unconfirmed admission');
-      }
-      turn.admissionId = receipt.admission_id;
+      turn.admissionId = confirmAdmission(receipt, call.sessionId, hermes.profileHome);
       if (typeof receipt.execution_generation === 'number') turn.generation = receipt.execution_generation;
       call.stage = 'waiting_result';
       progress(call, 'request_accepted');
@@ -341,5 +337,7 @@ export function createLiveCalls(hermes: HermesVoice, send: (socket: WebSocket, m
       void control(call, call.turn, message);
     }
   }
-  return { command, release };
+  // Whether the open call is using this chat, so typing cannot cut across it.
+  const using = (sessionId: string) => !!active && (active.sessionId === sessionId || active.resumeId === sessionId);
+  return { command, release, using };
 }

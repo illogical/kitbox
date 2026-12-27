@@ -328,6 +328,7 @@ select, .secondary { display: block; width: 100%; border-radius: 10px; padding: 
 .log li[data-source="work"][data-outcome="done"] p { color: var(--muted); }
 .log li[data-source="work"][data-outcome="unknown"] p { color: var(--soft); }
 .log .reader-head .log-clear { margin-left: auto; flex: none; min-height: 44px; padding: 0 14px; border-radius: 12px; font-size: .85rem; }
+.log .reader-head .open-chat { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 /* The handoff meter: a thin bar under the call text. Amber above 75%, red above 90%, with words
    at both, so colour is never the only cue. No percentage is shown. */
 .handoff { flex: none; display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid #1d282e; margin-top: 6px; }
@@ -396,7 +397,7 @@ main[data-side="open"] .log, main[data-sheet="open"] .log { min-height: 0; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
 
-/* The shared header: KitBox, the Talk | Status switch and the Settings gear. From 600 px the switch
+/* The shared header: KitBox, the Talk | Chat | Status switch and the Settings gear. From 600 px the switch
    is centred on the page, never on what the panels leave, so it stays put. */
 .app-header { gap: 10px; justify-content: flex-start; padding-right: var(--toggle-room); }
 @media (max-width: 899.98px) { .settings-label { display: none; } .settings { padding: 0 13px; } }
@@ -438,8 +439,10 @@ main[data-side="open"] .log, main[data-sheet="open"] .log { min-height: 0; }
   main, .status-page { --toggle-room: 144px; }
   .corner { gap: 4px; }
   .app-header { gap: 6px; }
-  .page-switch a { padding: 0 8px; }
-  .settings { padding: 0 9px; }
+  .page-switch { gap: 0; }
+  .page-switch a { padding: 0 6px; font-size: .8rem; }
+  /* Simulation's button goes under the mark's place: three pages and the corner need the whole row. */
+  .app-header > .settings { position: absolute; z-index: 4; left: 16px; top: calc(env(safe-area-inset-top) + var(--edge) + 52px); padding: 0 13px; }
 }
 
 /* The Tools terminal: modern, in the Status step lists' idiom (glyphs, category colours, a running

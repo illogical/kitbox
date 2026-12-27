@@ -38,6 +38,20 @@ Secondary features (call text, the conversation list and reader, the Activity lo
 
 Everything above Start and End is Hermes (presence or this call's request, its start time and an accent line for steps and problems); the voice state sits under the button. See the [web README](../../web/README.md#screen-layout).
 
+## Chat page
+
+`/chat` is a separate page for typed, turn-based work ([plan](2026-12-27-text-chat.md)). The page switch reads **Talk | Chat | Status**. Talk's layout and budget above are unchanged; its reader gains only an **Open in Chat** button.
+
+From top to bottom:
+
+1. The shared header. Tools (from 1100 px wide) and New chat take the two corner slots.
+2. The chat's title. It opens the picker: a panel of about 40% of the height with one full-width row per chat, over a preview of the selected chat. On phones the list fills the page.
+3. The conversation, in one centred column. New content is only added at the end. A step is one fixed-height line, and a group of steps grows to six lines before it scrolls.
+4. One status line in 44 px that are always reserved.
+5. The message box. It grows to a third of the height, or fills the page with Expand. Stop has a reserved place beside Send.
+
+The status line and message box never move when work starts or ends. Text being read never moves when more arrives.
+
 ## Installable PWA
 
 Use the [agreed client stack](2026-12-18-web-stack.md). Provide a web app manifest with KitBox name, dark theme and background, standalone display, app start URL, regular and maskable icons, and an Apple touch icon. Keep browser tabs fully usable without installation. Offer brief platform-specific install instructions where helpful.

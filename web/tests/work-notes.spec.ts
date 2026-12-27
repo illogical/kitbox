@@ -264,7 +264,7 @@ test('the corner buttons do not cover End or the panel controls, and Escape retu
   expect(await page.getByRole('button', { name: 'Show panel' }).boundingBox()).toEqual(box);
 });
 
-// The Talk | Status switch, the gear and both toggles stay put whichever panels are open.
+// The page switch, the gear and both toggles stay put whichever panels are open.
 test('the switch, the gear and both toggles never move when the panels open or close', async ({ page }) => {
   await liveCall(page);
   await expect(page.getByRole('button', { name: 'New conversation' })).toBeEnabled();

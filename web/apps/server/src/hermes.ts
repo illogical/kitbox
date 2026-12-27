@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { hkdfSync, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { open, realpath } from 'node:fs/promises';
 import { isAbsolute, relative } from 'node:path';
@@ -21,6 +21,8 @@ export interface HermesGateway {
 }
 export interface HermesVoice {
   profileHome: string;
+  // Seals chat references for the browser. Derived from the private deployment token, so they outlive a restart.
+  sealKey?: Buffer;
   // voice: false skips the subscription check, for a connection that only lists chats.
   connect(signal: AbortSignal, event: (event: Json) => void, lost: () => void, options?: { voice?: boolean }): Promise<HermesGateway>;
   negotiate(sdp: string, signal: AbortSignal, history?: readonly object[]): Promise<{ sdp: string; greeting: string }>;
@@ -92,6 +94,7 @@ export function createHermesVoice(config: Config): HermesVoice {
   }
   return {
     profileHome: config.profileHome,
+    sealKey: Buffer.from(hkdfSync('sha256', config.token, '', 'kitbox-chat-ref', 32)),
     async connect(signal, event, lost, options) {
       const ticket = hermesTicketSchema.parse(
         await http(`/api/webapp/socket-ticket?socket=gateway&profile=${profile}`, signal, {})).ticket;

@@ -1,4 +1,4 @@
-// Settings, in the shared side-panel slot on both pages. Changes apply at once; there is no Save.
+// Settings, in the shared side-panel slot on every page. Changes apply at once; there is no Save.
 import type { StatusTheme } from '@kitbox/shared';
 import { useSetting } from '../settings';
 import { themeInfo, themeName } from '../status/themes';
@@ -14,7 +14,7 @@ const schematics: Record<StatusTheme, string[]> = {
 };
 
 export function SettingsContent({ page, override, onTheme, wake }: {
-  page: 'talk' | 'status'; override?: StatusTheme | undefined;
+  page: 'talk' | 'chat' | 'status'; override?: StatusTheme | undefined;
   onTheme?: (theme: StatusTheme) => void; wake?: WakeState;
 }) {
   const [saved, setSaved] = useSetting('statusTheme');

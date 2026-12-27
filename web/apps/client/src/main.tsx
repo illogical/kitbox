@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Route, Routes } from 'react-router';
+import { BrowserRouter, Route, Routes, useNavigate } from 'react-router';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand';
 import { MessageSquareText, Mic, PanelRightClose, PanelRightOpen, Square, SquareTerminal, SlidersHorizontal, X } from 'lucide-react';
@@ -24,12 +24,15 @@ import { ConversationLog } from './components/conversation-log';
 import { ConversationPicker } from './components/conversation-picker';
 import { TerminalPanel } from './components/terminal-panel';
 import { sheetQuery, terminalHeightRange, useLayout, useMedia, wideQuery } from './layout';
-import { canContinue, ConversationReader, fetchConversation } from './components/conversation-view';
+import { ChatClient } from './chat/client';
+import { browserStorage } from './chat/saved';
+import { canContinue, ConversationReader, fetchChatRef, fetchConversation } from './components/conversation-view';
 import type { OpenChat } from './components/conversation-view';
 import { Button } from './components/ui/button';
 import './style.css';
 
-// The Status page is its own chunk; Talk never downloads it.
+// Status and Chat are their own chunks; Talk never downloads them.
+const ChatPage = lazy(() => import('./chat/page'));
 const StatusPage = lazy(() => import('./status/page'));
 
 // Build with VITE_KITBOX_CONVERSATION_LOG=0 to stop collecting and showing call text.
@@ -60,6 +63,11 @@ function useControl() {
       return true;
     } catch { return false; }
   }, createChat, undefined, undefined, new TranscriptLog(conversationLog), workNotes), []);
+  // Typed chats. They share the socket, not the call: hiding the page or ending a call never touches them.
+  const chat = useMemo(() => new ChatClient(message => {
+    if (socket.current?.readyState !== WebSocket.OPEN) return false;
+    try { socket.current.send(JSON.stringify(message)); return true; } catch { return false; }
+  }, browserStorage()), []);
   // The latest call is kept in this browser only, and shown again after a reload.
   useEffect(() => {
     if (!conversationLog) return;
@@ -106,10 +114,13 @@ function useControl() {
       if (disposed) return;
       const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/events`);
       socket.current = ws;
+      ws.onopen = () => { if (!disposed && socket.current === ws) chat.connection(true); };
       ws.onmessage = event => {
         if (disposed || socket.current !== ws) return;
         try {
-          const parsed = serverMessageSchema.safeParse(JSON.parse(event.data));
+          const value: unknown = JSON.parse(event.data);
+          if (chat.receive(value)) return;
+          const parsed = serverMessageSchema.safeParse(value);
           if (!parsed.success) return ws.close();
           if (parsed.data.type === 'live-mode' || parsed.data.type === 'heartbeat') {
             clearTimeout(heartbeat);
@@ -139,6 +150,7 @@ function useControl() {
       ws.onclose = () => {
         if (disposed) return;
         socket.current = null;
+        chat.connection(false);
         setConnected(false);
         setMeter(false);
         setLive(false);
@@ -170,8 +182,8 @@ function useControl() {
       window.removeEventListener('pagehide', offline);
       document.removeEventListener('visibilitychange', onHide);
     };
-  }, [cache, controller]);
-  return { controller, connected, meter, live, observedAt, feeds };
+  }, [cache, chat, controller]);
+  return { controller, chat, connected, meter, live, observedAt, feeds };
 }
 
 const phases = { idle: '', permission: 'Allow mic', connecting: 'Connecting', listening: 'Listening', thinking: 'Thinking', speaking: 'Speaking', interrupted: 'Interrupted' };
@@ -274,7 +286,8 @@ function SidePanel({ tabs, tab, onTab, onClose, sheet, children }: {
 type Control = ReturnType<typeof useControl>;
 
 function Conversation({ control, status }: { control: Control; status: Presence }) {
-  const { controller, connected, meter, live, observedAt } = control;
+  const navigate = useNavigate();
+  const { controller, chat, connected, meter, live, observedAt } = control;
   const call = useStore(controller.state);
   const [fixture, setFixture] = useState<PermissionFixture | 'quota'>('grant');
   const settings = useRef<HTMLDialogElement>(null);
@@ -460,7 +473,8 @@ function Conversation({ control, status }: { control: Control; status: Presence 
         : tab === 'tools' ? <TerminalPanel log={controller.activityLog} />
         : tab === 'conversation' ? <ConversationLog log={controller.transcript} ended={endedActions} />
         : tab === 'conversations' ? (openChat
-          ? <ConversationReader chat={openChat} onBack={closeChat} onRetry={() => readChat(openChat.row)} />
+          ? <ConversationReader chat={openChat} onBack={closeChat} onRetry={() => readChat(openChat.row)}
+            onChat={active ? undefined : async handle => { chat.open(await fetchChatRef(handle)); void navigate('/chat'); }} />
           : <ConversationPicker onSelect={row => readChat(row)} lastCall={lastCall} onOpenLast={() => setViewingEnded(true)} />)
         : <ConversationLog log={controller.transcript} />}
     </SidePanel>}
@@ -483,7 +497,7 @@ function Conversation({ control, status }: { control: Control; status: Presence 
   </main>;
 }
 
-// Both pages share one control socket and one presence state, so switching pages keeps them.
+// Every page shares one control socket and one presence state, so switching pages keeps them.
 function App() {
   const control = useControl();
   const { data: status } = useQuery({ queryKey: ['presence'], enabled: false, initialData: unavailablePresence, queryFn: async (): Promise<Presence> => unavailablePresence });
@@ -492,6 +506,7 @@ function App() {
   useEffect(() => { setTracker(previous => trackPresence(previous, status, Date.now())); }, [status, control.observedAt]);
   return <Routes>
     <Route path="/status" element={<Suspense fallback={null}><StatusPage tracker={tracker} feeds={control.feeds} /></Suspense>} />
+    <Route path="/chat" element={<Suspense fallback={null}><ChatPage chat={control.chat} activity={control.controller.activityLog} simulated={status.source === 'fixture'} /></Suspense>} />
     <Route path="*" element={<Conversation control={control} status={status} />} />
   </Routes>;
 }

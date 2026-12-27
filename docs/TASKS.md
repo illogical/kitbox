@@ -144,12 +144,14 @@ Phases are defined in the plan. Hermes was inspected on 2026-12-20 without modif
 
 ## 6 · [Aura and Think aloud](plans/2026-12-27-aura-and-think-aloud.md)
 
-Direction agreed 2026-12-27: stay on the web app, then build a native Android XR prototype after real use on the Aura. Nothing is implemented.
+Direction agreed 2026-12-27: stay on the web app, then build a native Android XR prototype after real use on the Aura. The Chat page (step 2) is built; the rest is not.
 
 - [ ] **Step 0 · Aura checklist** (owner, on the device): Tailscale and Talk, a voice call, calls while hidden, dictation of 12 project names, installing, window and text size.
 - [ ] **Step 1 · Installable** Add the web manifest and icons; fit 1024×720 and 385×595 windows with larger targets.
-- [ ] **Step 2 · [Text chat without a call](plans/2026-12-27-text-chat.md)** Next build. T0 needs approval for a live probe. Saving server or shared files restarts Talk's server, so have no call open.
-- [ ] **Step 3 · Dictation** Editable project-name corrections in the text box. Add a microphone button only if system dictation falls short in step 0.
+- [x] **Step 2 · [Chat page](plans/2026-12-27-text-chat.md), built** `/chat` with steps inline, a slide-down picker, a large message box, formatted replies and recovery after a lost connection. Tested against a scripted Hermes.
+- [ ] **Step 2 · Chat page, [live checks](plans/2026-12-27-text-chat.md#t6--owners-live-checks)** (owner) A computer, the iPad, a phone and the Aura.
+- [ ] **Step 2 · Follow-ups** Answer Kit's questions and approvals in Chat; decide whether Discord chats can be continued here.
+- [ ] **Step 3 · Dictation** Next build. Editable project-name corrections in the text box, then [long dictation](plans/2026-12-27-long-dictation.md): a recorder that saves first, for rambles of 5–10 minutes. It starts with an accuracy and speed test, which needs approval for any install and for using the owner's recordings.
 - [ ] **Step 4 · Think aloud** Full transcript with related-notes cards, from AgentVault only at first. Needs a better related-notes lookup in AgentVault and an AGENTS.md rule for read-only vault access.
 - [ ] **Step 5 · Capture and nudges** New facts wait in one Notion note for the owner's review. Kit needs a Notion connection before it can add them.
 - [ ] **Step 6 · Native Android XR prototype** After steps 1–4 have been used on the Aura.

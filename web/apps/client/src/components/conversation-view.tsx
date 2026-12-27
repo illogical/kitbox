@@ -1,5 +1,6 @@
-import { ArrowLeft } from 'lucide-react';
-import { compactActivityTime, conversationViewSchema } from '@kitbox/shared';
+import { ArrowLeft, MessageSquareText } from 'lucide-react';
+import { chatRefSchema, compactActivityTime, conversationViewSchema } from '@kitbox/shared';
+import { useState } from 'react';
 import type { ConversationRow, ConversationView } from '@kitbox/shared';
 
 // One prior chat, read on demand and kept only in memory. The handle is opaque and short-lived;
@@ -8,6 +9,13 @@ export async function fetchConversation(handle: string, signal: AbortSignal) {
   const response = await fetch(`/api/conversations/${encodeURIComponent(handle)}`, { cache: 'no-store', signal });
   if (!response.ok) throw new Error(response.status === 410 ? 'expired' : response.status === 409 ? 'busy' : 'failed');
   return conversationViewSchema.parse(await response.json());
+}
+
+// The same chat, as the Chat page refers to it.
+export async function fetchChatRef(handle: string) {
+  const response = await fetch(`/api/chat/ref/${encodeURIComponent(handle)}`, { cache: 'no-store' });
+  if (!response.ok) throw new Error('expired');
+  return chatRefSchema.parse((await response.json() as { ref: unknown }).ref);
 }
 
 export type ChatStatus = 'loading' | 'ready' | 'busy' | 'expired' | 'failed';
@@ -21,8 +29,11 @@ const problems: Record<Exclude<ChatStatus, 'loading' | 'ready'>, string> = {
   failed: 'This chat could not be read right now.',
 };
 
-export function ConversationReader({ chat, onBack, onRetry }: { chat: OpenChat; onBack: () => void; onRetry: () => void }) {
+export function ConversationReader({ chat, onBack, onRetry, onChat }: {
+  chat: OpenChat; onBack: () => void; onRetry: () => void; onChat?: (handle: string) => Promise<void>;
+}) {
   const messages = chat.view?.messages ?? [];
+  const [failed, setFailed] = useState(false);
   return <section id="conversation-view" className="panel-section" aria-labelledby="chat-title">
     <div className="reader-head">
       <button className="back" aria-label="Back to conversations" onClick={onBack}><ArrowLeft aria-hidden="true" /></button>
@@ -30,7 +41,10 @@ export function ConversationReader({ chat, onBack, onRetry }: { chat: OpenChat; 
         <h2 id="chat-title" className="reader-title">{chat.row.title}</h2>
         <p className="picker-meta"><time dateTime={new Date(chat.row.lastActiveAt).toISOString()}>{compactActivityTime(chat.row.lastActiveAt)}</time></p>
       </div>
+      {onChat && <button className="log-clear open-chat" onClick={() => { setFailed(false); onChat(chat.view?.handle ?? chat.row.handle).catch(() => setFailed(true)); }}>
+        <MessageSquareText size={15} aria-hidden="true" />Open in Chat</button>}
     </div>
+    {failed && <p className="log-note" role="alert">This chat could not be opened. Go back to load the list again.</p>}
     <p className="log-note">{canContinue(chat)
       ? 'Recent text from Hermes. Press the button to continue this chat by voice; Kit reads these messages for context. Go back to start a new conversation instead.'
       : 'Recent text from Hermes. Work steps are not kept, so only the conversation text is shown.'}</p>

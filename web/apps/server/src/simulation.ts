@@ -3,15 +3,17 @@ import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import type { WebSocket } from 'ws';
 import {
-  clientMessageSchema, chatsSchema, statusFixtureTierSchema, statusScenarioSchema, chatSchema, conversationHandleSchema, conversationPageSchema, conversationViewSchema, presenceSchema, serverMessageSchema,
+  chatClientMessageSchema, chatPageSchema, chatServerMessageSchema, clientMessageSchema, chatsSchema, statusFixtureTierSchema, statusScenarioSchema, chatSchema, conversationHandleSchema, conversationPageSchema, conversationViewSchema, presenceSchema, serverMessageSchema,
 } from '@kitbox/shared';
 import { ConversationBusyError, ConversationCursorError, ConversationExpiredError, createConversationHandles, listConversations, readConversation } from './conversations.js';
 import { createLiveCalls } from './live.js';
+import { createTextChats } from './text-chat.js';
+import { createChatFixture } from './chat-fixture.js';
 import { createSessionFeed } from './hermes-sessions.js';
 import { statusFixture } from './status-fixtures.js';
 import type { HermesVoice } from './hermes.js';
 import { pollPresence, unavailableBridge } from './presence.js';
-import type { Chat, ClientMessage, ConversationRow, HistoryMessage, Presence, ServerMessage } from '@kitbox/shared';
+import type { Chat, ChatServerMessage, ClientMessage, ConversationRow, HistoryMessage, Presence, ServerMessage } from '@kitbox/shared';
 
 interface Options {
   origin: string;
@@ -85,10 +87,18 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   }
   function send(socket: WebSocket, message: ServerMessage) {
     if (socket.readyState !== socket.OPEN) return;
-    if (socket.bufferedAmount > (liveVoice ? 512 * 1024 : 16 * 1024)) return socket.terminate();
+    // A long chat being opened can still be on its way to this socket.
+    if (socket.bufferedAmount > 8 * 1024 * 1024) return socket.terminate();
     socket.send(JSON.stringify(serverMessageSchema.parse(message)));
   }
   const live = liveVoice ? createLiveCalls(liveVoice, send, event => console.info(JSON.stringify(event)), handles) : undefined;
+  // The Chat page. In simulation it talks to a scripted Hermes, through the same code as live.
+  const hermesChats = liveVoice ?? (livePresence ? undefined : createChatFixture());
+  const texts = hermesChats ? createTextChats(hermesChats, (socket, message: ChatServerMessage) => {
+    if (socket.readyState !== socket.OPEN) return;
+    if (socket.bufferedAmount > 8 * 1024 * 1024) return socket.terminate();
+    socket.send(JSON.stringify(chatServerMessageSchema.parse(message)));
+  }, { handles, ...(liveVoice ? { log: event => console.info(JSON.stringify(event)) } : {}), ...(live ? { inCall: live.using } : {}) }) : undefined;
   // What every Hermes chat is doing, for the Status page. Every socket here is the owner's (see the
   // identity check below). It polls only while one is open.
   let sessionFeed: ReturnType<typeof createSessionFeed> | undefined;
@@ -165,7 +175,7 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     }
     reply.header('Cache-Control', 'no-store').header('Permissions-Policy', meter ? 'microphone=(self), camera=()' : 'microphone=(), camera=()');
   });
-  await app.register(websocket, { options: { maxPayload: liveVoice ? 512 * 1024 : 2048 } });
+  await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
   if (!live) {
     app.get('/api/chats', async () => chatsSchema.parse(chats));
     app.post('/api/chats', async (_, reply) => {
@@ -222,6 +232,23 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
       return reply.code(503).send({ error: 'Conversation unavailable' });
     } finally { listing--; }
   });
+  // The Chat page's list. Owner-gated like the rest; rows carry sealed references, never Hermes IDs.
+  app.get<{ Querystring: { cursor?: unknown } }>('/api/chat/conversations', async (request, reply) => {
+    const cursor = request.query.cursor;
+    if (cursor !== undefined && !conversationHandleSchema.safeParse(cursor).success) return reply.code(400).send({ error: 'Invalid cursor' });
+    if (!texts) return reply.code(503).send({ error: 'Conversations unavailable' });
+    try {
+      return chatPageSchema.parse(await texts.list(cursor as string | undefined, AbortSignal.timeout(15000)));
+    } catch (error) {
+      if (error instanceof ConversationCursorError) return reply.code(410).send({ error: 'List expired' });
+      return reply.code(503).send({ error: 'Conversations unavailable' });
+    }
+  });
+  app.get<{ Params: { handle: string } }>('/api/chat/ref/:handle', async (request, reply) => {
+    if (!conversationHandleSchema.safeParse(request.params.handle).success) return reply.code(400).send({ error: 'Invalid conversation' });
+    const ref = texts?.refFor(request.params.handle);
+    return ref ? { ref } : reply.code(410).send({ error: 'List expired' });
+  });
   app.get('/api/presence', async () => presence());
   // Status page fixtures, in pure simulation only: never beside live presence or voice.
   if (!livePresence && !liveVoice) {
@@ -253,11 +280,15 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
       clearInterval(heartbeat);
       sockets.delete(socket);
       release(socket);
+      texts?.release(socket);
     });
     socket.on('message', (raw, binary) => {
       if (binary) return socket.close(1003);
       try {
-        const parsed = clientMessageSchema.safeParse(JSON.parse(raw.toString()));
+        const value: unknown = JSON.parse(raw.toString());
+        const chat = chatClientMessageSchema.safeParse(value);
+        if (chat.success) { texts?.command(socket, chat.data); return; }
+        const parsed = clientMessageSchema.safeParse(value);
         if (!parsed.success) return socket.close(1008);
         command(socket, parsed.data);
       } catch {
@@ -296,6 +327,7 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
   app.addHook('preClose', async () => {
     stopPresence?.();
     sessionFeed?.stop();
+    texts?.close();
     for (const socket of sockets) socket.terminate();
     for (const timer of jobs.values()) clearTimeout(timer);
     jobs.clear();

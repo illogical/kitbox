@@ -22,6 +22,14 @@ Parked beside the [Aura and Think aloud direction](plans/2026-12-27-aura-and-thi
 - A shared spatial workspace with the owner's separate idea for a native XR file browser.
 - An explicitly shared camera view, under the same conditions as the camera idea above.
 
+## Always listening · 2026-12-27
+
+Start a recording by voice, and discard it with a spoken cancel phrase. Hermes already has a wake word that appears to work in its web app ([findings](plans/2026-12-27-long-dictation.md#what-hermes-web-already-does)), so KitBox could use the same calls. It would add a start phrase, a cancel phrase and a clear sign that it is listening. The microphone would stream to the host the whole time, and the page would have to stay open. Listening from a locked or pocketed device needs a native app or dedicated hardware. Consider it only after [long dictation](plans/2026-12-27-long-dictation.md) works well by tap.
+
+## Small personal facts
+
+The single Notion note for new facts ([direction](plans/2026-12-27-aura-and-think-aloud.md#step-5--capture-and-memory)) is being worked out in the owner's AgentVault thread. It stays there until MemoryAPI resumes, so no KitBox work is planned.
+
 ## Personality
 Kit is the assistant nickname. KitBox is the device. The angled white enclosure and black bezel in the product photo suggest a miniature desktop stereo. Treat the pictured UI as advertising, not evidence of firmware features. Think of the friendly voice in a late-night drive, a 90s hi-fi display and the satisfaction of assembling a kit. A warm amber scan across a segmented display could mark a **confirmed** task start. Test it against a quiet clock face at room distance. Reserve actual spectrum bars for measured input, never pretend to listen. The nickname is not a configured wake word.
 

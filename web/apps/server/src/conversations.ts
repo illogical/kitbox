@@ -8,7 +8,7 @@ export const handleLifetimeMs = 10 * 60_000;
 export const maxHandles = 500;
 const pageSize = 20;
 // The chats Hermes Web's sidebar shows. Messaging lanes (Discord and others) and cron stay out.
-const listedSources = new Set(['local', 'gui', 'desktop', 'cli', 'tui']);
+export const listedSources: ReadonlySet<string> = new Set(['local', 'gui', 'desktop', 'cli', 'tui']);
 const sessionIdPattern = /^[A-Za-z0-9_.:-]{1,256}$/;
 
 type Entry = { kind: 'chat' | 'cursor'; value: string; profile: string; expires: number };
@@ -58,9 +58,9 @@ export function clip(text: string, units: number) {
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
-export function listedRow(row: unknown): { sessionId: string; row: Omit<ConversationRow, 'handle'> } | undefined {
+export function listedRow(row: unknown, wanted: ReadonlySet<string> = listedSources): { sessionId: string; row: Omit<ConversationRow, 'handle'> } | undefined {
   if (!record(row)) return;
-  if (typeof row.source !== 'string' || !listedSources.has(row.source)) return;
+  if (typeof row.source !== 'string' || !wanted.has(row.source)) return;
   if (typeof row.message_count !== 'number' || !(row.message_count > 0)) return;
   if (row.hidden === true || row.archived === true) return;
   const sessionId = [row.session_id, row.id].find(value => typeof value === 'string' && sessionIdPattern.test(value)) as string | undefined;
