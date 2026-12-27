@@ -6,6 +6,8 @@
 
 Speak for 5–10 minutes at a time, in bursts, and get accurate text in the Chat page's message box. Pause to think, add more, review, then send. An hour must also work. This replaces Superwhisper where it works poorly (iPad, iPhone, Aura) and reduces reliance on Plaud's 300 free minutes a month.
 
+Short bursts must feel quick too. In the owner's [Superwhisper usage baseline](2026-12-27-superwhisper-usage.md) of 667 recordings, the median was 27 seconds, one in six exceeded a minute and the longest was 4m 32s.
+
 A voice call is the wrong tool for this. Kit talks back, and only the newest 6,000 characters of conversation reach Hermes.
 
 ## How it works
@@ -61,7 +63,32 @@ KitBox can also record offline once it opens without a connection, which needs a
 
 ## Which computer transcribes
 
-None of these has been timed. Use the first that passes the accuracy test.
+Only the KitBox host has been timed. Use the first that passes the accuracy test.
+
+Host timing, 2026-12-27: a public 11-second clip repeated to 297 seconds, on the processor with 8 threads and `int8` models. This measures speed, not accuracy on real speech.
+
+| Model | Time | Speed | Peak memory |
+| --- | --- | --- | --- |
+| Parakeet TDT 0.6B v3 | 8.7 s | 34× real time | 1.3 GB |
+| Whisper Large V3 Turbo | 97.6 s | 3× real time | 1.6 GB |
+| Whisper `base` (Hermes today) | 33.8 s | 9× real time | 0.6 GB |
+
+Public TED talks with transcripts ([TED-LIUM long-form](https://huggingface.co/datasets/distil-whisper/tedlium-long-form)), same host and day:
+
+| Model | Audio | Speed | Words differing from the transcript |
+| --- | --- | --- | --- |
+| Parakeet v2 (English only) | 6 recordings, 6 s to 25 min | about 30× | 6.4% |
+| Parakeet v3 | the same 6 | about 30× | 10.7%, including dropped phrases |
+| Parakeet v2 | one 7.7-minute talk | 28× | 6.1% |
+| Parakeet v3 | the same talk | 28× | 9.1% |
+| Whisper Large V3 Turbo | the same talk | 7× | 4.4% |
+
+Some differences are only formatting, such as "2009" for "two thousand and nine". Rehearsed talks say nothing about project names or the owner's voice.
+
+- **Suggested model: Parakeet v2** (not yet agreed). It's English only, and more accurate than v3 here at the same speed. Confirm on the owner's recordings.
+- **Transcribe passages while recording.** Parakeet v2 takes 0.5 s for a 30-second passage, so little is left to do after Stop.
+- **Parallel work gains little.** Several copies on short clips reached about 33×, against 25× for one. Splitting Whisper into 8 batches moved it from 7.2× to 7.8×. About 9 of 16 threads were busy for Parakeet.
+- **No second computer is needed for Parakeet.** LMApi routes only Ollama servers, so spreading speech work across machines would need new speech servers and LMApi changes.
 
 | Order | Option | Why |
 | --- | --- | --- |
@@ -72,7 +99,33 @@ None of these has been timed. Use the first that passes the accuracy test.
 
 - **Models to compare:** Parakeet TDT 0.6B v3 and Whisper Large V3 Turbo. Parakeet is faster and scores slightly better in [published tests](https://arxiv.org/html/2510.06961v2). Whisper accepts a short list of names to expect.
 - **ChatGPT subscription:** Hermes uses it for live voice calls. No way was found in Hermes to use it for transcription alone.
-- **Accuracy test:** about five of the owner's recordings, including the test names, a long ramble and a noisy one. Compare word errors, names, missed passages and delay against Superwhisper. Keep the recordings out of Git.
+- **Accuracy test:** about five of the owner's recordings, including the test names, a long ramble and a noisy one. Choose lengths from the [usage baseline](2026-12-27-superwhisper-usage.md#suggested-tests): about 30 seconds, 90–120 seconds and 4.5–5 minutes. Time each length separately, with the model already loaded and from a cold start, and check that the last sentence survives. Compare word errors, names, missed passages and delay against Superwhisper. Keep the recordings out of Git.
+- **Scoring:** [dictation_eval.py](../../scripts/dictation_eval.py) prepares recordings and compares engines on word errors, project names and missing passages. It needs a transcript of each recording that the owner has checked. Recordings and results stay in a private folder outside this repository.
+
+### Time at the owner's recording lengths
+
+Measured 2026-12-27 on the KitBox host with the model already loaded, using TED audio. Lengths follow the [Superwhisper usage baseline](2026-12-27-superwhisper-usage.md).
+
+| Recording | Parakeet v2, processor | Whisper Turbo, processor | Whisper Turbo, graphics chip |
+| --- | --- | --- | --- |
+| 27 s (median) | 1.0 s | 6.4 s | about 2 s |
+| 60 s (84% are no longer) | 2.1 s | 10.4 s | not timed |
+| 95 s (average of the longest tenth) | 3.2 s | 17.2 s | about 5.5 s |
+| 120 s | 3.9 s | 17.8 s | not timed |
+| 300 s (above the longest, 4m 32s) | 10.4 s | 45.9 s | about 18 s |
+
+- **Graphics chip:** transcription doesn't have to run on the processor. whisper.cpp built with Vulkan runs on the host's Radeon 780M. Graphics-chip figures here are its own total minus model loading, so they need a server that keeps the model loaded.
+- **Parakeet on the graphics chip:** whisper.cpp has v3 converted, but not v2. v3 took 0.6 s, 1.6 s and 7.3 s for 27, 95 and 300 s.
+- **Superwhisper reports** a median of 2.15 s. The two may not measure the same span, and these figures exclude upload.
+
+**Accuracy on the graphics chip:** across the same six talks, whisper.cpp with Whisper Turbo differed on 8.3% of words and missed longer passages (up to 20 words in a row), against 6.4% and 10 for Parakeet v2. It ran at about 21×, without silence detection. The processor version, a different tool with silence detection, scored 4.4% on one talk where this scored 6.6%. Tune it before judging Whisper on the graphics chip.
+
+### Other machines and paid services
+
+- **Splitting across machines isn't worth building now.** 84% of recordings are 60 s or less, and transcribing while recording leaves about one passage to wait for.
+- **Tiny Tower** (Strix Halo, Windows, always on) is untimed. One [community report](https://github.com/ggml-org/whisper.cpp/discussions/3536) has Whisper Turbo there at about 27× on an 80-minute file. It could later run a slower, more careful second pass.
+- **M1 Mac** is untimed, and was last seen on Tailscale about four months before 2026-12-27.
+- **Paying** costs little at the measured volume (about 6 hours: roughly $0.25 for Whisper Turbo, $1.40 for ElevenLabs Scribe v2, going by third-party price lists). Hosted Whisper Turbo is the same model, so it adds speed rather than accuracy. Decide after testing the owner's recordings. Audio would leave the owner's machines.
 
 ## What Hermes Web already does
 
