@@ -2,6 +2,10 @@
 
 For approved Talk client updates on the existing live host, use the [scripted release workflow](../web/README.md#tailscale-preview-service). It does not deploy firmware, install server changes, or restart Hermes.
 
+## Dictation transcription service · 2026-12-27
+
+Installed `kitbox-transcribe` with [`services/transcribe/install.sh`](../services/transcribe/README.md): a loopback user service, enabled with lingering on. Readback: health answered, sample audio of 27, 95 and 300 seconds came back as text, and it answered again after a restart. A reboot has not been tested. No web, Hermes, bridge or panel change.
+
 ## Talk hot-reload dev mode · 2026-12-21
 
 The owner asked for the Talk origin to serve the hot-reload dev site so web iterations show up without a release step. Added `--dev-client` to the server, `vite.talk-dev.config.ts`, `scripts/talk-dev.mjs` and the `talk-dev.conf` drop-in (see the [web README](../web/README.md#talk-hot-reload-dev-mode)). Typecheck, 178 Vitest tests and four deploy-script tests passed beforehand. After installing the drop-in, I restarted only Talk. Vite listens on loopback 17117 and live Fastify on loopback 17119. On loopback with the owner identity, the page, source modules, `/api/presence` and `/api/conversations` returned 200, `/events` delivered its live-mode and presence messages, and the Vite hot-reload socket connected. The page sends `microphone=(self)`. A missing or wrong identity got 403 from both ports. No call was started, and a call through the dev site plus hot updates arriving over Tailscale on a device remain owner checks. Hermes, the bridge and the device were not touched. The last release snapshot stays in place for a return to release mode.

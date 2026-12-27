@@ -1,0 +1,14 @@
+[Unit]
+Description=KitBox dictation transcription (Parakeet v2, loopback only)
+
+[Service]
+Type=simple
+Environment=HF_HUB_OFFLINE=1
+ExecStart=%h/.local/share/kitbox-transcribe/venv/bin/python -I %h/.local/share/kitbox-transcribe/server.py --models %h/.local/share/kitbox-transcribe/models
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

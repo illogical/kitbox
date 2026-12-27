@@ -1,6 +1,6 @@
 # Long dictation
 
-**Status:** Planned 2026-12-27. Nothing is implemented. This is step 3 of the [Aura and Think aloud direction](2026-12-27-aura-and-think-aloud.md), and it follows the [Chat page](2026-12-27-text-chat.md). Claims are marked **confirmed** (read in source or official documentation), **reported** (vendor pages, papers or community) or **untested**.
+**Status:** Planned 2026-12-27. The [transcription service](../../services/transcribe/README.md) runs on the KitBox host. The recorder is [built and tested in a separate copy](#built-so-far), not yet on live Talk. This is step 3 of the [Aura and Think aloud direction](2026-12-27-aura-and-think-aloud.md), and it follows the [Chat page](2026-12-27-text-chat.md). Claims are marked **confirmed** (read in source or official documentation), **reported** (vendor pages, papers or community) or **untested**.
 
 ## Goal
 
@@ -13,7 +13,7 @@ A voice call is the wrong tool for this. Kit talks back, and only the newest 6,0
 ## How it works
 
 1. **Save first, then transcribe.** Audio is written to the device every few seconds, so losing Wi-Fi delays the text and never the recording. Numbered pieces upload when the connection returns, each well under Hermes's 25 MB upload limit (confirmed).
-2. **Silence is removed** before transcription, because speech models can invent words during it. The saved audio keeps the pauses.
+2. **Passages are cut at pauses**, or at 30 seconds, and go to the model whole. Removing every short silence first broke sentences apart. Parakeet v2 returned no words for silence, hiss, noise or hum. The saved audio keeps the pauses.
 3. **Rough text appears live.** Each passage is then redone accurately after a pause, in the same message box.
 4. **Speak in bursts.** Each recording is added at the cursor and never replaces what is there.
 5. **Review, then send.** Dictation never sends by itself.
@@ -21,6 +21,20 @@ A voice call is the wrong tool for this. Kit talks back, and only the newest 6,0
 7. Unclear passages can be replayed and transcribed again. Project-name corrections are visible and can be undone. The list of names is in the [Aura checklist](2026-12-27-aura-and-think-aloud.md#step-0--aura-checklist).
 
 A visible recording light and timer, a low-storage warning, and safe handling of phone calls and microphone changes are required. Nothing records without a deliberate tap.
+
+## Built so far
+
+2026-12-27, in a copy of the web app outside this repository. **Live Talk has none of it.**
+
+- A mic button beside Send. Audio is saved in the browser every second, uploaded in passages while recording continues, and added at the cursor when all passages are done. Send waits until then.
+- The status line shows **Recording** (red, level, timer), **Transcribing** (violet, passages done), **Waiting for connection** or the failure, with Retry and a two-tap Discard.
+- A reload or lost connection keeps the recording. Leaving Chat stops it and closes the microphone. It stops at one hour.
+- Name corrections are listed with **Undo**. **Delete now** removes the host's audio and text, which otherwise go after 7 days.
+- The KitBox server keeps each passage in a private folder outside the repository and sends it to the service on the same computer.
+
+**Checked:** unit tests, and browser tests with a generated tone in place of a microphone. A 45-second sample of public speech went through the page and the real service, and its text appeared 0.8 seconds after Stop. **Not checked:** any real microphone, the iPad, a phone or the Aura, screen lock, and a recording longer than a minute through the page.
+
+**Not built:** rough text while speaking, replaying a passage and Plaud import.
 
 ## What the page shows
 
@@ -146,8 +160,8 @@ An always-listening mode is in the [ideas list](../BRAINSTORM.md#always-listenin
 | Phase | Scope | Gate |
 | --- | --- | --- |
 | D0 | Accuracy and speed test on the host, then the next option if needed | Owner approval for any install and for using their recordings |
-| D1 | Recorder that saves first, tested with synthetic audio | No live microphone |
-| D2 | Upload, transcription and progress; 7-day storage with Delete now | Owner approval for microphone access on the Chat page |
+| D1 | Recorder that saves first, tested with synthetic audio (built) | No live microphone |
+| D2 | Upload, transcription and progress; 7-day storage with Delete now (built in the copy) | Owner approval for microphone access on the live Chat page |
 | D3 | Live rough text, corrections, replaying a passage | |
 | D4 | Import recording (Plaud) | Plaud export confirmed |
 | D5 | Owner checks on the iPad, Aura, a phone and a computer | Owner |
