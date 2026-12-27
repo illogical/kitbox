@@ -5,6 +5,10 @@ import { createHermesVoice, readDeploymentToken } from './hermes.js';
 import { realpath } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { createSimulation } from './simulation.js';
+import { serviceTranscriber } from './dictation.js';
+import { mkdtemp } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const simulate = process.argv.includes('--simulate');
 const live = process.argv.includes('--live');
@@ -63,7 +67,14 @@ if (live) {
 // The Status page's session feed reads Kit's Hermes session database, read-only, beside live presence.
 const hermesHome = livePresence && process.env.KITBOX_HERMES_PROFILE_HOME ? await realpath(process.env.KITBOX_HERMES_PROFILE_HOME) : undefined;
 const hermesState = hermesHome && process.env.KITBOX_HERMES_SESSION_FEED !== '0' ? `${hermesHome}/state.db` : undefined;
-const app = await createSimulation({ origin, backendHost: `${host}:${port}`, assets, livePresence, liveVoice, hermesState });
+// Dictation: the owner's service keeps audio in a private folder. Simulation keeps it in a temporary one and
+// answers with fixture words, unless a transcription address is given.
+const transcriberUrl = process.env.KITBOX_TRANSCRIBE_URL ?? (livePresence ? 'http://127.0.0.1:17121' : undefined);
+const dictation = lanPreview ? undefined : {
+  directory: process.env.KITBOX_DICTATION_DIR ?? (livePresence ? join(homedir(), '.local/state/kitbox-dictation') : await mkdtemp(join(tmpdir(), 'kitbox-dictation-'))),
+  transcribe: transcriberUrl ? serviceTranscriber(transcriberUrl) : async () => ({ text: 'Fixture words for agent vault and the lm api.', model: 'fixture' }),
+};
+const app = await createSimulation({ origin, backendHost: `${host}:${port}`, assets, livePresence, liveVoice, hermesState, dictation });
 await app.listen({ host, port });
 console.log(`KitBox Web ${liveVoice ? "LIVE VOICE" : livePresence ? "LIVE PRESENCE / VOICE SIMULATION" : "SIMULATION"} · ${origin}`);
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

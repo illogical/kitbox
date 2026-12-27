@@ -90,7 +90,7 @@ For each check, record the result, the app version and the window size. Keep tra
 - If a system tool gets the test names right once corrections are applied, use it and add no microphone button.
 - Otherwise add a microphone button that records, transcribes and puts editable text in the box. It never sends by itself.
 
-The [long dictation plan](2026-12-27-long-dictation.md) covers that button: rambles of 5–10 minutes, lost connections, progress and which computer transcribes. Unlike Think aloud, it keeps audio for 7 days and then deletes it (owner decision, 2026-12-27).
+The [long dictation plan](2026-12-27-long-dictation.md) covers that button: rambles of 5–10 minutes, lost connections, progress and which computer transcribes. Unlike Think aloud, it keeps audio until the owner deletes it (owner decision, 2026-12-27).
 
 | Option | What is known |
 | --- | --- |
@@ -107,7 +107,7 @@ A mode for long, one-sided thinking. A voice call is the wrong fit: Kit replies 
 ### How it works
 
 1. **Start** is always a deliberate tap. A recording indicator stays visible until **End**. Nothing records in the background.
-2. Speech becomes text in passages, split at pauses. Audio is discarded after transcription by default. This applies to Think aloud only; [dictation](2026-12-27-long-dictation.md) keeps it for 7 days.
+2. Speech becomes text in passages, split at pauses. Audio is discarded after transcription by default. This applies to Think aloud only; [dictation](2026-12-27-long-dictation.md) keeps it until the owner deletes it.
 3. Each finished passage is searched against the owner's notes. A strong match appears as a card with its title, a short reason and its date.
 4. **End** offers **Refine with Kit**, which opens a text chat holding the whole transcript.
 

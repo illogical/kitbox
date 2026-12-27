@@ -82,7 +82,7 @@ def create_server(transcribe, port):
             except Exception as error:  # the type only: a message could quote the audio or text
                 print(f"transcription failed: {type(error).__name__}", file=sys.stderr, flush=True)
                 return self.reply(500, {"error": "transcription failed"})
-            self.reply(200, {"text": text})
+            self.reply(200, {"text": text, "model": MODEL})
 
         def log_message(self, *args):
             pass

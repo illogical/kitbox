@@ -119,3 +119,4 @@ export const hermesVoiceAnswerSchema = z.object({
 });
 export const hermesReleaseSchema = z.object({ release_id: z.string().min(1).max(2048) });
 export const hermesTicketSchema = z.object({ ticket: z.string().min(1).max(2048) });
+export * from './dictation.js';

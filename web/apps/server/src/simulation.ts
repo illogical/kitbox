@@ -8,6 +8,8 @@ import {
 import { ConversationBusyError, ConversationCursorError, ConversationExpiredError, createConversationHandles, listConversations, readConversation } from './conversations.js';
 import { createLiveCalls } from './live.js';
 import { createTextChats } from './text-chat.js';
+import { registerDictation } from './dictation.js';
+import type { DictationOptions } from './dictation.js';
 import { createChatFixture } from './chat-fixture.js';
 import { createSessionFeed } from './hermes-sessions.js';
 import { statusFixture } from './status-fixtures.js';
@@ -24,6 +26,8 @@ interface Options {
   livePresence?: { read: (signal: AbortSignal) => Promise<Presence>; owner: string; localMeter?: boolean };
   // Kit's Hermes session database, read-only, for the Status page (owner-only, with live presence).
   hermesState?: string;
+  // Long dictation on the Chat page. With live presence, only the owner can reach it.
+  dictation?: DictationOptions;
 }
 interface Call {
   socket: WebSocket;
@@ -33,12 +37,13 @@ interface Call {
 }
 
 // Fixture chats are in memory; live calls are delegated to the scoped Hermes adapter.
-export async function createSimulation({ origin, backendHost, assets, resultDelay = 1200, livePresence, liveVoice, hermesState }: Options) {
+export async function createSimulation({ origin, backendHost, assets, resultDelay = 1200, livePresence, liveVoice, hermesState, dictation }: Options) {
   if (hermesState && !livePresence) throw new Error('The Hermes session feed requires the owner-only live service.');
   if (livePresence && (!livePresence.owner.trim() || new URL(origin).protocol !== 'https:' ||
       !backendHost?.startsWith('127.0.0.1:'))) throw new Error('Live presence requires a private HTTPS owner and loopback backend.');
   if (liveVoice && !livePresence) throw new Error('Live voice requires the owner-only HTTPS service.');
   const meter = livePresence?.localMeter === true || !!liveVoice;
+  const microphone = meter || (!!dictation && !!livePresence);
   const app = Fastify({ logger: false, bodyLimit: 1024 });
   const chats: Chat[] = [
     { id: 'fixture-1', title: 'Morning planning', completedTurns: 0 },
@@ -173,9 +178,10 @@ export async function createSimulation({ origin, backendHost, assets, resultDela
     if ((request.method !== 'GET' || request.url === '/events') && request.headers.origin !== origin) {
       return reply.code(403).send({ error: 'Forbidden origin' });
     }
-    reply.header('Cache-Control', 'no-store').header('Permissions-Policy', meter ? 'microphone=(self), camera=()' : 'microphone=(), camera=()');
+    reply.header('Cache-Control', 'no-store').header('Permissions-Policy', microphone ? 'microphone=(self), camera=()' : 'microphone=(), camera=()');
   });
   await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
+  if (dictation) await registerDictation(app, dictation);
   if (!live) {
     app.get('/api/chats', async () => chatsSchema.parse(chats));
     app.post('/api/chats', async (_, reply) => {

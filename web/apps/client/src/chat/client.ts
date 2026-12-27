@@ -3,6 +3,7 @@
 import { createStore } from 'zustand/vanilla';
 import { chatServerMessageSchema, chatTextLimit } from '@kitbox/shared';
 import type { ChatClientMessage, ChatEntry, ChatErrorCode, ChatServerMessage, ChatSource, ChatTurn } from '@kitbox/shared';
+import { insertText } from './dictation/corrections';
 import { nextPart } from './model';
 import { createSaved, newChatKey } from './saved';
 import type { ChatStorage } from './saved';
@@ -138,6 +139,41 @@ export class ChatClient {
     const kept = this.saved.saveDraft(this.key(this.view), { text: draft, at: Date.now(), ...(part ? { part } : {}) });
     if (kept !== draftKept) this.patch(chatId, { draftKept: kept });
   }
+  // ─── Dictation ───────────────────────────────────────────────────────────────────────────────────
+  // Where the cursor is in the message box, while the box is showing.
+  caret: (() => number | undefined) | undefined;
+  draftKey(chatId: string) { const view = this.store.getState().views[chatId]; return view ? this.key(view) : newChatKey; }
+  // Dictated text goes to the chat it was recorded in, even after a reload. Returns what was inserted.
+  addText(chatId: string, chatKey: string, text: string): string {
+    const view = this.find(chatId, chatKey);
+    if (!view) {
+      const kept = this.saved.draft(chatKey);
+      const added = insertText(kept?.text ?? '', text);
+      this.saved.saveDraft(chatKey, { text: added.draft, at: Date.now(), ...(kept?.part ? { part: kept.part } : {}) });
+      return added.inserted;
+    }
+    const added = insertText(view.draft, text, view.chatId === this.store.getState().current ? this.caret?.() : undefined);
+    this.setDraft(view.chatId, added.draft);
+    return added.inserted;
+  }
+  replaceText(chatId: string, from: string, to: string) {
+    const view = this.store.getState().views[chatId];
+    const at = view ? view.draft.lastIndexOf(from) : -1;
+    if (at < 0) return false;
+    this.setDraft(chatId, view!.draft.slice(0, at) + to + view!.draft.slice(at + from.length));
+    return true;
+  }
+  private find(chatId: string, chatKey: string) {
+    const { views } = this.store.getState();
+    return views[chatId] ?? Object.values(views).find(view => this.key(view) === chatKey);
+  }
+  private setDraft(chatId: string, draft: string) {
+    this.patch(chatId, { draft });
+    const view = this.store.getState().views[chatId]!;
+    const kept = this.saved.saveDraft(this.key(view), { text: draft, at: Date.now(), ...(view.part ? { part: view.part } : {}) });
+    this.patch(chatId, { draftKept: kept });
+  }
+
   get canSend() {
     const view = this.view;
     return !!view.draft.trim() && !view.pending && !isWorking(view) && !view.readOnly && view.status === 'ready' && this.store.getState().connected;

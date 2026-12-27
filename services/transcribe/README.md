@@ -26,7 +26,7 @@ systemctl --user disable --now kitbox-transcribe   # stop and keep it off
 ## Interface
 
 - `GET /health` returns `{"ok": true, "model": "…"}`.
-- `POST /transcribe` takes a 16 kHz mono 16-bit WAV, at most ten minutes, sent as `audio/wav`. It returns `{"text": "…"}`.
+- `POST /transcribe` takes a 16 kHz mono 16-bit WAV, at most ten minutes, sent as `audio/wav`. It returns `{"text": "…", "model": "…"}`.
 
 Audio up to 40 seconds goes to the model whole. Longer audio is split at silences first, to limit memory use. Splitting short passages broke sentences at every pause.
 

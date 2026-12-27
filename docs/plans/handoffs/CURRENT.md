@@ -1,9 +1,11 @@
 # KitBox · current handoff
 
-**2026-12-27 · Transcription service installed; recorder built in a copy (live Talk unchanged, nothing committed).** The owner approved both.
+**2026-12-27 · Transcription service installed; dictation recorder live on Talk.** The owner approved both.
 - **Running:** [`kitbox-transcribe`](../../../services/transcribe/README.md), a user service on `127.0.0.1:17121`, enabled and starting at boot. No other speech server existed, and Hermes running doesn't imply one. The new code is in `services/transcribe/`.
-- **Built, not live:** the [dictation recorder](../2026-12-27-long-dictation.md#built-so-far), in a copy of `web/` in the owner's home, outside this repository.
-- **Next:** the owner decides whether to move the recorder into `web/`. That goes live on save, restarts Talk's server and adds microphone use to the Chat page, so check that no call is open. Then try it on the iPad. Recordings for the accuracy check are still wanted.
+- **Live, not yet tried with a real microphone:** the [dictation recorder](../2026-12-27-long-dictation.md#built-so-far). Moved into `web/` with no call open; the server restarted cleanly, typecheck and 262 tests pass.
+- **Retention (owner):** recordings, raw text and timings are kept until the owner deletes them, in `~/.local/state/kitbox-dictation`, one folder per recording.
+- **Owner confirmed:** dictation works with a real microphone and is fast. The only problem found was that it used the system default input rather than the wanted microphone.
+- **Next:** long ramble, dropped connection and iPad checks. [Cleanup and kept recordings](../2026-12-27-long-dictation.md#later-cleanup-and-comparison) come later. Recordings for the accuracy check are still wanted.
 
 **2026-12-27 · Local transcription timed (no app change).** Speed and accuracy for Parakeet v2, v3 and Whisper Turbo on this host's processor and graphics chip are in the [long dictation plan](../2026-12-27-long-dictation.md#which-computer-transcribes). Suggested, not yet agreed: Parakeet v2 on this host. The test install is in a private folder in the owner's home, outside this repository. **Next:** the owner copies about five Superwhisper recordings for a check on their own voice and project names, and decides whether to build the recorder.
 

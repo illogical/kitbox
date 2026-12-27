@@ -154,8 +154,11 @@ Direction agreed 2026-12-27: stay on the web app, then build a native Android XR
 - [ ] **Step 3 · Dictation** Next build. Editable project-name corrections in the text box, then [long dictation](plans/2026-12-27-long-dictation.md): a recorder that saves first, for rambles of 5–10 minutes. It starts with an accuracy and speed test, which needs approval for any install and for using the owner's recordings. The [Superwhisper usage baseline](plans/2026-12-27-superwhisper-usage.md) sets realistic test lengths.
   - [x] Transcription service on the host, starting at boot ([README](../services/transcribe/README.md)).
   - [x] Recorder built and tested with synthetic audio in a separate copy.
-  - [ ] Owner approval to move the recorder to live Talk, which adds microphone use to the Chat page.
-  - [ ] Owner tries it on the iPad and a computer with a real microphone.
+  - [x] Recorder moved to live Talk for testing.
+  - [x] Owner confirmed (2026-12-27) that it works with a real microphone and is fast. It used the system's default input.
+  - [ ] Owner tries it on the iPad, and tries a long ramble and a dropped connection.
+  - [ ] Choose the microphone on the Chat page (`enumerateDevices`, remembered per browser). Small job; not yet requested.
+  - [ ] Later, if raw text isn't good enough: [transcript cleanup and kept recordings](plans/2026-12-27-long-dictation.md#later-cleanup-and-comparison).
 - [ ] **Step 4 · Think aloud** Full transcript with related-notes cards, from AgentVault only at first. Needs a better related-notes lookup in AgentVault and an AGENTS.md rule for read-only vault access.
 - [ ] **Step 5 · Capture and nudges** New facts wait in one Notion note for the owner's review. Kit needs a Notion connection before it can add them.
 - [ ] **Step 6 · Native Android XR prototype** After steps 1–4 have been used on the Aura.

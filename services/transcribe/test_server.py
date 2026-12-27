@@ -46,11 +46,11 @@ class ServiceTest(unittest.TestCase):
 
     def test_health_and_transcribe(self):
         self.assertEqual(self.call("GET", "/health")[0], 200)
-        self.assertEqual(self.call(body=wav()), (200, {"text": "fixture words"}))
+        self.assertEqual(self.call(body=wav()), (200, {"text": "fixture words", "model": server.MODEL}))
         self.assertEqual(self.seen, [3200])
 
     def test_empty_recording_needs_no_model(self):
-        self.assertEqual(self.call(body=wav(frames=0)), (200, {"text": ""}))
+        self.assertEqual(self.call(body=wav(frames=0)), (200, {"text": "", "model": server.MODEL}))
         self.assertEqual(self.seen, [])
 
     def test_refusals(self):

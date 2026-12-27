@@ -12,6 +12,8 @@ import { elapsed } from '../status/model';
 import { isWorking } from './client';
 import type { ChatClient } from './client';
 import { Composer } from './composer';
+import { DictationStatus, useDictation } from './dictation/view';
+import { useWakeLock } from '../status/wake-lock';
 import { ChatLog } from './log';
 import { doneCueMs, statusLine } from './model';
 import type { StatusAction } from './model';
@@ -55,6 +57,9 @@ export default function ChatPage({ chat, activity, simulated }: { chat: ChatClie
   const [expanded, setExpanded] = useState(false);
   const [picking, setPicking] = useState(false);
   const cameFrom = useRef('');
+  const dictation = useDictation(chat);
+  const recording = !!dictation && dictation.state.capture !== 'off';
+  useWakeLock(true, recording);
   useKeyboardRoom(page);
   useLayoutEffect(() => chat.enter(), [chat]);
   useEffect(() => {
@@ -72,10 +77,10 @@ export default function ChatPage({ chat, activity, simulated }: { chat: ChatClie
   const cue = view.turn?.stage === 'done' && view.turn.endedAt !== undefined && Date.now() + view.skew - view.turn.endedAt < doneCueMs + 1000;
   useEffect(() => {
     setNow(Date.now());
-    if (!working && !cue) return;
+    if (!working && !cue && !recording) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [working, cue, view.turn]);
+  }, [working, cue, view.turn, recording]);
   const line = statusLine(view, connected, now);
   const act = (action: StatusAction) => action === 'retry' ? chat.retry() : action === 'edit' ? chat.edit() : chat.reopen();
 
@@ -117,14 +122,14 @@ export default function ChatPage({ chat, activity, simulated }: { chat: ChatClie
           <button type="button" onClick={openPicker}>Open an earlier chat</button>
         </div>} />
       </div>
-      <div className="chat-status" data-stage={line.stage}>
+      {dictation && (recording || dictation.state.queue) ? <DictationStatus dictation={dictation} now={now} /> : <div className="chat-status" data-stage={line.stage}>
         {['opening', 'sending', 'waiting', 'working', 'replying', 'reconnecting'].includes(line.stage) ? <span className="spin" aria-hidden="true" /> : line.text && <i className="dot" aria-hidden="true" />}
         <span className="status-text" role="status">{line.text}</span>
         {line.detail && <span className="status-detail">{line.detail}</span>}
         {line.since !== undefined && <span className="num status-clock">{elapsed(line.since, now)}</span>}
         {line.actions?.map(action => <button key={action} type="button" onClick={() => act(action)}>{actionNames[action]}</button>)}
-      </div>
-      <Composer chat={chat} view={view} connected={connected} expanded={expanded} onExpand={setExpanded} coarse={coarse} />
+      </div>}
+      <Composer chat={chat} view={view} connected={connected} expanded={expanded} onExpand={setExpanded} coarse={coarse} dictation={dictation} />
     </div>
     {shownPanel && <aside id="side-panel" className={`log settings-panel${shownPanel === 'tools' ? ' tools-panel' : ''}`} aria-label={shownPanel === 'tools' ? 'Tools' : 'Settings'}
       onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); closePanel(); } }}>
