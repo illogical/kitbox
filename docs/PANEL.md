@@ -30,6 +30,8 @@ The verifier reads the LAN status, checks separate animation frames and one LVGL
 
 ASCII lines terminated by LF. Panel announces `KB1 READY` each second. Bridge replies every 750 ms with `KB1 <8 lowercase hex> <W|R|U> <seconds>` for working, reply ready or unknown; seconds 0–99999. Panel sends `KB1 SEEN <token>` on tap. The display says Tapped locally, not delivered. The token correlates state, is not authentication, and must never authorize actions. Both ends expire after 4 seconds without their respective heartbeat. Transport is for a trusted direct cable, not LAN routing.
 
+**Planned KB5 step tail** (not implemented): a display-only line the bridge sends after KB4 once the panel announces `KB5 READY`. It carries shortened step labels and the chat title for the panel only, never `/presence`. Format, limits and precedence are in the [step tail plan](plans/2026-12-22-panel-step-tail.md#wire-format-kb5-display-only-negotiated).
+
 ## Next gate
 
 `make stage-panel` copies eight ESP-IDF inputs. Use the verified [offline compile recipe](RECOVERY-REVIEW.md). Review the component lock, UART assumptions, BSP defaults, generated maps, flash size, free PSRAM and boot paths. **The current table matches stock but the factory app would be replaced. The 0.1 single-app layout is obsolete.** Do not use generated flash commands. Use the [deployment checklist](DEPLOYMENT.md) for future releases; the owner accepted verified local backups. On-device acceptance: wait for the owner, show real working/ready states, tap Seen, verify browser receipt, remove link and verify offline. No microphone test in this milestone.

@@ -35,6 +35,8 @@ Successful completion cues expire at 20 seconds from the observed completion eve
 | Optional wireless | Panel initiates TLS 1.2 with a per-device pre-shared key (forward-secret suites only) on the home LAN to a stable host address. Use a per-device revocable identity, and Wi-Fi credentials delivered once over USB and stored durably on the device. | Reconnect after power loss or router restart, refresh snapshot, drop stale frames. No port forwarding or browser admin on panel. |
 | Transport | Prefer USB for deployment. The first transport supplying frames owns the panel until four seconds of silence. | Confirm the active source independently. Wi-Fi association, TLS and fresh display data are separate checks. |
 
+Panel step tail (planned, [plan](plans/2026-12-22-panel-step-tail.md)): the bridge may send the panel shortened, ASCII step labels (file names, masked commands), chat titles and sources as KB5 frames over the panel link only. They never appear in `/presence`, Panel Lab Live, the LAN page or logs. KB4 stays the authority for state: a step tail never claims Working on its own, an ended tail lasts at most 20 seconds from the real completion and fresh work replaces it at once, and missing KB5 never means idle.
+
 Keep presence bounded to allowlisted metadata. Use replacement snapshots and ordered updates. Resync on gaps. Never forward raw tool arguments, transcripts or reasoning through presence. A tool error alone cannot establish a failed turn.
 
 ## Deferred panel audio
