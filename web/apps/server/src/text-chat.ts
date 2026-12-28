@@ -7,6 +7,8 @@ import { randomBytes } from 'node:crypto';
 import type { WebSocket } from 'ws';
 import type { ChatClientMessage, ChatContext, ChatEntry, ChatErrorCode, ChatPage, ChatServerMessage, ChatSource, ChatTurn } from '@kitbox/shared';
 import { chatTextLimit } from '@kitbox/shared';
+import { promptOf } from './chat-prompts.js';
+import type { HeldPrompt } from './chat-prompts.js';
 import { chatSources, contextOf, createSealer, describeTool, historyEntries, record, sourceOf, stepEntryId, textEntryId, userEntryId, writableSources } from './chat-history.js';
 import { clip, ConversationCursorError, listedRow } from './conversations.js';
 import type { ConversationHandles } from './conversations.js';
@@ -26,6 +28,7 @@ interface Chat {
   trimmed: boolean;
   turn?: Turn;
   context?: ChatContext;
+  prompts: Map<string, HeldPrompt>; // open questions and approvals, by the key the page knows
   viewers: Map<WebSocket, string>;
   gateway?: HermesGateway;
   subscription?: string;
@@ -37,7 +40,7 @@ interface Chat {
   busy?: Promise<unknown>; // opening or sending; one at a time
   linger?: ReturnType<typeof setTimeout>;
 }
-export type ChatLog = { component: 'chat'; event: 'opened' | 'sent' | 'settled' | 'failed' | 'lost' | 'rejoined'; outcome?: string; elapsed_ms?: number };
+export type ChatLog = { component: 'chat'; event: 'opened' | 'sent' | 'answered' | 'settled' | 'failed' | 'lost' | 'rejoined'; outcome?: string; elapsed_ms?: number };
 
 const maxChats = 12;
 const maxHeld = 4000;
@@ -62,7 +65,8 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
     ...(turn.endedAt === undefined ? {} : { endedAt: turn.endedAt }), ...(turn.attention ? { attention: turn.attention } : {}) });
   function opened(chat: Chat, only?: WebSocket) {
     const message: Body = { type: 'chat-opened', ref: sealer.seal(chat.sessionId!), now: now(), title: chat.title, source: chat.source,
-      readOnly: chat.readOnly, trimmed: chat.trimmed, entries: chat.entries.slice(-1200), ...(chat.turn ? { turn: publicTurn(chat.turn) } : {}), ...(chat.context ? { context: chat.context } : {}) };
+      readOnly: chat.readOnly, trimmed: chat.trimmed, entries: chat.entries.slice(-1200), ...(chat.turn ? { turn: publicTurn(chat.turn) } : {}), ...(chat.context ? { context: chat.context } : {}),
+      ...(chat.prompts.size ? { prompts: publicPrompts(chat) } : {}) };
     if (!only) return emit(chat, message);
     const chatId = chat.viewers.get(only);
     if (chatId) send(only, { ...message, chatId } as ChatServerMessage);
@@ -84,6 +88,57 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
     if (!context || JSON.stringify(context) === JSON.stringify(chat.context)) return;
     chat.context = context;
     if (!quiet) emit(chat, { type: 'chat-context', context });
+  }
+
+  // ─── Questions and approvals ───────────────────────────────────────────────────────────────────
+  const publicPrompts = (chat: Chat) => [...chat.prompts.values()].slice(0, 10).map(held => held.prompt);
+  function keep(prompts: Map<string, HeldPrompt>, payload: Frame, kind: unknown, known = prompts) {
+    const prior = [...known.values()].find(held => held.promptId === payload.prompt_id);
+    const held = promptOf(payload, kind, prior?.prompt.key ?? randomBytes(9).toString('base64url'), now());
+    if (held) prompts.set(held.prompt.key, { ...held, ...(prior?.sending ? { sending: true } : {}) });
+    return !!held;
+  }
+  // The status follows what is open: waiting on the owner, or working again.
+  function prompted(chat: Chat, quiet: boolean) {
+    if (!quiet) emit(chat, { type: 'chat-prompts', now: now(), prompts: publicPrompts(chat) });
+    if (!chat.turn || !working(chat)) return;
+    const first = publicPrompts(chat)[0];
+    const change: Partial<Turn> | undefined = first ? { stage: 'attention', attention: first.kind }
+      : chat.turn.stage === 'attention' ? { stage: 'working', attention: undefined } : undefined;
+    if (!change || (chat.turn.stage === change.stage && chat.turn.attention === change.attention)) return;
+    if (quiet) Object.assign(chat.turn, change); else setTurn(chat, change);
+  }
+  // Hermes does not always say when time runs out, so work carrying on is the sign.
+  function expire(chat: Chat, quiet: boolean) {
+    const gone = [...chat.prompts].filter(([, held]) => held.prompt.deadlineAt !== undefined && held.prompt.deadlineAt <= now() && !held.sending);
+    for (const [key] of gone) chat.prompts.delete(key);
+    if (gone.length) prompted(chat, quiet);
+  }
+  async function answer(chat: Chat, socket: WebSocket, chatId: string, message: Extract<ChatClientMessage, { type: 'chat-answer' }>) {
+    const { key, choice, answers = [] } = message;
+    const no = (code: ChatErrorCode) => send(socket, { type: 'chat-error', chatId, code, key });
+    const held = chat.prompts.get(key);
+    if (chat.readOnly) return no('read_only');
+    if (!held) return no('prompt_gone');
+    if (held.sending) return;
+    const { prompt } = held;
+    if (prompt.kind === 'approval' ? !choice || !prompt.choices.includes(choice) || (prompt.clipped && choice !== 'deny') : !prompt.multi && answers.length > 1) return no('answer_failed');
+    const gateway = chat.gateway;
+    if (!gateway) return no('answer_failed');
+    held.sending = true;
+    try {
+      const result = await gateway.request(prompt.kind === 'approval' ? 'approval.respond' : 'clarify.respond', {
+        session_id: chat.sessionId, execution_generation: held.generation, prompt_id: held.promptId,
+        ...(prompt.kind === 'approval' ? { choice } : { answer: !answers.length ? '' : prompt.multi ? JSON.stringify(answers) : answers[0] }) });
+      if (result.status === 'already_resolved') no('prompt_gone');
+      else log({ component: 'chat', event: 'answered', outcome: prompt.kind });
+      if (chat.prompts.delete(key)) prompted(chat, false);
+    } catch {
+      // It stays open, so the owner can try again. A refresh may have replaced the object.
+      const current = chat.prompts.get(key);
+      if (current) delete current.sending;
+      no('answer_failed');
+    }
   }
 
   // ─── Hermes connection ─────────────────────────────────────────────────────────────────────────
@@ -162,14 +217,21 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
           return entry.kind === 'step' && known ? { ...entry, startedAt: known.startedAt, ...(entry.endedAt !== undefined && known.endedAt !== undefined ? { endedAt: known.endedAt } : {}) } : entry;
         });
       }
-      const prompts = Array.isArray(snapshot.prompts) ? snapshot.prompts.filter(record) : [];
-      if (working(chat) && prompts[0]) Object.assign(chat.turn, { stage: 'attention', attention: prompts[0].kind === 'approval' ? 'approval' : 'clarify' });
     } else if (chat.turn && working(chat)) {
       // It ended while nobody was connected. Ask Hermes how, rather than guess.
       const { admissionId } = chat.turn;
       const receipt: Frame = admissionId ? await gateway.request('prompt.receipt', { session_id: chat.sessionId, admission_id: admissionId }).catch(() => ({} as Frame)) : {};
       chat.turn = { ...chat.turn, attention: undefined, stage: receipt.status === 'terminal' ? outcomeOf(receipt) : 'lost', endedAt: now() };
     }
+    // The snapshot is the authority on what is still open, over anything replayed above.
+    const known = chat.prompts;
+    chat.prompts = new Map();
+    const open = !chat.readOnly && working(chat) && Array.isArray(snapshot.prompts) ? snapshot.prompts.filter(record) : [];
+    for (const prompt of open) keep(chat.prompts, prompt, prompt.kind, known);
+    const first = publicPrompts(chat)[0];
+    if (chat.turn && first) Object.assign(chat.turn, { stage: 'attention', attention: first.kind });
+    // A replayed question whose end was never published is not still waiting.
+    else if (chat.turn?.stage === 'attention' && !open.length) Object.assign(chat.turn, { stage: 'working', attention: undefined });
     release(chat);
   }
   function release(chat: Chat) {
@@ -228,10 +290,28 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
       if (title && title !== chat.title) { chat.title = title; if (!quiet) emit(chat, { type: 'chat-title', title }); }
     }
     if (frame.type === 'session.usage') measure(chat, payload.usage, quiet);
+    // Prompts come before the request check: Hermes may not say which request they belong to.
+    const asked = /^(approval|clarify)\.(request|settled)$/.exec(String(frame.type));
+    if (asked) {
+      if (chat.readOnly) return;
+      const [, kind, what] = asked;
+      if (what === 'settled') {
+        const held = [...chat.prompts].find(([, item]) => item.promptId === payload.prompt_id);
+        if (held) chat.prompts.delete(held[0]);
+        prompted(chat, quiet);
+      } else if (keep(chat.prompts, payload, kind)) prompted(chat, quiet);
+      // Nothing to show a card for, but Kit is still waiting: Hermes Web has it.
+      else if (chat.turn && working(chat)) {
+        const change = { stage: 'attention' as const, attention: kind as 'approval' | 'clarify' };
+        if (quiet) Object.assign(chat.turn, change); else setTurn(chat, change);
+      }
+      return;
+    }
     const turn = chat.turn;
     if (!turn || !working(chat) || admissionOf(frame, payload) !== turn.admissionId || !turn.admissionId) return;
     const stage = (change: Partial<Turn>) => { if (quiet) Object.assign(turn, change); else setTurn(chat, change); };
-    const resumeWork = () => { if (turn.stage !== 'working') stage({ stage: 'working', attention: undefined }); };
+    const resumeWork = () => { if (turn.stage !== 'working' && !chat.prompts.size) stage({ stage: 'working', attention: undefined }); };
+    if (/^(tool\.|message\.delta)/.test(String(frame.type))) expire(chat, quiet);
     switch (frame.type) {
       case 'message.start': resumeWork(); break;
       case 'message.delta': {
@@ -271,9 +351,6 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
         if (turn.stage === 'waiting') resumeWork();
         break;
       }
-      case 'approval.request': stage({ stage: 'attention', attention: 'approval' }); break;
-      case 'clarify.request': stage({ stage: 'attention', attention: 'clarify' }); break;
-      case 'approval.settled': case 'clarify.settled': resumeWork(); break;
       case 'message.complete': finish(chat, turn, payload, quiet); break;
     }
   }
@@ -281,6 +358,7 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
     const outcome = outcomeOf(payload);
     const at = now();
     measure(chat, payload.usage, quiet);
+    if (chat.prompts.size) { chat.prompts.clear(); if (!quiet) emit(chat, { type: 'chat-prompts', now: at, prompts: [] }); }
     for (const entry of [...chat.entries]) {
       if (entry.kind === 'step' && entry.status === 'running') put(chat, { ...entry, status: outcome === 'done' ? 'done' : 'stopped', endedAt: at }, quiet);
     }
@@ -322,7 +400,7 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
       return refuse(socket, chatId, 'unavailable');
     }
     if (chats.size >= maxChats) return refuse(socket, chatId, 'unavailable');
-    chat = { key: chatId, sessionId, title: 'Untitled conversation', source: 'local', readOnly: false, entries: [], trimmed: false, viewers: new Map([[socket, chatId]]), seq: 0 };
+    chat = { key: chatId, sessionId, title: 'Untitled conversation', source: 'local', readOnly: false, entries: [], trimmed: false, prompts: new Map(), viewers: new Map([[socket, chatId]]), seq: 0 };
     chats.add(chat);
     const mounted = chat;
     await exclusive(mounted, async () => {
@@ -351,7 +429,7 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
     if (chat?.busy) return no('busy');
     if (!chat) {
       if (chats.size >= maxChats) return no('unavailable');
-      chat = { key: chatId, ...(sessionId ? { sessionId } : {}), title: 'New chat', source: 'kitbox', readOnly: false, entries: [], trimmed: false, viewers: new Map(), seq: 0 };
+      chat = { key: chatId, ...(sessionId ? { sessionId } : {}), title: 'New chat', source: 'kitbox', readOnly: false, entries: [], trimmed: false, prompts: new Map(), viewers: new Map(), seq: 0 };
       chats.add(chat);
     }
     leave(socket, chat);
@@ -391,6 +469,7 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
         const gateway = await connect(target);
         target.held = [];
         target.turn = undefined;
+        target.prompts.clear();
         const receipt = await gateway.request('prompt.submit', { session_id: target.sessionId, submission_id: requestId, text });
         const admissionId = confirmAdmission(receipt, target.sessionId, hermes.profileHome);
         const at = now();
@@ -425,8 +504,12 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
     if (message.type === 'chat-open') return void open(socket, message.chatId, message.ref);
     if (message.type === 'chat-send') return void submit(socket, message);
     const chat = [...chats].find(item => item.viewers.get(socket) === message.chatId);
-    if (!chat) return;
+    if (!chat) {
+      if (message.type === 'chat-answer') send(socket, { type: 'chat-error', chatId: message.chatId, code: 'answer_failed', key: message.key });
+      return;
+    }
     if (message.type === 'chat-stop') return void stop(chat, socket, message.chatId);
+    if (message.type === 'chat-answer') return void answer(chat, socket, message.chatId, message);
     chat.viewers.delete(socket);
     settle(chat);
   }

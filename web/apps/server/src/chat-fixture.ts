@@ -1,11 +1,13 @@
 // A scripted Hermes for simulation and browser tests. Everything here is made up. Words in a message choose
-// the script: "parallel", "long", "ask", "fail", "slow". Anything else gets a short formatted reply.
+// the script: "parallel", "long", "ask" (with "several" for multiple choice), "approve", "hurry" (a short
+// deadline), "fail", "slow". Anything else gets a short formatted reply.
 import { randomUUID } from 'node:crypto';
 import type { HermesGateway, HermesVoice } from './hermes.js';
 
 type Frame = Record<string, unknown>;
 interface Session { id: string; title: string; source: string; client?: Frame; minutes: number; messages: Frame[]; events: Frame[]; seq: number;
-  viewers: Set<(frame: Frame) => void>; running?: { admission: string; stop: boolean; text: string }; done: Map<string, string> }
+  viewers: Set<(frame: Frame) => void>; running?: { admission: string; stop: boolean; text: string }; done: Map<string, string>;
+  prompt?: { shown: Frame; settle: (answer: string) => void } }
 
 const words = 'The fixture garden keeps a tidy list of plants, paths and seasons for testing.';
 const longReply = Array.from({ length: 24 }, (_, index) => `### Part ${index + 1}\n\n${words} ${words}`).join('\n\n');
@@ -50,7 +52,8 @@ export function createChatFixture(speed = Number(process.env.KITBOX_CHAT_FIXTURE
   };
   const display = (session: Session) => session.messages.filter(message => !message.tool_calls);
   const snapshot = (session: Session): Frame => ({ session_id: session.id, subscription_id: 'fixture-sub', running: !!session.running,
-    pending: session.running ? [{ admission_id: session.running.admission, status: 'started', text: session.running.text }] : [], prompts: [],
+    pending: session.running ? [{ admission_id: session.running.admission, status: 'started', text: session.running.text }] : [],
+    prompts: session.prompt ? [{ ...session.prompt.shown, remaining_s: Math.max(0, Number(session.prompt.shown.deadline_at) - Date.now() / 1000) }] : [],
     message_count: session.messages.length, messages: session.messages, display_messages: display(session), replay_epoch: `epoch-${session.id}`,
     last_sequence: session.seq, info: { source: session.source, title: session.title, client: session.client ?? null, ...(session.messages.length ? { usage: usage(session) } : {}) } });
 
@@ -79,6 +82,19 @@ export function createChatFixture(speed = Number(process.env.KITBOX_CHAT_FIXTURE
       }
     };
     const key = () => randomUUID();
+    // Waits for an answer, a Stop or the deadline, then settles as Hermes does.
+    const ask = async (kind: 'approval' | 'clarify', fields: Frame, seconds: number) => {
+      const prompt_id = `prompt-${key()}`;
+      const created_at = Date.now() / 1000;
+      const shown = { kind, prompt_id, execution_generation: 1, ...fields, timeout_s: seconds, created_at, deadline_at: created_at + seconds };
+      let answer: string | undefined;
+      session.prompt = { shown, settle: value => { answer = value; } };
+      publish(`${kind}.request`, shown);
+      while (answer === undefined && !stopped() && Date.now() / 1000 < shown.deadline_at) await new Promise(resolve => setTimeout(resolve, 20));
+      session.prompt = undefined;
+      publish(`${kind}.settled`, { prompt_id, execution_generation: 1 });
+      return answer;
+    };
     await pause(250);
     publish('message.start', { turn_id });
     await pause(300);
@@ -97,11 +113,18 @@ export function createChatFixture(speed = Number(process.env.KITBOX_CHAT_FIXTURE
       for (let tick = 0; tick < 100 && !stopped(); tick++) await pause(100);
       if (!stopped()) end(id, 'terminal', { command: 'fixture-slow-task' });
       final = 'The slow fixture task finished.';
-    } else if (/ask/i.test(text)) {
-      publish('clarify.request', {});
-      await pause(2500);
-      publish('clarify.settled', {});
-      final = 'Thanks, that answers the fixture question.';
+    } else if (/\bask\b/i.test(text)) {
+      const several = /several/i.test(text);
+      const answer = await ask('clarify', { question: several ? 'Which fixture beds should be planted?' : 'Which fixture flower should go first?',
+        choices: several ? ['North bed', 'South bed', 'Herb bed'] : ['Tulip', 'Aster'], multi_select: several }, /hurry/i.test(text) ? 2 : 600);
+      final = answer === undefined ? 'No answer came, so the fixture carried on.' : answer ? `You answered: ${answer}` : 'You skipped the fixture question.';
+    } else if (/\bapprove\b/i.test(text)) {
+      const id = key();
+      const command = 'rm -r /home/fixture/garden/old-beds';
+      begin(id, 'terminal', { command });
+      const choice = await ask('approval', { command, description: 'Deletes a folder and everything in it', choices: ['once', 'deny', 'session', 'always'] }, /hurry/i.test(text) ? 2 : 60);
+      if (!stopped()) end(id, 'terminal', { command }, !choice || choice === 'deny');
+      final = choice && choice !== 'deny' ? `Allowed (${choice}). The fixture folder is gone.` : 'Not allowed, so nothing was deleted.';
     } else if (/fail/i.test(text)) {
       failed = true;
     } else {
@@ -156,6 +179,12 @@ export function createChatFixture(speed = Number(process.env.KITBOX_CHAT_FIXTURE
           if (method === 'session.events.since') return { events: structuredClone(session.events), snapshot_required: false };
           if (method === 'prompt.receipt') return { status: session.done.has(String(params.admission_id)) ? 'terminal' : 'started', outcome: session.done.get(String(params.admission_id)) };
           if (method === 'prompt.cancel') { if (session.running) session.running.stop = true; return {}; }
+          if (method === 'approval.respond' || method === 'clarify.respond') {
+            const held = session.prompt;
+            if (!held || held.shown.prompt_id !== params.prompt_id || params.execution_generation !== 1) return { status: 'already_resolved' };
+            held.settle(String(method === 'approval.respond' ? params.choice : params.answer));
+            return { status: 'resolved', prompt_id: params.prompt_id };
+          }
           if (method === 'prompt.submit') {
             const admission = `adm-${String(params.submission_id)}`;
             const ref = { session_id: session.id, profile_id: 'fixture' };

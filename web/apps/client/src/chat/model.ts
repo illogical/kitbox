@@ -36,13 +36,13 @@ export function statusLine(view: ChatView, connected: boolean, now: number): Sta
     if (!view.linked) return { stage: 'reconnecting', text: 'Reconnecting · Kit may still be working', since };
     if (turn.stage === 'waiting') return { stage: 'waiting', text: 'Kit has it · waiting to start', since };
     if (turn.stage === 'attention') return { stage: 'attention', since,
-      text: turn.attention === 'approval' ? 'Kit needs your approval · open Hermes Web' : 'Kit has a question · open Hermes Web' };
+      text: `${turn.attention === 'approval' ? 'Kit needs your approval' : 'Kit has a question'} · ${view.prompts.length ? 'answer above' : 'open Hermes Web'}` };
     const running = view.entries.filter(entry => entry.kind === 'step' && entry.status === 'running');
     const latest = running.at(-1);
     if (latest?.kind === 'step') return { stage: 'working', text: 'Kit is working', since, detail: `${running.length} ${running.length === 1 ? 'step' : 'steps'} running · ${latest.label}` };
     return view.streaming ? { stage: 'replying', text: 'Replying…', since } : { stage: 'working', text: 'Kit is working', since };
   }
-  if (view.readOnly) return { stage: 'note', text: 'Discord chats are read-only here' };
+  if (view.readOnly) return { stage: 'note', text: 'Read-only here · answer Kit in Discord' };
   if (!turn) return { stage: 'idle', text: '' };
   const took = turn.endedAt === undefined ? '' : ` after ${compactDuration(turn.endedAt - turn.startedAt)}`;
   // A failure stays until the next message. Success is a short cue, from when it really ended.

@@ -2,7 +2,7 @@
 // or Status, and typed text is only let go once Hermes has confirmed it.
 import { createStore } from 'zustand/vanilla';
 import { chatServerMessageSchema, chatTextLimit } from '@kitbox/shared';
-import type { ChatClientMessage, ChatContext, ChatEntry, ChatErrorCode, ChatServerMessage, ChatSource, ChatTurn } from '@kitbox/shared';
+import type { ApprovalChoice, ChatClientMessage, ChatContext, ChatEntry, ChatErrorCode, ChatPrompt, ChatServerMessage, ChatSource, ChatTurn } from '@kitbox/shared';
 import { insertText } from './dictation/corrections';
 import { nextPart } from './model';
 import { createSaved, newChatKey } from './saved';
@@ -19,6 +19,9 @@ export interface ChatView {
   entries: ChatEntry[];
   turn?: ChatTurn;
   context?: ChatContext;
+  prompts: ChatPrompt[]; // what Kit is waiting on, never kept in the browser
+  answering?: string; // the key of the answer on its way
+  answerProblem?: 'failed' | 'gone';
   skew: number; // the server's clock minus this one
   status: 'loading' | 'ready' | 'missing' | 'unavailable';
   linked: boolean; // the server's connection to Hermes, while Kit works
@@ -73,7 +76,10 @@ export class ChatClient {
     if (!this.attached) this.attach();
   }
   connection(connected: boolean) {
-    if (!connected) { this.flush(); this.attached = false; this.sentHere.clear(); }
+    if (!connected) {
+      this.flush(); this.attached = false; this.sentHere.clear();
+      for (const view of Object.values(this.store.getState().views)) if (view.answering) this.patch(view.chatId, { answering: undefined, answerProblem: 'failed' });
+    }
     if (connected === this.store.getState().connected) return;
     this.store.setState({ connected });
     if (connected && this.entered) this.attach();
@@ -186,7 +192,7 @@ export class ChatClient {
     const pending: Pending = { requestId: uuid(), text, state: 'sending' };
     // The unconfirmed copy is written before the draft is cleared.
     this.saved.saveOutbox(this.key(view), { chatId: view.chatId, requestId: pending.requestId, text, at: Date.now() });
-    this.patch(view.chatId, { pending, draft: rest, part, turn: undefined, stopFailed: undefined });
+    this.patch(view.chatId, { pending, draft: rest, part, turn: undefined, stopFailed: undefined, prompts: [], answering: undefined, answerProblem: undefined });
     this.keepDraft();
     this.resend(this.view);
     return true;
@@ -213,6 +219,15 @@ export class ChatClient {
     this.patch(view.chatId, { stopping: sent, stopFailed: !sent });
   }
 
+  // ─── Answering Kit ───────────────────────────────────────────────────────────────────────────────
+  // The card stays until Hermes confirms.
+  answer(key: string, answer: { choice: ApprovalChoice } | { answers: string[] }) {
+    const view = this.view;
+    if (view.answering || view.readOnly || !view.prompts.some(prompt => prompt.key === key)) return;
+    const sent = this.send({ type: 'chat-answer', chatId: view.chatId, key, ...answer });
+    this.patch(view.chatId, { answering: sent ? key : undefined, answerProblem: sent ? undefined : 'failed' });
+  }
+
   // ─── From the server ─────────────────────────────────────────────────────────────────────────────
   // Returns whether this was a chat message, valid or not.
   receive(value: unknown): boolean {
@@ -233,9 +248,10 @@ export class ChatClient {
     const patch = (change: Partial<ChatView>) => this.patch(view.chatId, change);
     switch (message.type) {
       case 'chat-opened': {
-        const { ref, title, source, readOnly, trimmed, entries, turn, now, context } = message;
+        const { ref, title, source, readOnly, trimmed, entries, turn, now, context, prompts = [] } = message;
         this.adopt(view, ref);
         patch({ ...(context ? { context } : {}), title, source, readOnly, trimmed, entries, turn, skew: now - Date.now(), status: 'ready', linked: true, streaming: undefined,
+          prompts, answering: undefined,
           ...(turn && isWorking({ turn }) ? {} : { stopping: undefined }) });
         const { pending } = this.store.getState().views[view.chatId]!;
         if (pending && entries.some(entry => entry.id === `u-${pending.requestId}`)) this.confirm(view.chatId, pending.requestId);
@@ -256,11 +272,19 @@ export class ChatClient {
       case 'chat-turn':
         patch({ turn: message.turn, skew: message.now - Date.now(), streaming: undefined, ...(isWorking(message) ? {} : { stopping: undefined, stopFailed: undefined, linked: true }) });
         break;
+      case 'chat-prompts': {
+        const still = message.prompts.some(prompt => prompt.key === view.answering);
+        patch({ prompts: message.prompts, skew: message.now - Date.now(), ...(still ? {} : { answering: undefined }),
+          // A new request starts clean; "gone" stays readable once the card has left.
+          ...(message.prompts.some(prompt => !view.prompts.some(old => old.key === prompt.key)) ? { answerProblem: undefined } : {}) });
+        break;
+      }
       case 'chat-title': patch({ title: message.title }); break;
       case 'chat-context': patch({ context: message.context }); break;
       case 'chat-link': patch({ linked: message.ok }); break;
       case 'chat-error':
-        if (message.code === 'stop_failed') patch({ stopping: undefined, stopFailed: true });
+        if (message.key) patch({ answering: undefined, answerProblem: message.code === 'prompt_gone' ? 'gone' : 'failed' });
+        else if (message.code === 'stop_failed') patch({ stopping: undefined, stopFailed: true });
         else if (message.requestId) { if (view.pending?.requestId === message.requestId) this.fail(view.chatId, message.code); }
         else patch({ status: message.code === 'missing' ? 'missing' : 'unavailable' });
         break;
@@ -336,7 +360,7 @@ export class ChatClient {
     const key = ref ?? newChatKey;
     const draft = this.saved.draft(key);
     const outbox = this.saved.outbox(key);
-    return { chatId: outbox?.chatId ?? uuid(), ...(ref ? { ref } : {}), title: ref ? 'Opening chat…' : 'New chat', source: 'kitbox', readOnly: false, trimmed: false, entries: [],
+    return { chatId: outbox?.chatId ?? uuid(), ...(ref ? { ref } : {}), title: ref ? 'Opening chat…' : 'New chat', source: 'kitbox', readOnly: false, trimmed: false, entries: [], prompts: [],
       skew: 0, status: 'ready', linked: true, draft: draft?.text ?? '', draftKept: true, ...(draft?.part ? { part: draft.part } : {}),
       // An unconfirmed message from before a reload goes again, unless it is old enough to ask first.
       ...(outbox ? { pending: { requestId: outbox.requestId, text: outbox.text, ...(Date.now() - outbox.at < resendWithin ? { state: 'sending' as const } : { state: 'failed' as const, code: 'unsent' as const }) } } : {}) };

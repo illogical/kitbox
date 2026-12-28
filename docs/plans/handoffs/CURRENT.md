@@ -1,5 +1,10 @@
 # KitBox · current handoff
 
+**2026-12-27 · Questions and approvals in Chat, on live Talk (nothing committed).** A card on the Chat page answers Kit's questions and approvals ([plan](../2026-12-27-chat-prompts-and-inbox.md)). Voice calls and the panel still can't approve; the approval wording in AGENTS.md and the specification says so.
+- **Checks:** typecheck, 278 Vitest tests and all Chat browser tests pass in Chromium and Firefox, in a separate copy. In the full browser run 116 passed and 2 failed in Firefox: a dictation test that then passed 5 times, and the Chat scroll test, which fails 10 of 15 times without these changes too. WebKit can't launch here.
+- **Not seen with the real Hermes.** Unconfirmed there: that prompts reach Talk's connection, and the answers are accepted. No live Hermes call was made.
+- **Next:** the owner tries a harmless question and approval. Then Inbox row designs in the lab, and the Inbox. Call into Chat and Dictate and copy are listed as later priorities.
+
 **2026-12-27 · Context meter on live Chat (nothing committed).** A meter in the message box shows how full the chat's context is ([meter.tsx](../../../web/apps/client/src/chat/meter.tsx)). Typecheck and 264 tests pass; Chat browser tests pass in Chromium and Firefox. **Not yet seen with the real Hermes.** Next: the owner checks the figures, then a tap-to-open breakdown; after that, answering Kit's questions and approvals in Chat. [Tasks](../../TASKS.md).
 
 **2026-12-27 · Transcription service installed; dictation recorder live on Talk.** The owner approved both.

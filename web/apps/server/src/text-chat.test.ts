@@ -60,6 +60,102 @@ function fixture(options: { snapshot?: Frame; submit?: () => Promise<Frame>; inC
     methods: () => request.mock.calls.map(([method]) => method), setSnapshot: (next: Frame) => { snapshot = next; } };
 }
 
+const question = { prompt_id: 'SECRET-PROMPT', execution_generation: 7, question: 'Which fixture bed?', choices: ['North', 'South'], multi_select: false };
+const approval = { prompt_id: 'SECRET-APPROVAL', execution_generation: 7, command: 'rm -r old', description: 'Deletes a folder', choices: ['once', 'deny', 'session', 'always'] };
+
+describe('questions and approvals', () => {
+  async function waiting(type: string, payload: Frame, result: Frame = { status: 'resolved' }) {
+    const f = fixture();
+    const inner = f.request.getMockImplementation()!;
+    f.request.mockImplementation(async (method, params) => method.endsWith('.respond') ? result : inner(method, params));
+    await f.start();
+    f.emit('message.start', { turn_id: 't' });
+    f.emit(type, payload, { admission_id: undefined }); // Hermes may not name the request
+    return f;
+  }
+  const prompts = (f: ReturnType<typeof fixture>) => f.of('chat-prompts').at(-1)?.prompts ?? [];
+  const responses = (f: ReturnType<typeof fixture>) => f.request.mock.calls.filter(([method]) => method.endsWith('.respond'));
+
+  it('shows an approval without Hermes ids and sends the choice with them', async () => {
+    const f = await waiting('approval.request', approval);
+    const [prompt] = prompts(f);
+    expect(prompt).toMatchObject({ kind: 'approval', command: 'rm -r old', choices: ['once', 'session', 'always', 'deny'] });
+    expect(f.of('chat-turn').at(-1)!.turn).toMatchObject({ stage: 'attention', attention: 'approval' });
+    expect(JSON.stringify(f.sent.map(item => item.message))).not.toMatch(/SECRET/);
+    f.chats.command(f.page, { type: 'chat-answer', chatId: f.chatId, key: prompt!.key, choice: 'always' });
+    await expect.poll(() => responses(f)).toEqual([['approval.respond', { session_id: 'real-hermes-id', execution_generation: 7, prompt_id: 'SECRET-APPROVAL', choice: 'always' }]]);
+    await expect.poll(() => prompts(f)).toEqual([]);
+    expect(f.of('chat-turn').at(-1)!.turn.stage).toBe('working');
+    expect(JSON.stringify(f.log.mock.calls)).not.toMatch(/rm -r|folder|SECRET/);
+  });
+
+  it('refuses a choice Hermes did not offer, and an unknown key', async () => {
+    const f = await waiting('approval.request', { ...approval, choices: ['once', 'deny'] });
+    f.chats.command(f.page, { type: 'chat-answer', chatId: f.chatId, key: prompts(f)[0]!.key, choice: 'always' });
+    f.chats.command(f.page, { type: 'chat-answer', chatId: f.chatId, key: 'nothing', choice: 'once' });
+    await expect.poll(() => f.of('chat-error').map(message => message.code)).toEqual(['answer_failed', 'prompt_gone']);
+    expect(responses(f)).toEqual([]);
+  });
+
+  it.each([
+    ['one choice', question, ['South'], 'South'],
+    ['a skip', question, [], ''],
+    ['several choices', { ...question, multi_select: true }, ['North', 'Shed'], '["North","Shed"]'],
+  ])('answers a question with %s', async (_name, payload, answers, answer) => {
+    const f = await waiting('clarify.request', payload);
+    f.chats.command(f.page, { type: 'chat-answer', chatId: f.chatId, key: prompts(f)[0]!.key, answers });
+    await expect.poll(() => responses(f)).toEqual([['clarify.respond', { session_id: 'real-hermes-id', execution_generation: 7, prompt_id: 'SECRET-PROMPT', answer }]]);
+  });
+
+  it('says so when the request was already answered', async () => {
+    const f = await waiting('clarify.request', question, { status: 'already_resolved' });
+    f.chats.command(f.page, { type: 'chat-answer', chatId: f.chatId, key: prompts(f)[0]!.key, answers: ['North'] });
+    await expect.poll(() => f.of('chat-error').map(message => message.code)).toEqual(['prompt_gone']);
+    expect(prompts(f)).toEqual([]);
+  });
+
+  it('keeps a request open when the answer fails', async () => {
+    const f = await waiting('clarify.request', question);
+    const inner = f.request.getMockImplementation()!;
+    let attempts = 0;
+    f.request.mockImplementation(async (method, params) => { if (method === 'clarify.respond' && !attempts++) throw new Error('lost'); return inner(method, params); });
+    const answer = { type: 'chat-answer' as const, chatId: f.chatId, key: prompts(f)[0]!.key, answers: ['North'] };
+    f.chats.command(f.page, answer);
+    await expect.poll(() => f.of('chat-error').map(message => message.code)).toEqual(['answer_failed']);
+    f.chats.command(f.page, answer);
+    await expect.poll(() => prompts(f)).toEqual([]);
+  });
+
+  it('drops one that Hermes settles, or that ran out of time once work carries on', async () => {
+    const f = await waiting('clarify.request', question);
+    f.emit('clarify.settled', { prompt_id: 'SECRET-PROMPT', execution_generation: 7 }, { admission_id: undefined });
+    expect(prompts(f)).toEqual([]);
+    f.emit('approval.request', { ...approval, deadline_at: 1 });
+    expect(prompts(f)).toHaveLength(1);
+    f.emit('tool.start', { tool_id: 'a', name: 'terminal', args: {} });
+    expect(prompts(f)).toEqual([]);
+    expect(f.of('chat-turn').at(-1)!.turn.stage).toBe('working');
+  });
+
+  it('shows the open request again to a page that opens the chat', async () => {
+    const running = { ...base, running: true, pending: [{ admission_id: 'adm', status: 'started' }], prompts: [{ kind: 'clarify', ...question, remaining_s: 30 }] };
+    const f = fixture({ snapshot: running });
+    f.chats.command(f.page, { type: 'chat-open', chatId: f.chatId, ref: f.ref });
+    await expect.poll(() => f.of('chat-opened').length).toBe(1);
+    const opened = f.of('chat-opened')[0]!;
+    expect(opened.turn).toMatchObject({ stage: 'attention', attention: 'clarify' });
+    expect(opened.prompts).toMatchObject([{ kind: 'clarify', question: 'Which fixture bed?', choices: ['North', 'South'], multi: false }]);
+    expect(opened.prompts![0]!.deadlineAt! - opened.now).toBeGreaterThan(25_000);
+  });
+
+  it('never offers to answer in a read-only chat', async () => {
+    const f = fixture({ snapshot: { ...base, running: true, pending: [{ admission_id: 'adm', status: 'started' }], prompts: [{ kind: 'approval', ...approval }], info: { source: 'discord', title: 'T' } } });
+    f.chats.command(f.page, { type: 'chat-open', chatId: f.chatId, ref: f.ref });
+    await expect.poll(() => f.of('chat-opened').length).toBe(1);
+    expect(f.of('chat-opened')[0]!.prompts).toBeUndefined();
+  });
+});
+
 describe('text chats', () => {
   it('creates a chat on the first message, streams in order and settles parallel steps in any order', async () => {
     const f = fixture();

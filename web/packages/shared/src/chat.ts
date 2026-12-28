@@ -34,6 +34,20 @@ export const chatEntrySchema = z.discriminatedUnion('kind', [
 export type ChatEntry = z.infer<typeof chatEntrySchema>;
 export type ChatStep = Extract<ChatEntry, { kind: 'step' }>;
 
+// Something Kit is waiting on the owner for. The key is this server's own: Hermes ids never leave it.
+export const approvalChoiceSchema = z.enum(['once', 'session', 'always', 'deny']);
+export type ApprovalChoice = z.infer<typeof approvalChoiceSchema>;
+export const chatPromptTextLimit = 8000;
+export const chatPromptSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('approval'), key: id, command: z.string().max(chatPromptTextLimit), description: z.string().max(chatPromptTextLimit),
+    // A command too long to show whole can only be answered in Hermes Web.
+    clipped: z.literal(true).optional(), choices: z.array(approvalChoiceSchema).min(1).max(4), deadlineAt: time.optional() }).strict(),
+  z.object({ kind: z.literal('clarify'), key: id, question: z.string().max(chatPromptTextLimit), choices: z.array(z.string().min(1).max(2000)).max(20),
+    multi: z.boolean(), deadlineAt: time.optional() }).strict(),
+]);
+export type ChatPrompt = z.infer<typeof chatPromptSchema>;
+const chatPrompts = z.array(chatPromptSchema).max(10);
+
 export const chatTurnSchema = z.object({
   // lost: Hermes could not be reached again, so the outcome is unknown.
   stage: z.enum(['waiting', 'working', 'attention', 'done', 'stopped', 'failed', 'lost']),
@@ -47,12 +61,17 @@ export const chatClientMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chat-send'), chatId: uuid, ref: chatRefSchema.optional(), requestId: uuid, text: text.min(1) }).strict(),
   z.object({ type: z.literal('chat-stop'), chatId: uuid }).strict(),
   z.object({ type: z.literal('chat-close'), chatId: uuid }).strict(),
+  // choice answers an approval. answers answers a question: none skips it.
+  z.object({ type: z.literal('chat-answer'), chatId: uuid, key: id, choice: approvalChoiceSchema.optional(),
+    answers: z.array(z.string().min(1).max(4000)).max(21).optional() }).strict(),
 ]);
 export type ChatClientMessage = z.infer<typeof chatClientMessageSchema>;
 
 export const chatServerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chat-opened'), chatId: uuid, ref: chatRefSchema, now: time, title: z.string().max(160), source: chatSourceSchema,
-    readOnly: z.boolean(), trimmed: z.boolean(), entries: z.array(chatEntrySchema).max(1200), turn: chatTurnSchema.optional(), context: chatContextSchema.optional() }).strict(),
+    readOnly: z.boolean(), trimmed: z.boolean(), entries: z.array(chatEntrySchema).max(1200), turn: chatTurnSchema.optional(), context: chatContextSchema.optional(), prompts: chatPrompts.optional() }).strict(),
+  // Everything this chat is waiting on, each time that changes.
+  z.object({ type: z.literal('chat-prompts'), chatId: uuid, now: time, prompts: chatPrompts }).strict(),
   z.object({ type: z.literal('chat-context'), chatId: uuid, context: chatContextSchema }).strict(),
   // Hermes confirmed the message. Until this arrives, the client keeps the text.
   z.object({ type: z.literal('chat-accepted'), chatId: uuid, requestId: uuid, ref: chatRefSchema }).strict(),
@@ -62,8 +81,10 @@ export const chatServerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chat-title'), chatId: uuid, title: z.string().min(1).max(160) }).strict(),
   z.object({ type: z.literal('chat-link'), chatId: uuid, ok: z.boolean() }).strict(),
   // unsent: retrying with the same requestId never sends twice.
-  z.object({ type: z.literal('chat-error'), chatId: uuid, requestId: uuid.optional(),
-    code: z.enum(['missing', 'unavailable', 'unsent', 'busy', 'read_only', 'in_call', 'stop_failed']) }).strict(),
+  z.object({ type: z.literal('chat-error'), chatId: uuid, requestId: uuid.optional(), key: id.optional(),
+    code: z.enum(['missing', 'unavailable', 'unsent', 'busy', 'read_only', 'in_call', 'stop_failed',
+      // prompt_gone: answered elsewhere or out of time before this answer arrived.
+      'answer_failed', 'prompt_gone']) }).strict(),
 ]);
 export type ChatServerMessage = z.infer<typeof chatServerMessageSchema>;
 export type ChatErrorCode = Extract<ChatServerMessage, { type: 'chat-error' }>['code'];

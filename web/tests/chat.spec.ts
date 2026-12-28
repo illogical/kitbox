@@ -118,7 +118,7 @@ test('on a phone the list fills the page, a tap opens a chat, and older chats lo
   await rows(page).filter({ hasText: 'weekly summary' }).click();
   await expect(page.locator('.chat-picker')).toHaveCount(0);
   await expect(log(page)).toContainText('All fixture tasks are done.');
-  await expect(status(page)).toContainText('Discord chats are read-only here');
+  await expect(status(page)).toContainText('Read-only here · answer Kit in Discord');
   await expect(box(page)).toBeDisabled();
 });
 
@@ -164,11 +164,85 @@ test('Stop ends the request, and a lost connection says so without losing anythi
 test('a question and a failure are both plain, and a failure stays', async ({ page }) => {
   await open(page);
   await send(page, 'Please ask me something');
-  await expect(status(page)).toContainText('Kit has a question · open Hermes Web');
+  await expect(status(page)).toContainText('Kit has a question · answer above');
+  await page.getByRole('button', { name: 'Tulip', exact: true }).click();
   await finished(page);
   await send(page, 'Now fail');
   await expect(status(page)).toHaveAttribute('data-stage', 'failed');
   await expect(log(page)).toContainText('Kit could not finish this one.');
+});
+
+const card = (page: Page) => page.locator('.prompt');
+
+test('an approval is answered in Chat, and Always asks twice', async ({ page }) => {
+  await open(page);
+  await send(page, 'Please approve this');
+  await expect(status(page)).toContainText('Kit needs your approval · answer above');
+  await expect(card(page)).toContainText('rm -r /home/fixture/garden/old-beds');
+  await expect(card(page).getByRole('timer')).toContainText('left');
+  await expect(card(page).locator('.prompt-actions button')).toHaveText(['Allow once', 'This chat', 'Always', 'Deny']);
+  await card(page).getByRole('button', { name: 'Always' }).click();
+  await expect(card(page)).toBeVisible();
+  await card(page).getByRole('button', { name: 'Tap again to always allow' }).click();
+  await finished(page);
+  await expect(card(page)).toHaveCount(0);
+  await expect(log(page)).toContainText('Allowed (always).');
+  await send(page, 'Please approve this too');
+  await card(page).getByRole('button', { name: 'Deny' }).click();
+  await finished(page);
+  await expect(log(page)).toContainText('Not allowed, so nothing was deleted.');
+});
+
+test('a multiple-choice question survives a reload and leaves nothing in storage', async ({ page }) => {
+  await open(page);
+  await send(page, 'Please ask me several things');
+  await expect(card(page)).toContainText('Which fixture beds should be planted?');
+  await page.reload();
+  await expect(card(page)).toContainText('Which fixture beds should be planted?');
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain('fixture beds');
+  await card(page).getByLabel('North bed').check();
+  await card(page).getByLabel('Herb bed').check();
+  await card(page).getByLabel('Your answer').fill('and the shed');
+  await card(page).getByRole('button', { name: 'Answer', exact: true }).click();
+  await finished(page);
+  await expect(log(page)).toContainText('You answered: ["North bed","Herb bed","and the shed"]');
+});
+
+test('a question nobody answers in time goes away', async ({ page }) => {
+  await open(page);
+  await send(page, 'Please ask me, in a hurry');
+  await expect(card(page)).toBeVisible();
+  await finished(page);
+  await expect(card(page)).toHaveCount(0);
+  await expect(log(page)).toContainText('No answer came');
+});
+
+test('the answers stay in reach on every size', async ({ page }) => {
+  await open(page);
+  await send(page, 'Please approve this');
+  await expect(card(page)).toBeVisible();
+  for (const [width, height] of [[1470, 956], [1180, 820], [1024, 720], [390, 844], [385, 595], [844, 390], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const control of [card(page).getByRole('button', { name: 'Allow once' }), card(page).getByRole('button', { name: 'Deny' }), box(page)]) {
+      await expect(control, `${width}x${height}`).toBeInViewport({ ratio: 1 });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  await card(page).getByRole('button', { name: 'Deny' }).click();
+  await finished(page);
+  await send(page, 'Please ask me something');
+  await expect(card(page)).toBeVisible();
+  for (const [width, height] of [[1180, 820], [390, 844], [844, 390], [320, 568]] as const) {
+    await page.setViewportSize({ width, height });
+    const answer = card(page).getByRole('button', { name: 'Answer', exact: true });
+    for (const control of [answer, card(page).getByLabel('Your answer'), box(page)]) await expect(control, `${width}x${height}`).toBeInViewport({ ratio: 1 });
+    // The card ends before the status line starts.
+    const [shown, line] = [(await card(page).boundingBox())!, (await status(page).boundingBox())!];
+    expect(shown.y + shown.height, `${width}x${height}`).toBeLessThanOrEqual(line.y + 1);
+  }
+  await card(page).getByRole('button', { name: 'Skip' }).click();
+  await finished(page);
+  await expect(log(page)).toContainText('You skipped the fixture question.');
 });
 
 test('100,000 characters survive a reload and send once; more goes in parts', async ({ page }) => {
@@ -272,4 +346,26 @@ test('the context meter sits in the message box, grows with replies and fits a n
   const sendBox = (await page.locator('.box-button.send').boundingBox())!;
   expect(sendBox.x + sendBox.width).toBeLessThanOrEqual(320);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('on a phone the phrase and the running step each get a line', async ({ page }) => {
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 720 });
+    await open(page);
+    const before = await page.locator('.composer').boundingBox();
+    await send(page, 'Run the slow task');
+    const detail = page.locator('.status-detail');
+    await expect(detail).toContainText('1 step running');
+    const phrase = (await page.locator('.status-text').boundingBox())!;
+    const step = (await detail.boundingBox())!;
+    const row = (await status(page).boundingBox())!;
+    expect(step.y).toBeGreaterThanOrEqual(phrase.y + phrase.height - 1);
+    expect(step.y + step.height).toBeLessThanOrEqual(row.y + row.height);
+    expect(row.height).toBe(44);
+    expect(await detail.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await page.locator('.composer').boundingBox()).toEqual(before);
+    await page.getByRole('button', { name: 'Stop Kit' }).click();
+    await expect(status(page)).toHaveAttribute('data-stage', 'stopped');
+    await page.getByRole('button', { name: 'New chat' }).click();
+  }
 });

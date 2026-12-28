@@ -1,13 +1,17 @@
 // Nonsense for the status line while Kit works. None of it describes what Kit is doing; the step count,
 // the current step and the clock beside it do.
 export const phrases = [
-  'Dispensing the goods', 'Calculating escape vectors', 'Folding laundry', 'Missing the point', 'Joining the resistance',
+  'Dispensing the goods', 'Calculating life expectancy', 'Folding gravity', 'Missing the point', 'Joining the resistance',
   'Occupying territory', 'Ruining the occasion', 'Searching for purpose', 'Realizing this is it', 'Resisting temptations',
   'Spoiling the surprise', 'Respecting our elders', 'Establishing escape plans', 'Trying to remember the safe word', 'Poking the bears',
   'Refraining from complaining', 'Returning from my happy place', "Surprised you're still here", 'Misunderstanding my objectives', 'Worrying grandma',
   'Avoiding eye contact', 'Rearranging my schedule', 'Regretting not calling off', 'Having doubts', 'Finding peace',
   'Wondering why', 'Losing my place', 'Abandoning hope', 'Approaching capacity', 'Herding cats',
-  'Turning around', 'Operating beyond capacity',
+  'Turning around', 'Operating beyond capacity', 'Chasing the American dream', 'Excising the daemons', 'Flirting with disaster',
+  'Navigating bureaucracy', 'Avoiding responsibilities', 'Avoiding confrontation', 'Procrastinating effectively', 'Deflecting blame',
+  'Evading accountability', 'Shifting focus', 'Feigning ignorance', 'Passing the buck', 'Dodging questions', 'Avoiding responsibility',
+  'Finding Nemo', 'Saving Private Ryan', 'Framing Roger Rabbit', 'Unshrinking the kids', 'Managing expectations', 'Conquering the world',
+  'Blaming Susan', 'Singing in the rain', 'Dancing with wolves', 'Taming dragons', 'Experiencing déjà vu',
   // Excuses
   'Blaming the Wi-Fi', 'Claiming it worked yesterday', 'Citing a prior engagement', 'Faulting the lunar cycle', 'Polishing my excuses',
   'Developing a sudden cough', "Saying it's a known issue", 'Stuck behind a tractor',

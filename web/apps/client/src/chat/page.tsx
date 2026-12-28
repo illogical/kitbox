@@ -19,6 +19,7 @@ import { workingPhrase } from './phrases';
 import { doneCueMs, statusLine } from './model';
 import type { StatusAction } from './model';
 import { ChatPicker, sourceNames } from './picker';
+import { PromptCard } from './prompt-card';
 import '../status/status.css';
 import './chat.css';
 
@@ -123,6 +124,8 @@ export default function ChatPage({ chat, activity, simulated }: { chat: ChatClie
           <button type="button" onClick={openPicker}>Open an earlier chat</button>
         </div>} />
       </div>
+      {/* Always here, so the rows below keep their places. */}
+      <div className="prompt-slot"><PromptCard chat={chat} view={view} connected={connected} now={now + view.skew} /></div>
       {dictation && (recording || dictation.state.queue) ? <DictationStatus dictation={dictation} now={now} /> : <div className="chat-status" data-stage={line.stage}>
         {['opening', 'sending', 'waiting', 'working', 'replying', 'reconnecting'].includes(line.stage) ? <span className="spin" aria-hidden="true" /> : line.text && <i className="dot" aria-hidden="true" />}
         {/* A screen reader hears that Kit is working once, not every new bit of nonsense. */}

@@ -150,7 +150,12 @@ Direction agreed 2026-12-27: stay on the web app, then build a native Android XR
 - [ ] **Step 1 · Installable** Add the web manifest and icons; fit 1024×720 and 385×595 windows with larger targets.
 - [x] **Step 2 · [Chat page](plans/2026-12-27-text-chat.md), built** `/chat` with steps inline, a slide-down picker, a large message box, formatted replies and recovery after a lost connection. Tested against a scripted Hermes.
 - [ ] **Step 2 · Chat page, [live checks](plans/2026-12-27-text-chat.md#t6--owners-live-checks)** (owner) A computer, the iPad, a phone and the Aura.
-- [ ] **Step 2 · Follow-ups** Answer Kit's questions (multiple choice, wanted by the owner) and approvals in Chat; decide whether Discord chats can be continued here.
+- [ ] **Step 2 · Follow-ups** Decide whether Discord chats can be continued here.
+- [ ] **[Answer Kit in Chat](plans/2026-12-27-chat-prompts-and-inbox.md)** (owner request) Questions, including multiple choice, and all offered approval choices on the Chat page.
+  - [x] Built and on live Talk (2026-12-27). Tested with the scripted Hermes only.
+  - [ ] Owner live check: one harmless question and one harmless approval from a Chat message.
+- [ ] **Flaky test** The Chat scroll test ("text being read stays put") fails often in Firefox, also without the 2026-12-27 changes.
+- [ ] **[Away Inbox](plans/2026-12-27-chat-prompts-and-inbox.md#inbox)** (owner request) A header button on every page: chats that need the owner, failed, are running long or finished. Row designs in the lab first.
 - [ ] **Context window meter** (owner request, 2026-12-27) How full a chat is, to decide when to start a new one.
   - [x] Meter in the Chat message box: tokens used, window size, percent and times summarized. From figures Hermes already sends with a resumed chat, during work and with each reply; no extra requests. On live Talk; tested with the scripted Hermes only.
   - [ ] Owner confirms real figures after one normal message.
@@ -173,6 +178,13 @@ Direction agreed 2026-12-27: stay on the web app, then build a native Android XR
 - [x] Implement USB pairing, durable credentials and TLS-PSK. Flash and independently verify the app. Observe pairing, join and TLS with USB active. See [portability evidence](plans/2026-12-15-wifi-portability.md).
 - [ ] Time-box a comparison of transport expiry, TLS events and observer health against the owner’s recurring nearby-room disconnects. Add private diagnostics only where needed.
 - [ ] If unresolved, assess RSSI and disconnect telemetry. Record the likely layer, evidence and a fix or decision to park. Keep USB primary.
+
+## Later priorities · to explore
+
+Raised 2026-12-27; the owner wants them kept, not yet planned.
+
+- [ ] **Send a call into Chat** Put the last voice call's text into the Chat message box to edit and send, so talk Kit never acted on isn't lost.
+- [ ] **Dictate and copy** A dictation page that only copies text, using the [transcription service](../services/transcribe/README.md), for use in other apps. Most recorded Superwhisper use was in Code and ChatGPT ([baseline](plans/2026-12-27-superwhisper-usage.md#active-application)). A desktop hotkey would come later.
 
 ## Deferred · hardware and expansion
 
