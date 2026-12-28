@@ -15,6 +15,7 @@ import { Composer } from './composer';
 import { DictationStatus, useDictation } from './dictation/view';
 import { useWakeLock } from '../status/wake-lock';
 import { ChatLog } from './log';
+import { workingPhrase } from './phrases';
 import { doneCueMs, statusLine } from './model';
 import type { StatusAction } from './model';
 import { ChatPicker, sourceNames } from './picker';
@@ -124,7 +125,9 @@ export default function ChatPage({ chat, activity, simulated }: { chat: ChatClie
       </div>
       {dictation && (recording || dictation.state.queue) ? <DictationStatus dictation={dictation} now={now} /> : <div className="chat-status" data-stage={line.stage}>
         {['opening', 'sending', 'waiting', 'working', 'replying', 'reconnecting'].includes(line.stage) ? <span className="spin" aria-hidden="true" /> : line.text && <i className="dot" aria-hidden="true" />}
-        <span className="status-text" role="status">{line.text}</span>
+        {/* A screen reader hears that Kit is working once, not every new bit of nonsense. */}
+        <span className="status-text" role="status">{line.stage === 'working' && line.since !== undefined
+          ? <><span className="sr-only">{line.text}</span><span aria-hidden="true">{workingPhrase(line.since, now)}</span></> : line.text}</span>
         {line.detail && <span className="status-detail">{line.detail}</span>}
         {line.since !== undefined && <span className="num status-clock">{elapsed(line.since, now)}</span>}
         {line.actions?.map(action => <button key={action} type="button" onClick={() => act(action)}>{actionNames[action]}</button>)}
