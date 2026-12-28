@@ -120,6 +120,12 @@
   & .grow > textarea { width: 100%; height: 100%; resize: none; border: 0; outline: 0; background: none; color: var(--text); overflow-y: auto; }
   & .box-actions { display: flex; align-items: center; gap: 6px; padding: 0 6px 6px; }
   & .spacer { flex: 1; }
+  & .context { --m: var(--mint); display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; white-space: nowrap; padding: 0 4px; font: .74rem var(--mono); color: var(--muted); }
+  & .context[data-level="filling"] { --m: var(--gold); } & .context[data-level="full"] { --m: var(--coral); }
+  & .context-bar { flex: none; width: 56px; height: 6px; border-radius: 3px; background: #1f2d34; overflow: hidden; }
+  & .context-bar i { display: block; height: 100%; background: var(--m); }
+  & .context b { font-weight: 500; color: var(--m); }
+  & .context em { font-style: normal; color: var(--gold); }
   & .count { font-size: .78rem; color: var(--dim); }
   & .box-button { display: grid; place-items: center; width: 44px; flex: none; border-radius: 13px; color: var(--muted); }
   & .box-button:enabled:hover { background: #17242a; }
@@ -164,6 +170,9 @@
     & .picker-button { width: 44px; padding: 0; flex: none; }
     & .picker-bar select { max-width: 30vw; }
     & .composer { padding-bottom: 8px; }
+    & .context { gap: 6px; }
+    & .context-bar { width: 32px; }
+    & .context .wide { display: none; }
   }
   /* Little height, or a keyboard over half the page: the conversation keeps what it can. */
   @media (max-height: 540px) { & .grow { max-height: 26svh; } }

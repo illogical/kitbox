@@ -2,7 +2,7 @@
 // or Status, and typed text is only let go once Hermes has confirmed it.
 import { createStore } from 'zustand/vanilla';
 import { chatServerMessageSchema, chatTextLimit } from '@kitbox/shared';
-import type { ChatClientMessage, ChatEntry, ChatErrorCode, ChatServerMessage, ChatSource, ChatTurn } from '@kitbox/shared';
+import type { ChatClientMessage, ChatContext, ChatEntry, ChatErrorCode, ChatServerMessage, ChatSource, ChatTurn } from '@kitbox/shared';
 import { insertText } from './dictation/corrections';
 import { nextPart } from './model';
 import { createSaved, newChatKey } from './saved';
@@ -18,6 +18,7 @@ export interface ChatView {
   trimmed: boolean;
   entries: ChatEntry[];
   turn?: ChatTurn;
+  context?: ChatContext;
   skew: number; // the server's clock minus this one
   status: 'loading' | 'ready' | 'missing' | 'unavailable';
   linked: boolean; // the server's connection to Hermes, while Kit works
@@ -232,9 +233,9 @@ export class ChatClient {
     const patch = (change: Partial<ChatView>) => this.patch(view.chatId, change);
     switch (message.type) {
       case 'chat-opened': {
-        const { ref, title, source, readOnly, trimmed, entries, turn, now } = message;
+        const { ref, title, source, readOnly, trimmed, entries, turn, now, context } = message;
         this.adopt(view, ref);
-        patch({ title, source, readOnly, trimmed, entries, turn, skew: now - Date.now(), status: 'ready', linked: true, streaming: undefined,
+        patch({ ...(context ? { context } : {}), title, source, readOnly, trimmed, entries, turn, skew: now - Date.now(), status: 'ready', linked: true, streaming: undefined,
           ...(turn && isWorking({ turn }) ? {} : { stopping: undefined }) });
         const { pending } = this.store.getState().views[view.chatId]!;
         if (pending && entries.some(entry => entry.id === `u-${pending.requestId}`)) this.confirm(view.chatId, pending.requestId);
@@ -256,6 +257,7 @@ export class ChatClient {
         patch({ turn: message.turn, skew: message.now - Date.now(), streaming: undefined, ...(isWorking(message) ? {} : { stopping: undefined, stopFailed: undefined, linked: true }) });
         break;
       case 'chat-title': patch({ title: message.title }); break;
+      case 'chat-context': patch({ context: message.context }); break;
       case 'chat-link': patch({ linked: message.ok }); break;
       case 'chat-error':
         if (message.code === 'stop_failed') patch({ stopping: undefined, stopFailed: true });

@@ -250,3 +250,26 @@ test('a call blocks Chat here but not in a new tab; Talk can hand a chat over', 
   await expect(page).toHaveURL(/\/chat$/);
   await expect(log(page)).toContainText('Three open items remain.');
 });
+
+test('the context meter sits in the message box, grows with replies and fits a narrow phone', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 820 });
+  await open(page);
+  const meter = page.getByRole('meter', { name: 'Context used' });
+  await expect(meter).toHaveCount(0); // nothing measured yet, so nothing is claimed
+  const before = await page.locator('.composer .box').boundingBox();
+  await send(page, 'A first fixture message');
+  await finished(page);
+  await expect(meter).toContainText(/\d+k \/ 272k · \d+%/);
+  expect((await page.locator('.composer .box').boundingBox())!.height).toBe(before!.height);
+  await title(page).click();
+  await rows(page).filter({ hasText: 'long history' }).click();
+  await expect(meter).toContainText('62% · summarized 1×');
+  await expect(meter).toHaveAttribute('data-level', 'filling');
+  await title(page).click(); // close the list, which covers the box on a phone
+  await page.setViewportSize({ width: 320, height: 640 });
+  await box(page).fill('x'.repeat(60_000));
+  await expect(meter).toContainText('62%');
+  const sendBox = (await page.locator('.box-button.send').boundingBox())!;
+  expect(sendBox.x + sendBox.width).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});

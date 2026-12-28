@@ -5,9 +5,9 @@
 // - Chat text goes to the sockets that opened the chat and nowhere else; the log gets stages and times.
 import { randomBytes } from 'node:crypto';
 import type { WebSocket } from 'ws';
-import type { ChatClientMessage, ChatEntry, ChatErrorCode, ChatPage, ChatServerMessage, ChatSource, ChatTurn } from '@kitbox/shared';
+import type { ChatClientMessage, ChatContext, ChatEntry, ChatErrorCode, ChatPage, ChatServerMessage, ChatSource, ChatTurn } from '@kitbox/shared';
 import { chatTextLimit } from '@kitbox/shared';
-import { chatSources, createSealer, describeTool, historyEntries, record, sourceOf, stepEntryId, textEntryId, userEntryId, writableSources } from './chat-history.js';
+import { chatSources, contextOf, createSealer, describeTool, historyEntries, record, sourceOf, stepEntryId, textEntryId, userEntryId, writableSources } from './chat-history.js';
 import { clip, ConversationCursorError, listedRow } from './conversations.js';
 import type { ConversationHandles } from './conversations.js';
 import type { HermesGateway, HermesVoice } from './hermes.js';
@@ -25,6 +25,7 @@ interface Chat {
   entries: ChatEntry[];
   trimmed: boolean;
   turn?: Turn;
+  context?: ChatContext;
   viewers: Map<WebSocket, string>;
   gateway?: HermesGateway;
   subscription?: string;
@@ -61,7 +62,7 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
     ...(turn.endedAt === undefined ? {} : { endedAt: turn.endedAt }), ...(turn.attention ? { attention: turn.attention } : {}) });
   function opened(chat: Chat, only?: WebSocket) {
     const message: Body = { type: 'chat-opened', ref: sealer.seal(chat.sessionId!), now: now(), title: chat.title, source: chat.source,
-      readOnly: chat.readOnly, trimmed: chat.trimmed, entries: chat.entries.slice(-1200), ...(chat.turn ? { turn: publicTurn(chat.turn) } : {}) };
+      readOnly: chat.readOnly, trimmed: chat.trimmed, entries: chat.entries.slice(-1200), ...(chat.turn ? { turn: publicTurn(chat.turn) } : {}), ...(chat.context ? { context: chat.context } : {}) };
     if (!only) return emit(chat, message);
     const chatId = chat.viewers.get(only);
     if (chatId) send(only, { ...message, chatId } as ChatServerMessage);
@@ -75,6 +76,14 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
     const index = chat.entries.findLastIndex(item => item.id === entry.id);
     if (index < 0) chat.entries.push(entry); else chat.entries[index] = entry;
     if (!quiet) emit(chat, { type: 'chat-entry', entry });
+  }
+
+  // A report without the figures keeps the last ones.
+  function measure(chat: Chat, usage: unknown, quiet = false) {
+    const context = contextOf(usage);
+    if (!context || JSON.stringify(context) === JSON.stringify(chat.context)) return;
+    chat.context = context;
+    if (!quiet) emit(chat, { type: 'chat-context', context });
   }
 
   // ─── Hermes connection ─────────────────────────────────────────────────────────────────────────
@@ -125,6 +134,7 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
       chat.source = sourceOf(info.source, info.client);
     }
     if (typeof info.title === 'string' && info.title.trim()) chat.title = clip(info.title.replace(/\s+/g, ' ').trim(), 160);
+    measure(chat, info.usage, true); // opened() carries it
     const before = chat.entries;
     ({ entries: chat.entries, trimmed: chat.trimmed } = historyEntries(snapshot));
     chat.epoch = typeof snapshot.replay_epoch === 'string' ? snapshot.replay_epoch : undefined;
@@ -217,6 +227,7 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
       const title = clip(payload.title.replace(/\s+/g, ' ').trim(), 160);
       if (title && title !== chat.title) { chat.title = title; if (!quiet) emit(chat, { type: 'chat-title', title }); }
     }
+    if (frame.type === 'session.usage') measure(chat, payload.usage, quiet);
     const turn = chat.turn;
     if (!turn || !working(chat) || admissionOf(frame, payload) !== turn.admissionId || !turn.admissionId) return;
     const stage = (change: Partial<Turn>) => { if (quiet) Object.assign(turn, change); else setTurn(chat, change); };
@@ -269,6 +280,7 @@ export function createTextChats(hermes: HermesVoice, send: (socket: WebSocket, m
   function finish(chat: Chat, turn: Turn, payload: Frame, quiet: boolean) {
     const outcome = outcomeOf(payload);
     const at = now();
+    measure(chat, payload.usage, quiet);
     for (const entry of [...chat.entries]) {
       if (entry.kind === 'step' && entry.status === 'running') put(chat, { ...entry, status: outcome === 'done' ? 'done' : 'stopped', endedAt: at }, quiet);
     }

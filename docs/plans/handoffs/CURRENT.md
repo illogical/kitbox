@@ -1,5 +1,7 @@
 # KitBox · current handoff
 
+**2026-12-27 · Context meter on live Chat (nothing committed).** A meter in the message box shows how full the chat's context is ([meter.tsx](../../../web/apps/client/src/chat/meter.tsx)). Typecheck and 264 tests pass; Chat browser tests pass in Chromium and Firefox. **Not yet seen with the real Hermes.** Next: the owner checks the figures, then a tap-to-open breakdown; after that, answering Kit's questions and approvals in Chat. [Tasks](../../TASKS.md).
+
 **2026-12-27 · Transcription service installed; dictation recorder live on Talk.** The owner approved both.
 - **Running:** [`kitbox-transcribe`](../../../services/transcribe/README.md), a user service on `127.0.0.1:17121`, enabled and starting at boot. No other speech server existed, and Hermes running doesn't imply one. The new code is in `services/transcribe/`.
 - **Live, not yet tried with a real microphone:** the [dictation recorder](../2026-12-27-long-dictation.md#built-so-far). Moved into `web/` with no call open; the server restarted cleanly, typecheck and 262 tests pass.

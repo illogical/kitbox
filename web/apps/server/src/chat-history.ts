@@ -2,12 +2,22 @@
 // tool arguments and tool results are never copied out; a step's label is the one the Status page shows.
 import { createCipheriv, createDecipheriv, createHash, createHmac } from 'node:crypto';
 import { chatHistoryMessages, chatTextLimit } from '@kitbox/shared';
-import type { ChatEntry, ChatSource } from '@kitbox/shared';
+import type { ChatEntry, ChatSource, ChatContext } from '@kitbox/shared';
 import { clip } from './conversations.js';
 import { categoryOf, stepLabel } from './hermes-sessions.js';
 import type { CallInput } from './hermes-sessions.js';
 
 type Frame = Record<string, unknown>;
+// Hermes sends these with a resumed chat, while Kit works and with each finished reply. Nothing else in
+// its usage report (model, costs, allowance) is passed on.
+export function contextOf(usage: unknown): ChatContext | undefined {
+  if (typeof usage !== 'object' || !usage) return undefined;
+  const { context_used: used, context_max: max, compressions, context_estimated: estimated } = usage as Record<string, unknown>;
+  const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+  if (!whole(used) || !whole(max) || !used || !max) return undefined;
+  return { used: Math.min(used, max), max, ...(whole(compressions) ? { compressions } : {}), ...(estimated === true ? { estimated: true as const } : {}) };
+}
+
 export const record = (value: unknown): value is Frame => !!value && typeof value === 'object' && !Array.isArray(value);
 const short = (value: string) => createHash('sha256').update(value).digest('base64url').slice(0, 20);
 // The page made this ID itself, so it can match its own unconfirmed message to the saved one.

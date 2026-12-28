@@ -17,6 +17,12 @@ const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 export const chatSourceSchema = z.enum(['kitbox', 'web', 'discord', 'desktop', 'terminal', 'local']);
 export type ChatSource = z.infer<typeof chatSourceSchema>;
 
+// How full Kit's context window is for one chat, as Hermes reports it. Numbers only.
+export const chatContextSchema = z.object({ used: z.number().int().positive(), max: z.number().int().positive(),
+  // Times older messages have been summarized to make room.
+  compressions: z.number().int().nonnegative().optional(), estimated: z.literal(true).optional() }).strict();
+export type ChatContext = z.infer<typeof chatContextSchema>;
+
 export const chatEntrySchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('you'), id, text, at: time.optional(), clipped: z.literal(true).optional() }).strict(),
   z.object({ kind: z.literal('kit'), id, text, at: time.optional(), clipped: z.literal(true).optional() }).strict(),
@@ -46,7 +52,8 @@ export type ChatClientMessage = z.infer<typeof chatClientMessageSchema>;
 
 export const chatServerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chat-opened'), chatId: uuid, ref: chatRefSchema, now: time, title: z.string().max(160), source: chatSourceSchema,
-    readOnly: z.boolean(), trimmed: z.boolean(), entries: z.array(chatEntrySchema).max(1200), turn: chatTurnSchema.optional() }).strict(),
+    readOnly: z.boolean(), trimmed: z.boolean(), entries: z.array(chatEntrySchema).max(1200), turn: chatTurnSchema.optional(), context: chatContextSchema.optional() }).strict(),
+  z.object({ type: z.literal('chat-context'), chatId: uuid, context: chatContextSchema }).strict(),
   // Hermes confirmed the message. Until this arrives, the client keeps the text.
   z.object({ type: z.literal('chat-accepted'), chatId: uuid, requestId: uuid, ref: chatRefSchema }).strict(),
   z.object({ type: z.literal('chat-entry'), chatId: uuid, entry: chatEntrySchema }).strict(),

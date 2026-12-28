@@ -150,7 +150,12 @@ Direction agreed 2026-12-27: stay on the web app, then build a native Android XR
 - [ ] **Step 1 · Installable** Add the web manifest and icons; fit 1024×720 and 385×595 windows with larger targets.
 - [x] **Step 2 · [Chat page](plans/2026-12-27-text-chat.md), built** `/chat` with steps inline, a slide-down picker, a large message box, formatted replies and recovery after a lost connection. Tested against a scripted Hermes.
 - [ ] **Step 2 · Chat page, [live checks](plans/2026-12-27-text-chat.md#t6--owners-live-checks)** (owner) A computer, the iPad, a phone and the Aura.
-- [ ] **Step 2 · Follow-ups** Answer Kit's questions and approvals in Chat; decide whether Discord chats can be continued here.
+- [ ] **Step 2 · Follow-ups** Answer Kit's questions (multiple choice, wanted by the owner) and approvals in Chat; decide whether Discord chats can be continued here.
+- [ ] **Context window meter** (owner request, 2026-12-27) How full a chat is, to decide when to start a new one.
+  - [x] Meter in the Chat message box: tokens used, window size, percent and times summarized. From figures Hermes already sends with a resumed chat, during work and with each reply; no extra requests. On live Talk; tested with the scripted Hermes only.
+  - [ ] Owner confirms real figures after one normal message.
+  - [ ] After that: tap the meter for a breakdown (system prompt, tools, rules, skills, memory, conversation), from `session.context_breakdown`, asked only when opened. Popover above the message box, full-width sheet on a phone.
+  - [ ] Later: figures on the Status dashboard. No current-size column was found in `state.db`.
 - [ ] **Step 3 · Dictation** Next build. Editable project-name corrections in the text box, then [long dictation](plans/2026-12-27-long-dictation.md): a recorder that saves first, for rambles of 5–10 minutes. It starts with an accuracy and speed test, which needs approval for any install and for using the owner's recordings. The [Superwhisper usage baseline](plans/2026-12-27-superwhisper-usage.md) sets realistic test lengths.
   - [x] Transcription service on the host, starting at boot ([README](../services/transcribe/README.md)).
   - [x] Recorder built and tested with synthetic audio in a separate copy.

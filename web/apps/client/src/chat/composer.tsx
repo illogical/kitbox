@@ -7,6 +7,7 @@ import { chatTextLimit } from '@kitbox/shared';
 import { isWorking } from './client';
 import type { ChatClient, ChatView } from './client';
 import { partsLeft } from './model';
+import { ContextMeter } from './meter';
 import { DictationNote } from './dictation/view';
 import type { DictationHandle } from './dictation/view';
 
@@ -63,6 +64,7 @@ export function Composer({ chat, view, connected, expanded, onExpand, coarse, di
           disabled={view.readOnly} onClick={() => { onExpand(!expanded); box.current?.focus({ preventScroll: true }); }}>
           {expanded ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}</button>
         {draft.length > chatTextLimit * .5 && <span className="num count">{draft.length.toLocaleString()}</span>}
+        {view.context && <ContextMeter context={view.context} />}
         <span className="spacer" />
         {/* Its place is kept, so Send never moves under a finger. */}
         <button type="button" className="box-button stop" aria-label="Stop Kit" data-shown={working || undefined} disabled={!working || !connected || view.stopping}

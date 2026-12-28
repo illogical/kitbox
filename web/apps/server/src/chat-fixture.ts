@@ -42,11 +42,17 @@ export function createChatFixture(speed = Number(process.env.KITBOX_CHAT_FIXTURE
   add('fx-long', 'Fixture chat with a long history', 'cli', 60 * 26, Array.from({ length: 60 }, (_, index) => `Fixture message ${index + 1}. ${words}`));
   for (let index = 1; index <= 34; index++) add(`fx-old-${index}`, `Older fixture conversation ${index}`, index % 3 ? 'discord' : 'gui', 60 * 24 * (2 + index), [`Old question ${index}`, `Old answer ${index}`]);
 
+  // Made-up context figures: they grow with the chat, and the long one has already been summarized.
+  const usage = (session: Session) => {
+    const size = session.id === 'fx-long' ? { context_used: 168_000, compressions: 1 }
+      : { context_used: 14_000 + Math.round(session.messages.reduce((sum, message) => sum + String(message.text ?? message.content ?? '').length, 0) / 4), compressions: 0 };
+    return { ...size, context_max: 272_000, model: 'fixture-model' };
+  };
   const display = (session: Session) => session.messages.filter(message => !message.tool_calls);
   const snapshot = (session: Session): Frame => ({ session_id: session.id, subscription_id: 'fixture-sub', running: !!session.running,
     pending: session.running ? [{ admission_id: session.running.admission, status: 'started', text: session.running.text }] : [], prompts: [],
     message_count: session.messages.length, messages: session.messages, display_messages: display(session), replay_epoch: `epoch-${session.id}`,
-    last_sequence: session.seq, info: { source: session.source, title: session.title, client: session.client ?? null } });
+    last_sequence: session.seq, info: { source: session.source, title: session.title, client: session.client ?? null, ...(session.messages.length ? { usage: usage(session) } : {}) } });
 
   async function run(session: Session, admission: string, text: string) {
     const turn_id = randomUUID();
@@ -114,7 +120,8 @@ export function createChatFixture(speed = Number(process.env.KITBOX_CHAT_FIXTURE
     session.done.set(admission, outcome);
     if (session.title === 'New chat') session.title = text.replace(/\s+/g, ' ').slice(0, 56);
     publish('session.info', { title: session.title });
-    publish('message.complete', { text: outcome === 'completed' ? final : '', outcome, status: outcome === 'completed' ? 'complete' : outcome === 'cancelled' ? 'interrupted' : 'error' });
+    publish('session.usage', { usage: usage(session) });
+    publish('message.complete', { usage: usage(session), text: outcome === 'completed' ? final : '', outcome, status: outcome === 'completed' ? 'complete' : outcome === 'cancelled' ? 'interrupted' : 'error' });
   }
 
   return {
