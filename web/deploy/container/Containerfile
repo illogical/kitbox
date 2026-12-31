@@ -1,0 +1,21 @@
+# Optional KitBox Web image, fixtures only. The live Talk service stays on the host.
+# Build from web/:  podman build -f deploy/container/Containerfile -t localhost/kitbox-web:trial .
+FROM docker.io/library/node:26.13.1-trixie-slim AS base
+RUN npm install --global pnpm@10.30.3
+WORKDIR /app
+
+FROM base AS build
+COPY . .
+RUN pnpm install --frozen-lockfile --filter '@kitbox/server...' --filter '@kitbox/client...' \
+ && pnpm --filter @kitbox/shared build \
+ && pnpm --filter @kitbox/server --filter @kitbox/client build
+
+FROM base AS runtime
+COPY . .
+RUN pnpm install --frozen-lockfile --prod --filter '@kitbox/server...'
+COPY --from=build /app/packages/shared/dist packages/shared/dist
+COPY --from=build /app/apps/server/dist apps/server/dist
+COPY --from=build /app/apps/client/dist apps/client/dist
+ENV NODE_ENV=production KITBOX_WEB_PORT=17122
+USER node
+CMD ["node", "apps/server/dist/index.js", "--simulate", "--assets"]

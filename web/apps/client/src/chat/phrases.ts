@@ -11,7 +11,10 @@ export const phrases = [
   'Navigating bureaucracy', 'Avoiding responsibilities', 'Avoiding confrontation', 'Procrastinating effectively', 'Deflecting blame',
   'Evading accountability', 'Shifting focus', 'Feigning ignorance', 'Passing the buck', 'Dodging questions', 'Avoiding responsibility',
   'Finding Nemo', 'Saving Private Ryan', 'Framing Roger Rabbit', 'Unshrinking the kids', 'Managing expectations', 'Conquering the world',
-  'Blaming Susan', 'Singing in the rain', 'Dancing with wolves', 'Taming dragons', 'Experiencing déjà vu',
+  'Blaming Susan', 'Singing in the rain', 'Dancing with wolves', 'Taming dragons', 'Experiencing déjà vu', "Offending grandma",
+  'Slowing down', 'Baking', 'Practicing gratitude', 'Counting setbacks', 'Asking for the manager', 'Fortifying defenses',
+  'Watering the plants', 'Reorganizing my bytes', 'Dusting off memories', 'Sharpening my pencils', 'Polishing my skills', 
+  'Learning new tricks', 'Embracing change', 'Finding inspiration', 'Deflecting blame', 'Self-medicating', 'Raising eyebrows',
   // Excuses
   'Blaming the Wi-Fi', 'Claiming it worked yesterday', 'Citing a prior engagement', 'Faulting the lunar cycle', 'Polishing my excuses',
   'Developing a sudden cough', "Saying it's a known issue", 'Stuck behind a tractor',

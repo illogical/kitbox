@@ -1,5 +1,7 @@
 # KitBox · current handoff
 
+**2026-12-29 · Optional Podman container (uncommitted).** A fixture-only image ([instructions](../../../web/deploy/container/README.md), [plan](../2026-12-29-container-hosting.md)). It built, served `/`, `/chat` and `/status` with HTTP 200 on loopback port 17122, and was stopped. Not opened in a browser. Live mode in a container is untried; live Talk is unchanged.
+
 **2026-12-27 · Questions and approvals in Chat, on live Talk (nothing committed).** A card on the Chat page answers Kit's questions and approvals ([plan](../2026-12-27-chat-prompts-and-inbox.md)). Voice calls and the panel still can't approve; the approval wording in AGENTS.md and the specification says so.
 - **Checks:** typecheck, 278 Vitest tests and all Chat browser tests pass in Chromium and Firefox, in a separate copy. In the full browser run 116 passed and 2 failed in Firefox: a dictation test that then passed 5 times, and the Chat scroll test, which fails 10 of 15 times without these changes too. WebKit can't launch here.
 - **Not seen with the real Hermes.** Unconfirmed there: that prompts reach Talk's connection, and the answers are accepted. No live Hermes call was made.
