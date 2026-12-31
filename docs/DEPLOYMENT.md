@@ -2,6 +2,12 @@
 
 For approved Talk client updates on the existing live host, use the [scripted release workflow](../web/README.md#tailscale-preview-service). It does not deploy firmware, install server changes, or restart Hermes.
 
+## Webhook bridge test release · 2026-12-31
+
+The owner asked to restart the bridge to test `feature/webhooks` (`3c35d15`) before deciding on the merge. `TMPDIR=/tmp make test` passed with Node 26 (63 Node cases plus the C and Python checks). The previous release snapshot matched `main`, so the branch is the only code change. Copied it to the private `presence-releases/webhooks-3OdwMm`, added the branch's four bridge modules, set `KITBOX_WEBHOOKS_FILE` to the ignored `webhooks/watchtower.json` (changed to mode `0600`, which the bridge requires) and restarted only `kitbox-profile-device.service`. The unit was active, logged `Webhook watchtower: connected`, and `/presence` showed all observers connected. USB read offline before and after. Real turns in Watchtower are unverified. Hermes, Talk, firmware and the observer plugin were not changed.
+
+Rollback: delete `95-kitbox-webhooks.conf` from `/run/user/1000/systemd/user/kitbox-profile-device.service.d/`, run `systemctl --user daemon-reload` and restart the bridge. That returns it to `completion-hsbzkqu7`.
+
 ## Dictation transcription service · 2026-12-27
 
 Installed `kitbox-transcribe` with [`services/transcribe/install.sh`](../services/transcribe/README.md): a loopback user service, enabled with lingering on. Readback: health answered, sample audio of 27, 95 and 300 seconds came back as text, and it answered again after a restart. A reboot has not been tested. No web, Hermes, bridge or panel change.
