@@ -5,7 +5,7 @@ Kit is the assistant running in Hermes. KitBox is the project and its Waveshare 
 ## Start a session
 
 1. Run `git status -sb`. Inspect both `git diff` and `git diff --cached`, plus relevant untracked plans. Preserve the user's edits and staging choices.
-2. Read the [current handoff](docs/plans/handoffs/CURRENT.md), [priorities](docs/TASKS.md) and relevant [acceptance criteria](docs/SPECIFICATION.md). Follow the linked plan for the task. Prefer dated deployment evidence over old plans when they disagree. Verify live state separately.
+2. Read the [current handoff](docs/plans/handoffs/CURRENT.md), [priorities](docs/TASKS.md) and relevant [acceptance criteria](docs/SPECIFICATION.md). Follow the linked plan for the task. Prefer dated deployment evidence over old plans when they disagree. Verify live state separately. The handoff holds one entry: when replacing it, move the old one to the top of the [handoff changelog](docs/plans/handoffs/CHANGELOG.md), and don't load that file unless a specific question about the past needs it.
 3. For device, serial, bridge, audio, flash or recovery work, read the [device skill](.github/skills/kitbox-device/SKILL.md) and [deployment checklist](docs/DEPLOYMENT.md). Past approvals, paths and build artifacts may be stale.
 
 ## Know the boundaries
