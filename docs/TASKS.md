@@ -16,6 +16,10 @@ Check off work only with evidence. USB presence and web voice can progress indep
 
 - [ ] **Panel step tail (KB5)** Planned and approved 2026-12-22 ([plan](plans/2026-12-22-panel-step-tail.md)): the bridge reads `state.db` read-only and sends the panel the last 2–4 steps (file names, masked commands), chat source badge and title, a question card, failed steps in red and an idle summary, over the panel link only. Phase 1 (docs and the AGENTS.md exception) done. Next: phase 2 host code (extracting the feed core restarts the live Talk Fastify, so no call open), phase 3 panel code and Panel Lab Replay, phase 4 two matching builds. Bridge release and the 0.6 app-only write each need separate approval.
 
+- [x] **Webhooks** ([guide](WEBHOOKS.md)) The bridge sends Kit's activity to any URL the owner lists, off by default. Source and tests only (2026-12-31).
+- [ ] With authorization, release the bridge with a webhook and check a real turn's start and finish at the receiver.
+- [ ] With authorization, turn on the observer's `prompts` and `tools` features (Hermes gateway restart), so webhooks can say Kit is waiting and which kind of step it is on.
+
 - [ ] **Later: container hosting for Talk** An optional rootless Podman image runs the fixture app ([plan](plans/2026-12-29-container-hosting.md)). Live mode in a container and any switch from the host service are unscheduled.
 
 ## 2 · [Web workspace and first coding session](plans/2026-12-18-web-stack.md)

@@ -1,4 +1,4 @@
-import {createHmac, randomBytes} from 'node:crypto';
+import {createHash, createHmac, randomBytes} from 'node:crypto';
 import {createServer} from 'node:net';
 import {chmodSync, lstatSync} from 'node:fs';
 import {dirname, isAbsolute} from 'node:path';
@@ -12,6 +12,11 @@ const maxTurns = 256, maxPrompts = 128, maxTools = 512, maxSources = 16;
 export const maxObservedTurns = maxTurns * maxSources;
 const captions = {file: 'Reading a file', search: 'Searching files', web: 'Using the web',
   run: 'Running a tool', edit: 'Editing a file', generic: 'Using a tool'};
+const steps = {file: 'reading_file', search: 'searching_files', web: 'using_web',
+  run: 'running_tool', edit: 'editing_file', generic: 'using_tool'};
+const outcomes = {finished: 'success', failed: 'failed', interrupted: 'ended', unknown: 'ended'};
+// Webhook receivers can tell two turns apart. They cannot trace either back to Hermes.
+const opaque = (kind, id) => createHash('sha256').update(`${kind}\0${id}`).digest('hex').slice(0, 24);
 const unknown = () => ({observer: true, state: 'unknown'});
 function cardID() {
   let id;
@@ -25,7 +30,7 @@ const eventFields = new Map(Object.entries({
 }));
 
 // Reducer only: the transport must authenticate each expected source and validate its stream.
-export function profileObserver(expectedSources, clock = () => performance.now()) {
+export function profileObserver(expectedSources, clock = () => performance.now(), ended = () => {}) {
   if (!Array.isArray(expectedSources) || !expectedSources.length || expectedSources.length > maxSources ||
       expectedSources.some(id => typeof id !== 'string' || !id) ||
       new Set(expectedSources).size !== expectedSources.length)
@@ -33,10 +38,14 @@ export function profileObserver(expectedSources, clock = () => performance.now()
   const sources = new Map(expectedSources.map(id => [id, {connected: false, ready: false, coverage: 'limited'}]));
   const turns = new Map(), prompts = new Map(), terminal = new Map(), notices = [];
   const dismissed = new Set();
+  // Work dropped at a time limit may still be going on. Until then, nothing may read as having ended.
+  const doubts = new Map(), dropped = new Map();
   let overflow = false;
   // Event ages compare activity across independent publishers, even when delivery is reordered.
   let latestActivity = -Infinity;
   const key = (session, id) => `${session}:${id}`;
+
+  const wallTime = at => Math.round(Date.now() - (clock() - at));
 
   function rememberTerminal(id, source, now) {
     if (!terminal.has(id) && terminal.size >= 512) {
@@ -52,6 +61,10 @@ export function profileObserver(expectedSources, clock = () => performance.now()
     state.connected = false;
     state.ready = false;
     state.coverage = 'limited';
+    dropped.set(source, [...(dropped.get(source) ?? []),
+      ...[...turns].filter(([, t]) => t.source === source).map(([id, t]) => ({id, since: t.started, limit: turnLimit})),
+      ...[...prompts].filter(([, p]) => p.source === source && !p.closed).map(([id, p]) => ({id, since: p.opened, limit: promptLimit}))]
+      .slice(-(maxTurns + maxPrompts)));
     for (const [id, turn] of turns) if (turn.source === source) turns.delete(id);
     for (const [id, prompt] of prompts) if (prompt.source === source) prompts.delete(id);
     for (const [id, event] of terminal) if (event.source === source) terminal.delete(id);
@@ -60,9 +73,11 @@ export function profileObserver(expectedSources, clock = () => performance.now()
   }
 
   function expire(now) {
+    for (const [id, until] of doubts) if (now >= until) doubts.delete(id);
     for (const [id, turn] of turns) {
       if (now - turn.started >= turnLimit) {
         turns.delete(id);
+        doubts.set(id, now + turnLimit);
         sources.get(turn.source).coverage = 'limited';
         rememberTerminal(id, turn.source, now);
       }
@@ -70,6 +85,7 @@ export function profileObserver(expectedSources, clock = () => performance.now()
     for (const [id, prompt] of prompts) {
       if (!prompt.closed && now - prompt.opened >= promptLimit) {
         prompt.closed = true;
+        doubts.set(id, now + promptLimit);
         sources.get(prompt.source).coverage = 'limited';
       }
       if (prompt.closed && now - prompt.opened >= noticeLimit) {
@@ -146,13 +162,16 @@ export function profileObserver(expectedSources, clock = () => performance.now()
           invalidate(source); return false;
         }
         observeActivity(observed);
-        turns.set(turnKey, {source, session: event.session, started: observed, tools: new Map()});
+        turns.set(turnKey, {source, session: event.session, started: observed, at: wallTime(observed), tools: new Map()});
         break;
       case 'turn_end':
+        doubts.delete(turnKey);
         if (terminal.has(turnKey)) break;
         rememberTerminal(turnKey, source, now);
         if (!turn) break;
         turns.delete(turnKey);
+        ended({key: opaque('turn', turnKey), agent: 'kit', outcome: outcomes[event.status], startedAt: turn.at,
+          endedAt: wallTime(observed), session: opaque('session', event.session)});
         const superseded = observed < latestActivity;
         latestActivity = Math.max(latestActivity, observed);
         if (event.status === 'unknown') { state.coverage = 'limited'; break; }
@@ -202,11 +221,12 @@ export function profileObserver(expectedSources, clock = () => performance.now()
           }
         }
         observeActivity(observed);
-        prompts.set(promptKey, {source, opened: observed, card: event.card ?? cardID(),
+        prompts.set(promptKey, {source, opened: observed, at: wallTime(observed), card: event.card ?? cardID(),
           dismissed: hasCard && dismissed.has(event.card), closed: false,
           cueEligible: !hasVisiblePrompt()});
         break;
       case 'prompt_settled':
+        doubts.delete(promptKey);
         if (prompts.has(promptKey)) {
           const prompt = prompts.get(promptKey);
           if (!prompt.closed) latestActivity = Math.max(latestActivity, observed);
@@ -278,7 +298,20 @@ export function profileObserver(expectedSources, clock = () => performance.now()
       overflow: result.overflow || ordered.length > 16};
   }
 
+  // For webhooks: categories, times and opaque keys. A dismissed prompt still waits for the owner.
+  function activity() {
+    expire(clock());
+    const ready = [...sources.values()].filter(s => s.connected && s.ready).length;
+    return {
+      sees: !ready ? 'none' : ready === sources.size && !doubts.size ? 'all' : 'some',
+      turns: [...turns].map(([id, t]) => ({key: opaque('turn', id), agent: 'kit', startedAt: t.at,
+        step: steps[[...t.tools.values()].filter(Boolean).at(-1)]})),
+      waiting: [...prompts].filter(([, p]) => !p.closed).map(([id, p]) => ({key: opaque('prompt', id), agent: 'kit', since: p.at})),
+    };
+  }
+
   return {
+    activity,
     connect(source) {
       if (!sources.has(source)) throw Error('Unexpected observer source');
       invalidate(source);
@@ -304,7 +337,8 @@ export function profileObserver(expectedSources, clock = () => performance.now()
           const id = key(record.session, record.turn);
           if (incomingTurns.has(id) || (turns.has(id) && turns.get(id).source !== source) ||
               (terminal.has(id) && terminal.get(id).source !== source)) return false;
-          incomingTurns.set(id, {source, session: record.session, started: now - record.age, tools: new Map()});
+          incomingTurns.set(id, {source, session: record.session, started: now - record.age,
+            at: wallTime(now - record.age), tools: new Map()});
         } else if (record.kind === 'snapshot_tool') {
           const turn = incomingTurns.get(key(record.session, record.turn));
           if (!turn || turn.tools.has(record.id) || turn.tools.size >= 128) return false;
@@ -314,12 +348,16 @@ export function profileObserver(expectedSources, clock = () => performance.now()
           if (incomingPrompts.has(id) || cards.has(record.card) ||
               (prompts.has(id) && prompts.get(id).source !== source)) return false;
           cards.add(record.card);
-          incomingPrompts.set(id, {source, opened: now - record.age, card: record.card,
+          incomingPrompts.set(id, {source, opened: now - record.age, at: wallTime(now - record.age), card: record.card,
             dismissed: dismissed.has(record.card), closed: false, cueEligible: false});
         } else return false;
       }
       if (incomingTurns.size > maxTurns || incomingPrompts.size > maxPrompts)
         return false;
+      // The publisher drops work at the same limits. Gone at that age does not mean over.
+      for (const {id, since, limit} of dropped.get(source) ?? [])
+        if (!incomingTurns.has(id) && !incomingPrompts.has(id) && now - since >= limit - 10_000) doubts.set(id, now + limit);
+      dropped.delete(source);
       for (const [id, turn] of turns) if (turn.source === source) turns.delete(id);
       for (const [id, prompt] of prompts) if (prompt.source === source) prompts.delete(id);
       for (const [id, turn] of incomingTurns) turns.set(id, turn);
@@ -373,7 +411,9 @@ export function connectProfileObserver(env = process.env) {
     throw Error('Observer socket directory must be private and owned by the bridge user');
   const scope = digest(key, 'scope', profile);
   const expected = names.map(name => digest(key, 'source', profile, name));
-  const reducer = profileObserver(expected);
+  const watchers = [];
+  const reducer = profileObserver(expected, undefined, result => { for (const w of watchers) w.ended(result); });
+  const changed = () => { for (const w of watchers) w.changed(); };
   const owners = new Map(), sockets = new Set(), latest = new Map();
   const probe = env.KITBOX_OBSERVER_PROBE === '1';
   const server = createServer(socket => {
@@ -515,6 +555,8 @@ export function connectProfileObserver(env = process.env) {
       }
     });
   });
+  // After the reducer has seen the same data.
+  server.on('connection', socket => { socket.on('data', changed); socket.on('close', changed); });
   server.maxConnections = expected.length + 4;
   server.on('error', err => console.warn(`Profile observer unavailable: ${err.code ?? 'socket error'}`));
   const mask = process.umask(0o077);
@@ -531,6 +573,8 @@ export function connectProfileObserver(env = process.env) {
   }
   const snapshot = () => reducer.snapshot();
   snapshot.panel = reducer.panelSnapshot;
+  snapshot.activity = reducer.activity;
+  snapshot.watch = watcher => { watchers.push(watcher); };
   snapshot.dismiss = card => reducer.dismiss(card);
   snapshot.close = done => {
     for (const socket of sockets) socket.destroy();

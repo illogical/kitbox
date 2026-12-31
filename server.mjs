@@ -3,6 +3,7 @@ import {startTlsBridge} from './firmware/host/tls_bridge.mjs';
 import {inConfiguredLan} from './firmware/host/network.mjs';
 import {connectObserver,publicPresence,publicProfilePresence} from './observer.mjs';
 import {connectProfileObserver} from './profile-observer.mjs';
+import {readWebhooks,startWebhooks} from './webhooks.mjs';
 import {createServer} from 'node:http';
 import {readdirSync,readFileSync} from 'node:fs';
 export const isLogin=(s,l)=>s===302 && /^\/login(?:\?|$)/.test(l??'');
@@ -21,9 +22,13 @@ if(import.meta.main){
   throw Error('SQLite presence has been retired; configure the Hermes observer');
  if(!['none','observer','profile'].includes(provider))throw Error('Expected none, observer or profile presence provider');
  if(provider==='profile'&&process.env.KITBOX_SESSION)throw Error('Profile provider cannot be paired to a session');
+ const webhooks=process.env.KITBOX_WEBHOOKS_FILE?readWebhooks(process.env.KITBOX_WEBHOOKS_FILE):null;
+ if(webhooks&&(provider!=='profile'||agent!=='Kit'))throw Error('Webhooks need the profile presence provider and the Kit agent');
+ if(webhooks&&process.env.KITBOX_PROFILE_SIMULATION==='1')throw Error('Webhooks never send simulated activity');
  const observe=provider==='observer'?connectObserver():provider==='profile'?connectProfileObserver():null;
+ const hooks=webhooks&&startWebhooks(observe,webhooks);
  if(observe){
-  const stop=()=>observe.close(()=>process.exit(0));
+  const stop=()=>{hooks?.stop();observe.close(()=>process.exit(0))};
   process.once('SIGTERM',stop);process.once('SIGINT',stop);
  }
  const snapshot=observe??(()=>({state:'disabled'}));
